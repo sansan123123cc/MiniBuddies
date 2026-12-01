@@ -24,6 +24,7 @@ from minibuddies.ui.dialogs.settings.activities import ActivityTabs
 from minibuddies.ui.dialogs.settings.appearance import AppearanceTabs
 from minibuddies.ui.dialogs.settings.characters import CharacterTabs
 from minibuddies.ui.dialogs.settings.integrations import IntegrationTabs
+from minibuddies.ui.dialogs.settings.market import MarketPanel
 from minibuddies.ui.dialogs.settings.packs import InstalledPacks
 from minibuddies.ui.widgets import Bubble
 
@@ -137,6 +138,11 @@ class SettingsDialog(CharacterTabs, AppearanceTabs, ActivityTabs, IntegrationTab
         self.installed_packs = InstalledPacks(app, editor_page)
         self.installed_packs.removed.connect(self.refresh_packs_after_removal)
         editor_layout.addWidget(self.installed_packs)
+        self.market = MarketPanel(app, editor_page)          # 창작마당 — 팩 둘러보기·받기·올리기
+        self.market.installed.connect(self.installed_packs.refresh)
+        self.market.installed.connect(self.refresh_packs_after_removal)
+        self.installed_packs.removed.connect(self.market.fill)
+        editor_layout.addWidget(self.market)
         editor_layout.addStretch()
         tabs.addTab(editor_page, "에디터")
         # 탭 내용이 길어도 창이 모니터 밖으로 넘치지 않게 — 탭마다 스크롤 영역으로 감싸기
@@ -153,7 +159,7 @@ class SettingsDialog(CharacterTabs, AppearanceTabs, ActivityTabs, IntegrationTab
             tabs.insertTab(_i, _sa, _t)
         tabs.setCurrentIndex(0)
         tabs.currentChanged.connect(
-            lambda index: self.installed_packs.refresh() if tabs.tabText(index) == "에디터" else None)
+            lambda index: (self.installed_packs.refresh(), self.market.ensure_loaded()) if tabs.tabText(index) == "에디터" else None)
         ok, cancel, apply_ = QPushButton("확인"), QPushButton("취소"), QPushButton("적용")
         ok.setDefault(True)
         ok.clicked.connect(lambda: (self.apply(), self.close()))
