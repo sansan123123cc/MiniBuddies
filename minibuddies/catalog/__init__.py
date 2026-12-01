@@ -90,6 +90,7 @@ from minibuddies.catalog.additional_outfits import (
 )
 from minibuddies.catalog import touhou as _touhou
 from minibuddies.catalog import novelpia as _novelpia
+from minibuddies.catalog import anime as _anime
 from minibuddies.catalog.crossover import (
     KANI_JOIN,
     KANI_NEAR,
