@@ -60,7 +60,7 @@ class SkinPanel(QWidget):
         self.frame_editor = CharacterFrames(editor, self.current_frames)
         tools = QHBoxLayout()
         for label, handler in (("스킨 추가…", self.add), ("스킨 폴더 가져오기…", self.import_folder),
-                               ("이름·ID 편집…", self.rename), ("선택 삭제", self.remove)):
+                               ("이름·ID 편집…", self.rename), ("대사…", self.edit_lines), ("선택 삭제", self.remove)):
             button = QPushButton(label)
             button.setAutoDefault(False)
             button.clicked.connect(handler)
@@ -107,9 +107,11 @@ class SkinPanel(QWidget):
         if dialog.exec_() != QDialog.Accepted:
             return
         key, label = dialog.result_skin
+        lines = {}
         if old:
+            lines = self.editor.project.skins[old].lines
             del self.editor.project.skins[old]
-        self.editor.project.skins[key] = Skin(label, frames)
+        self.editor.project.skins[key] = Skin(label, frames, lines)
         self.editor.changed()
         self.refresh(key)
 
@@ -138,6 +140,18 @@ class SkinPanel(QWidget):
         if key:
             skin = self.editor.project.skins[key]
             self.edit_skin(key, skin.name, skin.frames)
+
+    def edit_lines(self):
+        key = self.current_key()
+        if not key:
+            return
+        from minibuddies.ui.editor.lines import SkinLinesDialog
+
+        skin = self.editor.project.skins[key]
+        dialog = SkinLinesDialog(self, skin.name, skin.lines)
+        if dialog.exec_() == QDialog.Accepted:
+            skin.lines = dialog.panel.lines()
+            self.editor.changed()
 
     def remove(self):
         key = self.current_key()

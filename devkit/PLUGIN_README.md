@@ -10,7 +10,11 @@
 - 설치한 캐릭터는 환경설정의 캐릭터 탭을 다시 열어 **그 밖의 친구들**에서 부를 수 있어요. 캐릭터 팩에 포함된 동작은 펫을 우클릭해 **캐릭터 이름이 붙은 놀이 메뉴**에서 바로 실행합니다. 별도로 설치한 동작 팩은 사용할 캐릭터의 **플러그인 → 이 캐릭터에 연결**에서 켭니다.
 - **환경설정 → 에디터 → 설치한 팩**에서 캐릭터·스킨·플러그인 팩의 이름과 ID를 확인할 수 있어요. **팩 설치…**로 파일을 고르고 미리보기에서 **이 PC에 설치**를 누르면 바로 추가됩니다. **선택한 팩 삭제…**를 누르면 확인 후 설치된 팩 폴더를 휴지통으로 옮겨요. 사용 중인 스킨을 삭제하면 기본 의상이나 남아 있는 의상으로 돌아갑니다.
 
-공유할 때는 `.mbpack` 파일 하나를 보내면 됩니다. 팩에는 빠른 미리보기용 `pack.json`과 `preview.png`, 동작이 있다면 `plugin.json`과 참조 PNG가 들어갑니다. 캐릭터 팩의 `character/`에는 번호별 PNG, `meta.json`, `name.txt`가 들어 있어 공식 개발자가 검토하고 `chars/<팩 ID>/`로 옮겨 사용할 수 있어요. 공식 캐릭터 목록에 추가하려면 배포 쪽 명단도 갱신해야 합니다. 앱에서 개인용으로 설치하면 저장 경로는 `user-packs/<팩 ID>/`입니다.
+공유할 때는 `.mbpack` 파일 하나를 보내면 됩니다. 팩에는 빠른 미리보기용 `pack.json`과 `preview.png`, 동작이 있다면 `plugin.json`과 참조 PNG가 들어갑니다. 캐릭터 팩의 `character/`에는 번호별 PNG, `meta.json`, `name.txt`, 에디터의 **대사** 탭에서 넣은 대사 `lines.json`(있을 때만)이 들어 있어 공식 개발자가 검토하고 `chars/<팩 ID>/`로 옮겨 사용할 수 있어요. 
+
+대사(`lines.json`)는 칸마다 여러 줄을 넣으면 그중 하나가 무작위로 나옵니다. 칸 이름: `entrance`(등장할 때), `idle`(평소 혼잣말, `idle_frames`로 말하는 프레임 지정), `pat`·`poke`·`annoy`·`up`(쓰다듬기·찌르기·삐짐·호감도), `cry`, `flee`, `welcome`, `outfit`, `ask`, `think`, `alarm_morning`·`alarm_lunch`·`alarm_snack`·`alarm_off`·`alarm_night`, `weather_rain`·`weather_snow`·`weather_hot`·`weather_cold`, `birthday_self`, `pepero_give`·`pepero_thanks`·`pepero_game`·`pepero_user`. 그 밖에 `speech`(`polite`/`casual`), `call`(나를 부르는 호칭), `birthday`(`MM-DD`), `bio`(AI용 소개)를 넣을 수 있어요. 스킨은 `skins/<id>/lines.json`에 그 모습일 때만 바뀌는 대사를 넣습니다.
+
+공식 캐릭터 목록에 추가하려면 배포 쪽 명단도 갱신해야 합니다. 앱에서 개인용으로 설치하면 저장 경로는 `user-packs/<팩 ID>/`입니다.
 
 ### 이동과 방향 전환
 

@@ -6,6 +6,7 @@ from pathlib import Path
 from PyQt5.QtCore import QFile
 
 from minibuddies.authoring.archive import install_project
+from minibuddies.authoring.lines import read_lines, register_lines, unregister_lines
 from minibuddies.authoring.project import JSON_LIMIT, skin_details, validate_id, validate_text
 from minibuddies.plugins.packs import SETTINGS_KEY, pack_file
 
@@ -51,11 +52,24 @@ def sprite_record(directory, name):
             "rope": {}, "persona": []}
 
 
-def skin_records(folder, info):
+def speak(record, key):
+    """팩에 넣은 대사(lines.json)를 펫 대사 표에 등록 — 혼잣말은 이 모습의 개성 동작으로"""
+    try:
+        lines = read_lines(Path(record["dir"]) / "lines.json")
+    except (OSError, ValueError) as error:
+        unregister_lines(key)
+        raise ValueError(f"대사 파일을 읽지 못했어요. {error}")
+    record["persona"] = register_lines(key, lines, set(record["meta"]))
+    return record
+
+
+def skin_records(folder, info, target=None):
     records = {}
     for key, skin in skin_details(info.get("skins", [])).items():
         record = sprite_record(folder / "skins" / key, skin["name"])
         record["skin_label"] = skin["name"]
+        if target:
+            speak(record, f"{target}@{key}")
         records[key] = record
     return records
 
@@ -89,13 +103,13 @@ def load_content(directory, occupied, report):
             folder, info = installed_pack(directory, folder.name)
             kind = info.get("kind")
             if kind == "character" and folder.name not in occupied:
-                data = sprite_record(folder / "character", info["name"])
-                wardrobe = skin_records(folder, info)
+                data = speak(sprite_record(folder / "character", info["name"]), folder.name)
+                wardrobe = skin_records(folder, info, folder.name)
                 characters[folder.name] = data
                 target = folder.name
             elif kind == "skin":
                 target = validate_id(info.get("target"))
-                wardrobe = skin_records(folder, info)
+                wardrobe = skin_records(folder, info, target)
             else:
                 continue
             choices = skins.setdefault(target, {})
@@ -120,7 +134,7 @@ def install_into(app, project):
         app.plugins.load_folder(folder, app.content_root, character_pack=info["kind"] == "character")
     if info["kind"] == "character":
         key = info["id"]
-        app.chars[key] = sprite_record(folder / "character", info["name"])
+        app.chars[key] = speak(sprite_record(folder / "character", info["name"]), key)
         if not app.team:
             app.team = [app.mode]
         if not app.roster:
@@ -129,7 +143,7 @@ def install_into(app, project):
         app.one_each = True
     if info.get("skins"):
         target = info["target"] if info["kind"] == "skin" else info["id"]
-        mount_skins(app.chars, app.outfits, target, skin_records(folder, info))
+        mount_skins(app.chars, app.outfits, target, skin_records(folder, info, target))
         choices = app.outfits.get(target, {})
         if choices and target not in app.outfit:
             app.outfit[target] = next(iter(choices))
@@ -230,7 +244,13 @@ def uninstall_from(app, key):
         for entry in [entry for entry in cache if entry[0] == character or entry[1] in removed_frames]:
             del cache[entry]
     discard_bindings(app.cfg, plugin, character)
+    for char, keys in skins.items():
+        for skin in keys:
+            unregister_lines(f"{char}@{skin}")
     remove_skins(app, skins)
     if character:
+        for skin in list(app.outfits.get(character, {})):
+            unregister_lines(f"{character}@{skin}")
+        unregister_lines(character)
         remove_character(app, character)
     return app.save_cfg()

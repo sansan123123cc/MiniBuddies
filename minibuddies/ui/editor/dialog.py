@@ -13,6 +13,7 @@ from minibuddies.authoring.installed import install_into
 from minibuddies.authoring.project import IMAGE_LIMIT, Project, load_legacy
 from minibuddies.ui.editor.effects import EffectPanel
 from minibuddies.ui.editor.frames import CharacterFrames
+from minibuddies.ui.editor.lines import LinesPanel
 from minibuddies.ui.editor.rules import RuleList
 from minibuddies.ui.editor.skins import SkinPanel
 from minibuddies.ui.editor.widgets import SpritePreview, image_file, image_pixmap, show_error
@@ -53,6 +54,7 @@ class PackEditor(QDialog):
         self.rules = RuleList(self)
         self.skins = SkinPanel(self)
         self.effects = EffectPanel(self)
+        self.lines = LinesPanel(self.changed)
         self.controls = QHBoxLayout()
         self.import_button = QPushButton("팩 가져오기…")
         for button, handler in ((QPushButton("새 플러그인"), lambda: self.new("plugin")),
@@ -68,6 +70,7 @@ class PackEditor(QDialog):
         layout.addWidget(self.status)
         self.tabs.addTab(self.info_page(), "팩 정보")
         self.tabs.addTab(self.frames, "캐릭터 프레임")
+        self.tabs.addTab(self.lines, "대사")
         self.tabs.addTab(self.rules, "트리거 · 조건 · 액션")
         self.tabs.addTab(self.skins, "스킨")
         self.tabs.addTab(self.effects, "효과")
@@ -126,6 +129,8 @@ class PackEditor(QDialog):
             if index < 0:
                 self.target.setEditText(project.target)
         self.tabs.setTabVisible(self.tabs.indexOf(self.frames), project.kind == "character")
+        self.tabs.setTabVisible(self.tabs.indexOf(self.lines), project.kind == "character")
+        self.lines.set_lines(project.lines)
         self.tabs.setTabVisible(self.tabs.indexOf(self.skins), project.kind in ("character", "skin"))
         self.tabs.setCurrentIndex(0)
         self.frames.refresh()
@@ -166,6 +171,7 @@ class PackEditor(QDialog):
         project.name = self.name.text().strip()
         project.author = self.author.text().strip()
         project.description = self.description.toPlainText().strip()
+        project.lines = self.lines.lines() if project.kind == "character" else {}
         if project.kind == "skin":
             target = self.target.currentText().strip()
             index = self.target.findText(target)

@@ -3,6 +3,7 @@
 import math
 import random
 from PyQt5.QtCore import QTimer
+from minibuddies.authoring.lines import ENTRANCE_LINES
 from minibuddies.catalog import MAX_COUNT, SHAKE, START_COUNT, char_scale
 from minibuddies.desktop import target_screen
 from minibuddies.features.passthrough import PET_ALPHA
@@ -98,7 +99,11 @@ class RosterController:
         else:
             lim = self.cap()
         if sum(1 for b in self.buddies if b.state not in ("balloon", "dig")) < lim:
-            self.buddies.append(Buddy(self, self.size, x, entrance, char))
+            b = Buddy(self, self.size, x, entrance, char)
+            self.buddies.append(b)
+            hello = ENTRANCE_LINES.get(f"{b.char}@{self.outfit.get(b.char)}") or ENTRANCE_LINES.get(b.char)
+            if hello:                               # 팩에 넣은 '등장할 때' 대사
+                QTimer.singleShot(1300, lambda: b in self.buddies and b.say(random.choice(hello), 150))
 
     def ahead(self, me):
         """같은 바닥 위, 바로 앞에 있는 친구"""

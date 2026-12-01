@@ -7,6 +7,7 @@ import re
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
+from minibuddies.authoring.lines import validate_lines
 from minibuddies.authoring.project import (
     ASSET, FRAME_LIMIT, ID, IMAGE_LIMIT, JSON_LIMIT, SKIN_LIMIT, Project, Skin, materialize,
     skin_details, validate_id, validate_skin_id, validate_text,
@@ -14,8 +15,8 @@ from minibuddies.authoring.project import (
 
 EXTENSION = ".mbpack"
 CHARACTER_FRAME = re.compile(r"character/(0|[1-9][0-9]{0,3})\.png")
-SKIN_FILE = re.compile(rf"skins/({ID.pattern})/((0|[1-9][0-9]{{0,3}})\.png|meta\.json|name\.txt)")
-CONTROL_FILES = {"pack.json", "plugin.json", "preview.png", "character/meta.json", "character/name.txt"}
+SKIN_FILE = re.compile(rf"skins/({ID.pattern})/((0|[1-9][0-9]{{0,3}})\.png|meta\.json|name\.txt|lines\.json)")
+CONTROL_FILES = {"pack.json", "plugin.json", "preview.png", "character/meta.json", "character/name.txt", "character/lines.json"}
 MAX_SIZE = 128 * 1024 * 1024
 
 
@@ -97,9 +98,13 @@ def load_archive(path):
                 raise ValueError("동작 파일 형식을 확인해 주세요.")
         project.assets = {name: archive.read(name) for name in sorted(names) if ASSET.fullmatch(name)}
         project.frames = {int(match.group(1)): archive.read(name) for name in names if (match := CHARACTER_FRAME.fullmatch(name))}
+        if "character/lines.json" in names:
+            project.lines = validate_lines(json.loads(archive.read("character/lines.json")))
         for name in names:
             if (skin := SKIN_FILE.fullmatch(name)) and skin[3] is not None:
                 project.skins[skin[1]].frames[int(skin[3])] = archive.read(name)
+            elif skin and skin[2] == "lines.json":
+                project.skins[skin[1]].lines = validate_lines(json.loads(archive.read(name)))
     if (project.kind != "character" and project.frames) or (project.kind == "character" and 0 not in project.frames):
         raise ValueError("팩의 종류와 캐릭터 프레임 구성이 맞지 않아요.")
     with TemporaryDirectory(prefix="mbpack-check-") as directory:

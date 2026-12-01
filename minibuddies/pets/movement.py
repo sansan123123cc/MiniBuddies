@@ -198,7 +198,10 @@ class PetMovement:
                 self.start_wall(hit, scr)
         if self.state in ("walk", "run", "roll", "air", "umbrella", "crawl", "balloon", "persona") and abs(self.vx) > 0.2 \
                 and not (self.state == "air" and self.air_kind in ("thrown", "knocked")):
-            self.face = 1 if self.vx > 0 else -1
+            face = 1 if self.vx > 0 else -1
+            if face != self.face and self.surface and self.state in ("walk", "run") and not self.sq:
+                self.squash(-0.05)                   # 돌아설 때 살짝 몸을 눌렀다 폄
+            self.face = face
 
     # ── 걸음 다듬기 ─────────────────────────
     # 출발할 땐 천천히 붙는 속도, 걸음 그림은 실제로 움직인 거리만큼 넘김 → 발이 미끄러지지 않음
@@ -323,7 +326,7 @@ class PetMovement:
                 self.vx = self.face * random.uniform(0.8, 1.3)
                 self.set("walk", random.randint(80, 200))
             elif nxt == "hop":
-                self.hop()
+                self.hop(ready=True)
             elif nxt == "nap":
                 self.set(random.choice(["sleep", "nap"]), random.randint(400, 1200))
             elif nxt == "pout":
@@ -353,7 +356,7 @@ class PetMovement:
             elif nxt == "caught":
                 self.set("cheer", 80)
             elif nxt == "bigjump":
-                self.hop(17)
+                self.hop(17, ready=True)
             else:
                 self.choose()
         if self.goal is None and st not in ("group", "gather", "train", "seq"):   # 놀이 중엔 커서 반응으로 끊기지 않게
@@ -548,7 +551,7 @@ class PetMovement:
         elif pick == "roll":
             self.vx = d * random.uniform(2.5, 4.5); self.set("roll", random.randint(60, 180))
         elif pick == "hop":
-            self.hop()
+            self.hop(ready=True)
         elif pick == "yawn":
             self.vx = 0; self.set("yawn", 90, after="nap")
         elif pick == "persona":
@@ -567,7 +570,13 @@ class PetMovement:
                  "sing": (200, 400), "kiss": (60, 100), "milk": (150, 300)}[pick]
             self.set(pick, random.randint(*t))
 
-    def hop(self, power=10):
+    def hop(self, power=10, ready=False):
+        """폴짝. ready=True 면 땅 위에서 살짝 웅크렸다가 뜀 (클릭 반응은 바로 뜀)"""
+        if ready and self.surface:
+            self.vx = 0
+            self.squash(-0.1)
+            self.set("crouch", 6, after=lambda: self.hop(power))
+            return
         self.air_kind = "hop"
         self.fall_from = self.fy
         self.vy = -power

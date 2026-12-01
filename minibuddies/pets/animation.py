@@ -1,5 +1,6 @@
 """Pet animation callbacks."""
 
+import math
 import os
 import random
 from PyQt5.QtCore import QTimer
@@ -23,7 +24,7 @@ class PetAnimation:
             self.move(*pos)
         f = F["fall"] if self.drag is not None else self.frame()
         key = (f, self.face, int(self.angle) if self.angle else 0, self.S, self.app.chars[self.char]["dir"],
-               round(getattr(self, "sq", 0.0), 3))
+               round(getattr(self, "sq", 0.0), 3), round(self.breath(), 3))
         if key != getattr(self, "_lkey", None):
             self._lkey = key
             self.update()
@@ -140,6 +141,20 @@ class PetAnimation:
         self.play_seq(seq)
         return True
 
+    BREATHE = {"idle": (0.012, 170), "sleep": (0.02, 260), "nap": (0.02, 260), "read": (0.008, 200),
+               "milk": (0.008, 200), "sit_edge": (0.008, 200)}
+
+    def breath(self):
+        """가만히 있을 때 숨쉬기: 발끝 기준으로 아주 살짝 커졌다 작아짐 (친구마다 박자 다르게)"""
+        amp, period = self.BREATHE.get(self.state, (0, 1))
+        if not amp or self.drag is not None:
+            return 0.0
+        phase = getattr(self, "breath_at", None)
+        if phase is None:
+            phase = self.breath_at = random.random() * 1000
+        value = amp * (0.5 - 0.5 * math.cos((self.anim + phase) * 2 * math.pi / period))
+        return round(value / 0.002) * 0.002        # 조금씩 끊어서 바뀔 때만 다시 그림
+
     def step_index(self, stride, count):
         """걸음 그림 번호: 움직인 거리(phase)로 넘김. stride 는 크기 100 기준 한 장당 이동 비율"""
         return int(getattr(self, "phase", 0.0) / stride) % count
@@ -188,6 +203,8 @@ class PetAnimation:
             return F["train"][(self.anim // 9) % 2] if abs(self.vx) > 0.3 else F["train"][0]
         if st == "wiggle":
             return F["wiggle"][(self.anim // 10) % 2]
+        if st == "crouch":                       # 뛰기 직전 웅크림 (따로 그림이 없으면 착지 자세)
+            return F["land"]
         v = F.get(st, 0)
         return v[0] if isinstance(v, list) else v
 
@@ -206,11 +223,12 @@ class PetAnimation:
             p.scale(self.face, 1)
             p.drawPixmap(int(-self.S / 2), int(-cy), self.S, self.S, pm)
         else:
-            sq = getattr(self, "sq", 0.0)
-            if abs(sq) > 0.004 and self.drag is None:     # 착지 찌부·도약 늘어남: 발끝을 기준으로 살짝 눌렀다 폄
+            sq = getattr(self, "sq", 0.0) if self.drag is None else 0.0
+            br = self.breath()
+            if abs(sq) > 0.004 or br:                    # 착지 찌부·도약 늘어남·숨쉬기: 발끝을 기준으로 살짝 눌렀다 폄
                 foot = self.S * self.fbottom(f)
                 p.setRenderHint(QPainter.SmoothPixmapTransform)
                 p.translate(self.S / 2, foot)
-                p.scale(1 - sq * 0.6, 1 + sq)
+                p.scale(1 - sq * 0.6 - br * 0.3, 1 + sq + br)
                 p.translate(-self.S / 2, -foot)
             p.drawPixmap(0, 0, self.app.spix(f, self.char, self.S, self.face, self.devicePixelRatioF()))

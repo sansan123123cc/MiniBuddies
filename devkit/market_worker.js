@@ -7,7 +7,7 @@ const MAX_ENTRIES = 3000;
 const DAILY_UPLOADS = 10;                 // PC(올리는 사람) 하나당 하루 최대
 const HIDE_REPORTS = 3;                   // 신고가 이만큼 쌓이면 자동 숨김
 const ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
-const NAME_OK = /^(pack\.json|plugin\.json|preview\.png|character\/(0|[1-9][0-9]{0,3})\.png|character\/meta\.json|character\/name\.txt|assets\/[a-f0-9]{24}\.png|skins\/[a-z0-9][a-z0-9_-]{0,47}\/((0|[1-9][0-9]{0,3})\.png|meta\.json|name\.txt))$/;
+const NAME_OK = /^(pack\.json|plugin\.json|preview\.png|character\/(0|[1-9][0-9]{0,3})\.png|character\/meta\.json|character\/name\.txt|character\/lines\.json|assets\/[a-f0-9]{24}\.png|skins\/[a-z0-9][a-z0-9_-]{0,47}\/((0|[1-9][0-9]{0,3})\.png|meta\.json|name\.txt|lines\.json))$/;
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-owner-key, x-author, x-admin-key", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 
 const json = (d, s = 200, extra = {}) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json; charset=utf-8", ...CORS, ...extra } });

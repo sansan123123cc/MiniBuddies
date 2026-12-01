@@ -95,3 +95,37 @@ class SmoothMotionTest(unittest.TestCase):
             self.app.frame_tick()                          # 세 칸 흐름 → 세 번
             self.app.frame_tick()
         self.assertEqual(calls, [3])
+
+
+class ReadyHopAndBreathTest(SmoothMotionTest):
+    def test_ready_hop_crouches_first_and_idle_breathes(self):
+        pet = self.pet
+        pet.choose = lambda: pet.set("idle", 10000)
+        pet.hop(12, ready=True)
+        self.assertEqual(pet.state, "crouch")
+        self.assertEqual(pet.frame(), F["land"])
+        self.assertLess(pet.sq, 0)
+        for _ in range(8):
+            pet.step()
+        self.assertEqual(pet.state, "air")             # 웅크렸다가 뜀
+        self.assertLess(pet.vy, 0)
+        pet.hop(11)                                      # 클릭 반응(공중)은 바로
+        self.assertEqual(pet.state, "air")
+        for _ in range(300):
+            pet.step()
+        pet.set("idle", 10000)
+        values = set()
+        for _ in range(200):
+            pet.step()
+            values.add(pet.breath())
+        self.assertGreater(max(values), 0.008)           # 숨쉬기
+        self.assertLessEqual(max(values), 0.0121)
+        pet.set("walk", 100)
+        self.assertEqual(pet.breath(), 0.0)              # 걸을 땐 숨쉬기 없음
+        pet.set("idle", 100)
+        pet.grab()
+
+    test_walk_eases_in_and_frames_follow_distance = None
+    test_turning_around_does_not_slide_backwards = None
+    test_landing_squash_settles = None
+    test_frame_tick_runs_by_elapsed_time = None

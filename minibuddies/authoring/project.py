@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 
+from minibuddies.authoring.lines import validate_lines
 from minibuddies.plugins.packs import load_sprite, pack_file, read_pack
 from minibuddies.plugins.scenes import read_effect_designs
 
@@ -22,6 +23,7 @@ RESERVED = {"con", "prn", "aux", "nul", *(f"{name}{i}" for name in ("com", "lpt"
 class Skin:
     name: str
     frames: dict = field(default_factory=dict)
+    lines: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -37,6 +39,7 @@ class Project:
     cover: bytes | None = None
     target: str = ""
     skins: dict = field(default_factory=dict)
+    lines: dict = field(default_factory=dict)       # 캐릭터 대사 (character/lines.json)
 
     def add_image(self, data):
         key = f"assets/{sha256(data).hexdigest()[:24]}.png"
@@ -151,7 +154,7 @@ def metadata(project):
     return info
 
 
-def write_sprite_set(directory, name, frames):
+def write_sprite_set(directory, name, frames, lines=None):
     if 0 not in frames or len(frames) > FRAME_LIMIT:
         raise ValueError(f"{name}에 기본 자세 0번이 필요하고, 프레임은 최대 {FRAME_LIMIT}장이에요.")
     bounds = {}
@@ -161,6 +164,9 @@ def write_sprite_set(directory, name, frames):
         bounds[str(number)] = write_image(directory / f"{number}.png", data)
     json_file(directory / "meta.json", {"cell": 256, "frames": bounds})
     (directory / "name.txt").write_text(name + "\n", encoding="utf-8")
+    lines = validate_lines(lines)
+    if lines:
+        json_file(directory / "lines.json", lines)
 
 
 def materialize(project, root):
@@ -176,9 +182,11 @@ def materialize(project, root):
     if info["preview"]:
         write_image(root / "preview.png", project.thumbnail())
     if project.kind == "character":
-        write_sprite_set(root / "character", project.name, project.frames)
+        write_sprite_set(root / "character", project.name, project.frames, project.lines)
+    elif project.lines:
+        raise ValueError("대사는 캐릭터 팩이나 스킨에만 넣을 수 있어요.")
     for key, skin in project.skins.items():
-        write_sprite_set(root / "skins" / key, skin.name, skin.frames)
+        write_sprite_set(root / "skins" / key, skin.name, skin.frames, skin.lines)
     if project.kind == "plugin" or info["actions"] or info["interactions"] or effects:
         rules = {**project.rules, "version": 1, "name": project.name}
         files = {step["file"] for step in image_steps(rules)}
