@@ -1,6 +1,6 @@
 {
-"build": 29935213,
-"version": "26.12.01.1713",
+"build": 29935266,
+"version": "26.12.01.1806",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -3280,7 +3280,7 @@
 "chars/chiikawa/7.png": "38ac0235a0e6cff803599d13aab4d9b19a50baf2f17238d694e1befc5456637e",
 "chars/chiikawa/8.png": "6d5f121e40a0cbf2e1eb9e26b645dd2ac00e4ffabb5cca624a87eb249974e8f4",
 "chars/chiikawa/9.png": "ac111a827f9f137be9749c73cc6cc62084bb9c0052a2ee048fc77f58f3e9cc63",
-"chars/chiikawa/meta.json": "170aa844f1f9035e17f0c64dad1bfd334dd8edcbc84c440d274dae1c6d7512cb",
+"chars/chiikawa/meta.json": "715dca7bbc56cda4741bbcc149dc6f0bec91e63342412cdf825ed3d3eaf4d53d",
 "chars/chiikawa/meta_weather.json": "efb60c1810656331333c49832b036f620e4636ace9b09c78c62d153fefba7045",
 "chars/chiikawa/name.txt": "97ca26fcde5cc8d2c262f31ccc0697bcc23d5c1ac0bd95498273bfc0726598a8",
 "chars/chloe/0.png": "9a77cf1489b0286333ed9d6b65708a97ee6400051997864602f58c9c7788f036",
