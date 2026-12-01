@@ -17,7 +17,9 @@ F = dict(walk=[0, 1, 2, 3], ball=4, fall=5, land=6, sleep=7,
          # 7번 시트(단체 동작): 기차놀이 2, 받치기, 어깨 위 만세, 손잡기, 단체사진, 수다, 빵터짐
          train=[60, 61], prop=62, ontop=63, hands=64, photo=65, chat=66, lol=67,
          # 8번 시트(니케 뒷모습 사격): 대기, 조준, 연사 2, 장전, 엄폐, 버스트, 뒤돌아 브이
-         shoot_ready=68, shoot_aim=69, shoot_fire=[70, 71], shoot_reload=72, shoot_cover=73, burst=74, shoot_end=75)
+         shoot_ready=68, shoot_aim=69, shoot_fire=[70, 71], shoot_reload=72, shoot_cover=73, burst=74, shoot_end=75,
+         # 10번 시트(부드러운 걷기): 걷기 8장 · 달리기 4장 — 다 있을 때만 기존 걷기·달리기 대신 사용
+         walk8=list(range(300, 308)), run4=list(range(308, 312)))
 # 9번 시트(변신 연출) 76~83 — TRANSFORM 참고
 # 그림이 아직 없을 때 대신 쓸 프레임
 FALLBACK = {8: 0, 9: 2, 10: 5, 11: 0, 12: 0, 13: 5, 14: 5, 15: 7, 16: 6, 17: 0, 18: 7, 19: 0,

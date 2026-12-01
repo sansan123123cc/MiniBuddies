@@ -155,6 +155,20 @@ class PetAnimation:
         value = amp * (0.5 - 0.5 * math.cos((self.anim + phase) * 2 * math.pi / period))
         return round(value / 0.002) * 0.002        # 조금씩 끊어서 바뀔 때만 다시 그림
 
+    def smooth(self, key):
+        """부드러운 동작 그림(300번대)이 이 모습에 다 있는지 — 모습 기록마다 한 번만 확인"""
+        record = self.app.chars.get(self.char) or {}
+        cache = record.setdefault("_smooth", {})
+        if key not in cache:
+            meta = record.get("meta") or {}
+            cache[key] = all(f in meta or f in self.app.plugins.sprites for f in F[key])
+        return cache[key]
+
+    def walk_frame(self):
+        if self.smooth("walk8"):
+            return F["walk8"][self.step_index(0.044, 8)]
+        return F["walk"][self.step_index(0.088, 4)]
+
     def step_index(self, stride, count):
         """걸음 그림 번호: 움직인 거리(phase)로 넘김. stride 는 크기 100 기준 한 장당 이동 비율"""
         return int(getattr(self, "phase", 0.0) / stride) % count
@@ -169,8 +183,10 @@ class PetAnimation:
                 return F["hit"] if self.knock_t > 0 else F["knocked"]
             return F["jump"] if self.air_kind == "hop" else F["fall"]
         if st == "walk":
-            return F["walk"][self.step_index(0.088, 4)]
+            return self.walk_frame()
         if st == "run":
+            if self.smooth("run4"):
+                return F["run4"][self.step_index(0.09, 4)]
             return F["run"][self.step_index(0.18, 2)]
         if st == "roll":
             return F["ball"]
@@ -198,7 +214,7 @@ class PetAnimation:
         if st in ("group", "tower"):
             return self.gframe[(self.anim // 12) % len(self.gframe)]
         if st == "gather":
-            return F["walk"][self.step_index(0.088, 4)]
+            return self.walk_frame()
         if st == "train":
             return F["train"][(self.anim // 9) % 2] if abs(self.vx) > 0.3 else F["train"][0]
         if st == "wiggle":
