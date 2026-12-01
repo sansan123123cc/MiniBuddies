@@ -5,8 +5,9 @@ import os
 import queue
 import random
 import sys
+import time
 from pathlib import Path
-from PyQt5.QtCore import QTimer
+from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtWidgets import QApplication
 from minibuddies.authoring.installed import load_content, mount_skins
 from minibuddies.catalog import (
@@ -211,7 +212,10 @@ class App(
         self.group = None
         self.pending = set()
         self.substeps = max(1, min(3, int(self.cfg.get("fps", 1))))   # 1=60fps(기본) 2=30fps 3=20fps
-        self.t = QTimer(timeout=self.tick); self.t.start(TICK * self.substeps)
+        # 정밀 타이머 + 고정 간격 누적: 윈도우 기본 타이머(15.6ms 단위)는 16ms 를 15.6/31.2ms 로 들쭉날쭉 깨워서
+        # 움직임이 덜컥거림 → 실제 흐른 시간만큼만 계산을 돌려 속도가 항상 일정하게
+        self._clock = time.perf_counter(); self._lag = 0.0
+        self.t = QTimer(timeout=self.frame_tick); self.t.setTimerType(Qt.PreciseTimer); self.t.start(TICK * self.substeps)
         self.wd = QTimer(timeout=self.watchdog); self.wd.start(10000)
         self.rt = QTimer(timeout=self.rotate_live); self.rt.start(8 * 60 * 1000)   # 고른 친구가 최대 인원보다 많으면 8분마다 교대
         self.alarm_done = {}                       # 오늘 이미 울린 알림
@@ -270,7 +274,17 @@ class App(
                 except OSError:
                     pass
 
-    def tick(self):
+    def frame_tick(self):
+        now = time.perf_counter()
+        self._lag += min(0.25, max(0.0, now - self._clock)) * 1000
+        self._clock = now
+        steps = int((self._lag + 2) // TICK)        # 2ms 여유: 살짝 일찍 깨어나도 한 칸은 진행
+        steps = min(steps, self.substeps * 4)        # 오래 멈췄다 깨어나도 한꺼번에 몰아 계산하지 않게
+        self._lag = max(-TICK / 2, min(self._lag - steps * TICK, TICK * 2))
+        if steps:
+            self.tick(steps)
+
+    def tick(self, steps=None):
         self._tk = getattr(self, "_tk", 0) + 1
         if self._tk % 30 == 0:
             self.plugins.tick_periodic(self)
@@ -279,7 +293,7 @@ class App(
                 self.sweep_strays()
             except Exception:
                 pass
-        for _ in range(self.substeps):                # 가볍게 모드: 계산은 그대로, 그리기만 덜 자주
+        for _ in range(self.substeps if steps is None else steps):   # 가볍게 모드: 계산은 그대로, 그리기만 덜 자주
             for b in list(self.buddies):
                 b.step()
             self.collide()

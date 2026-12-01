@@ -38,6 +38,9 @@ class Buddy(PetMovement, PetAnimation, PetInput, QWidget):
         self.angle = 0.0
         self.anim = 0
         self.vx = self.vy = 0.0
+        self.mv = 0.0                # 실제 걷는 속도 (vx 를 향해 부드럽게 따라감)
+        self.phase = 0.0             # 걸음 그림 넘김용 이동 거리
+        self.sq = self.sqv = 0.0     # 착지 찌부·점프 늘어남 (용수철)
         self.surface = None          # (left, top, right) 지금 서 있는 곳
         self.edge = 0                # 매달리기/걸터앉기 중인 모서리 방향 (-1 왼쪽, 1 오른쪽)
         self.state, self.t = "air", 0
@@ -83,10 +86,16 @@ class Buddy(PetMovement, PetAnimation, PetInput, QWidget):
         self.stop_plugin_action()
         self.align_sequence = False
         self.state, self.t, self.after = st, t, after
+        if st not in ("walk", "run", "roll", "crawl"):
+            self.mv = 0.0
         if st not in ("roll",):
             self.angle = 0
         if st == "cry" and prev != "cry" and self.char in CRY_LINES:   # 울 때 캐릭터별 대사
             self.say(random.choice(CRY_LINES[self.char]), 160)
+
+    def squash(self, amount):
+        """음수면 납작하게(착지), 양수면 길쭉하게(도약) — 용수철처럼 몇 번 출렁이다 제자리로"""
+        self.sq, self.sqv = amount, 0.0
 
     def stand_on(self, surf):
         self.surface = surf

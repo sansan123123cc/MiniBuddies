@@ -22,7 +22,8 @@ class PetAnimation:
             self._lpos = pos
             self.move(*pos)
         f = F["fall"] if self.drag is not None else self.frame()
-        key = (f, self.face, int(self.angle) if self.angle else 0, self.S, self.app.chars[self.char]["dir"])
+        key = (f, self.face, int(self.angle) if self.angle else 0, self.S, self.app.chars[self.char]["dir"],
+               round(getattr(self, "sq", 0.0), 3))
         if key != getattr(self, "_lkey", None):
             self._lkey = key
             self.update()
@@ -139,6 +140,10 @@ class PetAnimation:
         self.play_seq(seq)
         return True
 
+    def step_index(self, stride, count):
+        """걸음 그림 번호: 움직인 거리(phase)로 넘김. stride 는 크기 100 기준 한 장당 이동 비율"""
+        return int(getattr(self, "phase", 0.0) / stride) % count
+
     # ── 그리기 ────────────────────────────
     def frame(self):
         st = self.state
@@ -149,9 +154,9 @@ class PetAnimation:
                 return F["hit"] if self.knock_t > 0 else F["knocked"]
             return F["jump"] if self.air_kind == "hop" else F["fall"]
         if st == "walk":
-            return F["walk"][(self.anim // 8) % 4]
+            return F["walk"][self.step_index(0.088, 4)]
         if st == "run":
-            return F["run"][(self.anim // 5) % 2]
+            return F["run"][self.step_index(0.18, 2)]
         if st == "roll":
             return F["ball"]
         if st == "idle":
@@ -165,7 +170,7 @@ class PetAnimation:
         if st == "dance":
             return F["dance"][(self.anim // 12) % 2]
         if st == "crawl":
-            return F["crawl"][(self.anim // 14) % 2]
+            return F["crawl"][self.step_index(0.077, 2)]
         if st == "persona":
             return self.pframes[(self.anim // self.pspeed) % len(self.pframes)]
         if st == "seq":                          # 정해진 순서대로 한 번 재생(사격·변신)
@@ -178,7 +183,7 @@ class PetAnimation:
         if st in ("group", "tower"):
             return self.gframe[(self.anim // 12) % len(self.gframe)]
         if st == "gather":
-            return F["walk"][(self.anim // 8) % 4]
+            return F["walk"][self.step_index(0.088, 4)]
         if st == "train":
             return F["train"][(self.anim // 9) % 2] if abs(self.vx) > 0.3 else F["train"][0]
         if st == "wiggle":
@@ -201,4 +206,11 @@ class PetAnimation:
             p.scale(self.face, 1)
             p.drawPixmap(int(-self.S / 2), int(-cy), self.S, self.S, pm)
         else:
+            sq = getattr(self, "sq", 0.0)
+            if abs(sq) > 0.004 and self.drag is None:     # 착지 찌부·도약 늘어남: 발끝을 기준으로 살짝 눌렀다 폄
+                foot = self.S * self.fbottom(f)
+                p.setRenderHint(QPainter.SmoothPixmapTransform)
+                p.translate(self.S / 2, foot)
+                p.scale(1 - sq * 0.6, 1 + sq)
+                p.translate(-self.S / 2, -foot)
             p.drawPixmap(0, 0, self.app.spix(f, self.char, self.S, self.face, self.devicePixelRatioF()))

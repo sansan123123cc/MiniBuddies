@@ -65,6 +65,11 @@ class PetMovement:
         if self.state == "tower":               # 인간 탑: 앱이 위치를 정함
             self.anim += 1
             return
+        if self.sq or self.sqv:                  # 찌부·늘어남 용수철
+            self.sqv += -0.3 * self.sq - 0.45 * self.sqv
+            self.sq += self.sqv
+            if abs(self.sq) < 0.003 and abs(self.sqv) < 0.003:
+                self.sq = self.sqv = 0.0
         self.cool = max(0, self.cool - 1)
         self.edge_cool = max(0, self.edge_cool - 1)
         self.anim += 1
@@ -85,6 +90,7 @@ class PetMovement:
             floor = self.find_floor(self.cx, self.feet() - self.vy)
             if floor and self.vy > 0 and self.feet() >= floor[1]:
                 self.stand_on(floor)
+                self.squash(-0.04 - 0.09 * min(1.0, self.vy / 16))
                 if self.air_kind in ("thrown", "knocked") and self.vy > 6:
                     self.vy *= -0.45; self.vx *= 0.75; self.surface = None
                 else:
@@ -112,6 +118,7 @@ class PetMovement:
             floor = self.find_floor(self.cx, self.feet() - 2)
             if floor and self.feet() >= floor[1]:
                 self.stand_on(floor); self.vx = 0
+                self.squash(-0.05)
                 self.set("cheer" if random.random() < 0.4 else "idle", 60)
         elif st == "rope":
             self.update_rope()
@@ -193,6 +200,23 @@ class PetMovement:
                 and not (self.state == "air" and self.air_kind in ("thrown", "knocked")):
             self.face = 1 if self.vx > 0 else -1
 
+    # ── 걸음 다듬기 ─────────────────────────
+    # 출발할 땐 천천히 붙는 속도, 걸음 그림은 실제로 움직인 거리만큼 넘김 → 발이 미끄러지지 않음
+    EASE = {"walk": 0.12, "crawl": 0.12, "run": 0.2, "roll": 0.08}
+
+    def ease_speed(self, st):
+        mv = getattr(self, "mv", 0.0)
+        if mv * self.vx < 0:                       # 돌아설 땐 반대로 미끄러지지 않게 그 자리에서 다시 출발
+            mv = 0.0
+        mv += (self.vx - mv) * self.EASE.get(st, 1.0)
+        if abs(self.vx - mv) < 0.03:
+            mv = self.vx
+        self.mv = mv
+        return mv
+
+    def stride(self, moved):
+        self.phase = getattr(self, "phase", 0.0) + abs(moved) / (self.S ** 0.5 * 10)
+
     def ground_step(self, st, scr):
         self.t -= 1
         l, t, r = self.surface
@@ -215,6 +239,7 @@ class PetMovement:
                 self.vx = 1.0 if dx > 0 else -1.0
             self.face = 1 if dx > 0 else -1
             self.fx += self.vx
+            self.stride(self.vx)
             return
         if st == "train":                       # 기차놀이: 앞사람 따라가기
             lead, k = self.gx
@@ -257,7 +282,8 @@ class PetMovement:
                     self.vx = self.face * 0.6
                     self.set("push", random.randint(80, 200))
                     return
-            nx = self.cx + self.vx
+            mv = self.ease_speed(st)
+            nx = self.cx + mv
             l, t, r = self.surface
             if not (l + 6 < nx < r - 6):          # 모서리 도착!
                 if self.goal is not None:          # 놀이 중엔 모서리에서 그냥 돌아서기
@@ -265,13 +291,14 @@ class PetMovement:
                     return
                 self.at_edge(1 if self.vx > 0 else -1)
                 return
-            self.fx += self.vx
+            self.fx += mv
+            self.stride(mv)
             if st == "run" and self.goal is None and random.random() < 0.004:      # 꽈당!
                 self.vx = 0
                 self.set("trip", 70, after=random.choice(["cry", "pout", None, None]))
                 return
             if st == "roll":
-                self.angle += self.vx * 360 / (math.pi * self.S * 0.75)
+                self.angle += mv * 360 / (math.pi * self.S * 0.75)
         if st == "seq" and self.t > 0:
             frame = self.frame()
             if self.align_sequence:
@@ -546,6 +573,7 @@ class PetMovement:
         self.vy = -power
         self.vx = self.face * random.uniform(0, 1.5)
         self.surface = None
+        self.squash(0.07)
         self.set("air")
 
     def near_cursor(self):
