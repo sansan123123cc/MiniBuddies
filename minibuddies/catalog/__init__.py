@@ -77,6 +77,7 @@ from minibuddies.catalog.base import (
 from minibuddies.catalog.streamers import (
     FLEE_DEFAULT,
     FLEE_LINES,
+    art_scale,
     char_scale,
 )
 from minibuddies.catalog import nikke as _nikke

@@ -93,11 +93,15 @@ class App(
                 d = os.path.join(CHARS_DIR, name)
                 if not os.path.exists(os.path.join(d, "0.png")):
                     continue
-                rope = {}
+                rope, art, cycles, extra = {}, 1.0, {}, {}
                 try:
                     raw = json.load(open(os.path.join(d, "meta.json"), encoding="utf-8"))
                     meta = {int(k): v for k, v in raw["frames"].items()}
                     rope = raw.get("rope", {})
+                    art = float(raw.get("scale", 1.0))         # LD 의상처럼 크게 그릴 그림
+                    cycles = {k: [int(f) for f in v] for k, v in (raw.get("cycles") or {}).items()
+                              if isinstance(v, list) and v and all(str(f).isdigit() for f in v)}
+                    extra = {k: raw[k] for k in ("speed", "cycle_size", "cycle_marks", "stay") if k in raw}
                 except Exception:
                     meta = {}
                 try:
@@ -105,7 +109,8 @@ class App(
                 except Exception:
                     label = name
                 self.chars[name] = {"dir": d, "meta": meta, "label": label, "rope": rope,
-                                    "persona": persona_of(name, d)}
+                                    "persona": persona_of(name, d), "scale": art,
+                                    "cycles": {k: v for k, v in cycles.items() if all(f in meta for f in v)}, **extra}
         # 의상 폴더(이름@의상)는 한 캐릭터로 묶음
         self.outfits = {}
         for name in list(self.chars):

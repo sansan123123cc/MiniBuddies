@@ -4,7 +4,7 @@ import math
 import random
 from PyQt5.QtCore import QTimer
 from minibuddies.authoring.lines import ENTRANCE_LINES
-from minibuddies.catalog import MAX_COUNT, SHAKE, START_COUNT, char_scale
+from minibuddies.catalog import MAX_COUNT, SHAKE, START_COUNT, art_scale, char_scale
 from minibuddies.desktop import target_screen
 from minibuddies.features.passthrough import PET_ALPHA
 from minibuddies.pets import Buddy
@@ -309,7 +309,7 @@ class RosterController:
         self.save_cfg()
         for b in self.buddies:
             bottom = b.fy + b.S
-            b.S = int(s * b.scale * char_scale(self.cfg, b.char)); b.setFixedSize(b.S, b.S); b.fy = bottom - b.S
+            b.S = int(s * b.scale * char_scale(self.cfg, b.char) * art_scale(self, b.char)); b.setFixedSize(b.S, b.S); b.fy = bottom - b.S
 
     def quiet(self):
         """한 자리에 있기 또는 수면 모드: 돌아다니지 않음"""

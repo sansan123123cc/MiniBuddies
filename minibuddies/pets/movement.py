@@ -215,7 +215,15 @@ class PetMovement:
         if abs(self.vx - mv) < 0.03:
             mv = self.vx
         self.mv = mv
-        return mv
+        return mv * self.art_speed(st)
+
+    def art_speed(self, st):
+        """LD 처럼 그림 비율이 다른 의상의 동작별 속도 배율 (meta.json \"speed\": 숫자 또는 {\"walk\": 0.75, \"run\": 1.3})"""
+        sp = (self.app.chars.get(self.char) or {}).get("speed") or 1.0
+        try:
+            return float(sp.get(st, 1.0) if isinstance(sp, dict) else sp)
+        except (TypeError, ValueError, AttributeError):
+            return 1.0
 
     def stride(self, moved):
         self.phase = getattr(self, "phase", 0.0) + abs(moved) / (self.S ** 0.5 * 10)
@@ -226,7 +234,7 @@ class PetMovement:
         if not (l < self.cx < r):          # 밀려서 모서리 밖으로!
             self.fall(vx=self.vx)
             return
-        if self.app.quiet() and self.app.stay_gate(self):
+        if (self.app.quiet() or self.stay_art()) and self.app.stay_gate(self):
             return
         if self.goal is not None and self.steer():
             return
@@ -523,6 +531,10 @@ class PetMovement:
                 self.move(int(self.fx), int(self.fy))
                 self.set("idle", random.randint(60, 160))
                 return
+        if self.stay_art() and self.surface:          # LD 실험 의상: 제자리 대기만 (그림 속 대기 동작이 계속 돎)
+            self.vx = 0; self.goal = None
+            self.set("idle", random.randint(240, 600))
+            return
         if self.state == "idle" and self.app.plugins.play_idle(self):
             return
         h = hour()

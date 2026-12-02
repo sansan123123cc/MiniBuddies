@@ -350,6 +350,14 @@ FLEE_LINES = {
 }
 
 
+def art_scale(app, ch):
+    """그림 자체 배율 — LD(원화 비율)처럼 등신이 높은 의상은 meta.json 의 "scale" 로 SD 꼬마들보다 크게"""
+    try:
+        return max(0.5, min(2.5, float((app.chars.get(ch) or {}).get("scale") or 1.0)))
+    except Exception:
+        return 1.0
+
+
 def char_scale(cfg, ch):
     """캐릭터별 크기 배율 (환경설정 '캐릭터별 크기', 의상은 같은 캐릭터로 취급)"""
     try:

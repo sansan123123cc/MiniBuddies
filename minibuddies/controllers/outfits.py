@@ -4,7 +4,8 @@ import json
 import os
 import random
 from PyQt5.QtCore import QTimer
-from minibuddies.catalog import ALT_FROM, ALT_TF, DORO_MOTION_DIR, F, OUTFIT_LINES, OUTFIT_NAME, TRANSFORM, persona_of
+from minibuddies.catalog import (ALT_FROM, ALT_TF, DORO_MOTION_DIR, F, OUTFIT_LINES, OUTFIT_NAME, TRANSFORM, art_scale,
+                                 char_scale, persona_of)
 from minibuddies.runtime import CHARS_DIR
 from minibuddies.ui.widgets import Burst
 
@@ -141,6 +142,12 @@ class OutfitController:
         data["persona"] = persona_of(f"{base}@{of}", data["dir"])
         self.chars[base] = data
         self.outfit[base] = of
+        for b in getattr(self, "buddies", []):             # LD 의상은 그림이 커서 크기도 같이 바뀜
+            if b.char == base:
+                size = int(getattr(self, "size", b.S) * b.scale * char_scale(self.cfg, base) * art_scale(self, base))
+                if size != b.S:
+                    bottom = b.fy + b.S
+                    b.S = size; b.setFixedSize(b.S, b.S); b.fy = bottom - b.S
         for k in [k for k in self._pix if k[0] == base]:
             del self._pix[k]
         for k in [k for k in self._spix if k[0] == base]:

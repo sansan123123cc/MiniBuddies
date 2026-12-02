@@ -3,7 +3,7 @@
 import random
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QWidget
-from minibuddies.catalog import CRY_LINES, F, char_scale
+from minibuddies.catalog import CRY_LINES, F, art_scale, char_scale
 from minibuddies.pets.animation import PetAnimation
 from minibuddies.pets.input import PetInput
 from minibuddies.pets.movement import PetMovement
@@ -20,7 +20,7 @@ class Buddy(PetMovement, PetAnimation, PetInput, QWidget):
         self.setAcceptDrops(True)    # 파일 던지기: 파일을 캐릭터 위에 놓으면 요약·정리·변환
         # 기본은 모두 같은 크기. 메뉴에서 '크기 제각각'을 켜면 살짝씩 달라짐
         self.scale = random.uniform(0.8, 1.15) if app.cfg.get("varied", False) else 1.0
-        self.S = int(size * self.scale * char_scale(app.cfg, self.char))
+        self.S = int(size * self.scale * char_scale(app.cfg, self.char) * art_scale(app, self.char))
         self.setFixedSize(self.S, self.S)
         size = self.S
         self.rope = None
@@ -55,7 +55,7 @@ class Buddy(PetMovement, PetAnimation, PetInput, QWidget):
         cx = x if x is not None else random.randint(scr.left() + size, scr.right() - size)
         self.fx = float(cx - size / 2)
         ent = entrance or random.choice(["drop", "drop", "peek", "umbrella", "umbrella", "rope"])
-        if app.quiet() and ent in ("drop", "umbrella", "rope"):   # 한 자리에 있기: 하늘에서 안 떨어지고 바닥에서 빼꼼
+        if (app.quiet() or (app.chars.get(self.char) or {}).get("stay")) and ent in ("drop", "umbrella", "rope"):   # 한 자리에 있기: 하늘에서 안 떨어지고 바닥에서 빼꼼
             ent = "peek"
         if ent == "peek":
             self.fy = float(scr.bottom() - self.S * self.fbottom(F["peek"]))

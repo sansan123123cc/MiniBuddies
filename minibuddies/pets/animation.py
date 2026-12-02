@@ -1,5 +1,6 @@
 """Pet animation callbacks."""
 
+import bisect
 import math
 import os
 import random
@@ -147,7 +148,7 @@ class PetAnimation:
     def breath(self):
         """가만히 있을 때 숨쉬기: 발끝 기준으로 아주 살짝 커졌다 작아짐 (친구마다 박자 다르게)"""
         amp, period = self.BREATHE.get(self.state, (0, 1))
-        if not amp or self.drag is not None:
+        if not amp or self.drag is not None or self.cycle("idle"):   # 그림 속에 숨쉬기가 있으면 크기 숨쉬기 안 함
             return 0.0
         phase = getattr(self, "breath_at", None)
         if phase is None:
@@ -164,7 +165,31 @@ class PetAnimation:
             cache[key] = all(f in meta or f in self.app.plugins.sprites for f in F[key])
         return cache[key]
 
+    CYCLE_SIZE = {"walk": 0.62, "run": 0.95}      # 한 사이클(두 걸음)에 나아가는 거리 = 캐릭터 크기의 몇 배
+
+    def cycle(self, name):
+        """의상 meta.json 의 "cycles" — 동작 하나를 여러 장(예: LD 걷기 24장, 대기 240장)으로 그린 반복 동작"""
+        return ((self.app.chars.get(self.char) or {}).get("cycles") or {}).get(name)
+
+    def stay_art(self):
+        """meta.json "stay": 돌아다니지 않고 제자리에서 대기 동작만 하는 의상(LD 실험)"""
+        return bool((self.app.chars.get(self.char) or {}).get("stay"))
+
+    def cycle_frame(self, name, frames):
+        """움직인 거리로 장을 넘김 — 그림 속 보폭만큼 나아갈 때 한 사이클이 돌아서 발이 미끄러지지 않게"""
+        rec = self.app.chars.get(self.char) or {}
+        size = (rec.get("cycle_size") or {}).get(name) or self.CYCLE_SIZE.get(name, 0.62)
+        dist = getattr(self, "phase", 0.0) * self.S ** 0.5 * 10
+        pos = dist / (size * self.S) % 1.0
+        marks = (rec.get("cycle_marks") or {}).get(name)
+        if marks and len(marks) == len(frames):
+            return frames[max(0, bisect.bisect_right(marks, pos) - 1)]
+        return frames[int(pos * len(frames)) % len(frames)]
+
     def walk_frame(self):
+        frames = self.cycle("walk")
+        if frames:
+            return self.cycle_frame("walk", frames)
         if self.smooth("walk8"):
             return F["walk8"][self.step_index(0.044, 8)]
         return F["walk"][self.step_index(0.088, 4)]
@@ -176,6 +201,9 @@ class PetAnimation:
     # ── 그리기 ────────────────────────────
     def frame(self):
         st = self.state
+        idle_cycle = self.cycle("idle")
+        if idle_cycle and (self.stay_art() or st == "idle"):      # 대기 동작 장면(1틱 = 1장, 60fps)
+            return idle_cycle[self.anim % len(idle_cycle)]
         if st == "air":
             if self.air_kind == "thrown":
                 return F["ball"]
@@ -185,6 +213,9 @@ class PetAnimation:
         if st == "walk":
             return self.walk_frame()
         if st == "run":
+            frames = self.cycle("run")
+            if frames:
+                return self.cycle_frame("run", frames)
             if self.smooth("run4"):
                 return F["run4"][self.step_index(0.09, 4)]
             return F["run"][self.step_index(0.18, 2)]
@@ -247,4 +278,5 @@ class PetAnimation:
                 p.translate(self.S / 2, foot)
                 p.scale(1 - sq * 0.6 - br * 0.3, 1 + sq + br)
                 p.translate(-self.S / 2, -foot)
-            p.drawPixmap(0, 0, self.app.spix(f, self.char, self.S, self.face, self.devicePixelRatioF()))
+            face = 1 if self.stay_art() else self.face        # 정면 LD 는 뒤집지 않음 (부케가 오른손)
+            p.drawPixmap(0, 0, self.app.spix(f, self.char, self.S, face, self.devicePixelRatioF()))

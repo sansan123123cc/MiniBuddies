@@ -152,3 +152,10 @@ OUTFIT_LINES["marian@firstaffection"] = ["지휘관 셔츠, 빌렸어요! 헤헤
 # ── 마리안 웨딩(라스트 어펙션) 게임 로비 대사 추가 ──
 OUTFIT_LINES["marian@lastaffection"] = OUTFIT_LINES.get("marian@lastaffection", []) + ["이제 우리, 행복할 일만 남았네요.", "이리 와서 제 옆에 서요. 같이 걸어요."]
 SHOOT_LINES["marian@lastaffection"] = ("드레스 차림이라도 지켜 드릴게요.", "기도하는 동안… 잠깐만 기다려 주세요.", "이 행복, 아무도 못 빼앗아요!", "다친 데 없죠, 지휘관?")
+
+# ── 마리안 LD 실험 의상 (원화 비율 Live2D식 정면 대기, chars/marian@ld) ──
+OUTFIT_NAME["ld"] = "라스트 어펙션 LD (실험)"
+OUTFIT_LINES["marian@ld"] = ["지휘관… 오늘은 조금 더 가까이서 봐 주세요.", "이 드레스, 제대로 보여 드리고 싶었어요.", "후후, 신부는 한자리에서 기다리는 거예요."]
+for _dd in (SHOOT_LINES, CHAR_BIO, THINK_LINES, ASK_HELLO):
+    if "marian@lastaffection" in _dd and "marian@ld" not in _dd:
+        _dd["marian@ld"] = _dd["marian@lastaffection"]
