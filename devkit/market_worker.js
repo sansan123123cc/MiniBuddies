@@ -97,6 +97,43 @@ async function inspect(buf) {
   };
 }
 
+const KEEP_DAYS = 90;
+const kstDay = (t = Date.now(), back = 0) => new Date(t + 9 * 3600e3 - back * 86400e3).toISOString().slice(0, 10);
+
+async function readJson(env, key, fallback) {
+  const o = await env.PACKS.get(key);
+  if (!o) return fallback;
+  try { return await o.json(); } catch (x) { return fallback; }
+}
+
+async function bump(env, id, slot) {          // slot 0 = 조회, 1 = 받기
+  const st = await readJson(env, "stats.json", { days: {}, total: {} });
+  st.days = st.days || {}; st.total = st.total || {};
+  const today = kstDay();
+  const day = st.days[today] = st.days[today] || {};
+  const d = day[id] = day[id] || [0, 0];
+  d[slot] += 1;
+  const t = st.total[id] = st.total[id] || [0, 0];
+  t[slot] += 1;
+  const oldest = kstDay(Date.now(), KEEP_DAYS);
+  for (const k of Object.keys(st.days)) if (k < oldest) delete st.days[k];
+  await env.PACKS.put("stats.json", JSON.stringify(st));
+}
+
+function periodStats(st, downloads, id) {
+  const out = {};
+  for (const n of [1, 7, 30]) {
+    const from = kstDay(Date.now(), n - 1);
+    let v = 0, d = 0;
+    for (const [day, ids] of Object.entries(st.days || {})) {
+      if (day >= from && ids[id]) { v += ids[id][0]; d += ids[id][1]; }
+    }
+    out[n] = [v, d];
+  }
+  out.all = [((st.total || {})[id] || [0, 0])[0], downloads[id] || 0];
+  return out;
+}
+
 async function getIndex(env) {
   const o = await env.PACKS.get("index.json");
   if (!o) return { packs: {} };
@@ -202,9 +239,9 @@ export default {
     try {
       if (req.method === "GET" && (parts.length === 0 || parts[0] === "list")) {
         const idx = await getIndex(env);
-        const d = await env.PACKS.get("downloads.json");
-        const counts = d ? await d.json() : {};
-        for (const p of Object.values(idx.packs)) p.downloads = counts[p.id] || 0;
+        const counts = await readJson(env, "downloads.json", {});
+        const st = await readJson(env, "stats.json", { days: {}, total: {} });
+        for (const p of Object.values(idx.packs)) { p.downloads = counts[p.id] || 0; p.stats = periodStats(st, counts, p.id); }
         return json({ ok: true, packs: publicList(idx) }, 200, { "cache-control": "public, max-age=30" });
       }
       if (req.method === "GET" && parts[0] === "preview" && ID.test(parts[1] || "")) {
@@ -218,13 +255,20 @@ export default {
         if (!p || p.hidden) return err("없거나 내려간 팩이에요.", 404);
         const o = await env.PACKS.get(`packs/${parts[1]}.mbpack`);
         if (!o) return err("팩 파일이 없어요.", 404);
-        ctx.waitUntil((async () => {   // 받은 횟수는 목록과 따로 저장 (동시에 올리기와 겹쳐도 목록이 덮이지 않게)
-          const d = await env.PACKS.get("downloads.json");
-          const counts = d ? await d.json() : {};
+        if (url.searchParams.get("update") !== "1") ctx.waitUntil((async () => {   // 받은 횟수는 목록과 따로 저장 (자동 업데이트로 받은 건 안 셈)
+          const counts = await readJson(env, "downloads.json", {});
           counts[parts[1]] = (counts[parts[1]] || 0) + 1;
           await env.PACKS.put("downloads.json", JSON.stringify(counts));
+          await bump(env, parts[1], 1);
         })());
         return new Response(o.body, { headers: { "content-type": "application/zip", "content-disposition": `attachment; filename="${parts[1]}.mbpack"`, ...CORS } });
+      }
+      if (req.method === "POST" && parts[0] === "view" && ID.test(parts[1] || "")) {   // 목록에서 팩을 눌러 본 횟수
+        const idx = await getIndex(env);
+        const p = idx.packs[parts[1]];
+        if (!p || p.hidden) return err("없거나 내려간 팩이에요.", 404);
+        ctx.waitUntil(bump(env, parts[1], 0));
+        return json({ ok: true });
       }
       if (req.method === "POST" && parts[0] === "upload") return await upload(req, env);
       if (req.method === "POST" && parts[0] === "remove" && ID.test(parts[1] || "")) return await remove(parts[1], req, env);

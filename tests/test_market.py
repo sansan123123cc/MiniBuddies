@@ -37,7 +37,10 @@ class FakeMarket:
         if path.startswith("/preview/"):
             raise market.MarketError("미리보기가 없어요.")
         if path.startswith("/pack/"):
-            return self.files[path[6:]]
+            return self.files[path[6:].split("?")[0]]
+        if path.startswith("/view/"):
+            self.views = getattr(self, "views", 0) + 1
+            return b'{"ok":true}'
         if path == "/upload":
             info = json.loads(__import__("zipfile").ZipFile(__import__("io").BytesIO(data)).read("pack.json"))
             old = info["id"] in self.packs
@@ -141,6 +144,155 @@ class MarketPanelTest(unittest.TestCase):
             self.wait(panel)
         self.assertEqual(panel.list.count(), 0)
         self.assertIn("내렸어요", panel.status.text())
+
+    def test_updates_and_period_stats(self):
+        root = Path(self.enterContext(TemporaryDirectory(prefix="mb-market-")))
+        chars = root / "chars"
+        make_png(chars / "reimu" / "0.png", "#de527e")
+        cat = make_png(root / "cat.png", "#33aa55")
+        (root / "roster.txt").write_text("reimu!", encoding="utf-8")
+        (root / "settings.json").write_text(json.dumps({"active": ["reimu"], "mcp": False, "weather": False,
+                                                       "climb": False, "on_top": False}), encoding="utf-8")
+        server = FakeMarket()
+        self.enterContext(patch.object(market, "market_request", server))
+        with (
+            patch.object(application, "BASE", str(root)),
+            patch.object(application, "CHARS_DIR", str(chars)),
+            patch.object(sys, "argv", [str(root / "buddies.py")]),
+        ):
+            app = application.App()
+        self.addCleanup(app.lock.close)
+
+        def publish(name, stamp):
+            archive = root / f"cat{stamp}.mbpack"
+            export_archive(Project(kind="character", id="green-cat", name=name, author="남", frames={0: cat}), archive)
+            server.files["green-cat"] = archive.read_bytes()
+            server.packs["green-cat"] = {"id": "green-cat", "kind": "character", "name": name, "author": "남",
+                                         "size": 10, "updated": stamp, "by": "someone-else",
+                                         "stats": {"1": [1, 0], "7": [5, 2], "30": [9, 4], "all": [12, 6]}}
+
+        publish("초록 고양이", 1000)
+        app.open_settings("에디터")
+        settings = app.settings_dlg
+        self.addCleanup(close_quietly, settings)
+        panel = settings.market
+        panel.ensure_loaded()
+        self.wait(panel)
+        self.assertIn("조회 5 · 받기 2", panel.list.item(0).text())          # 기본 기간은 최근 7일
+        panel.period.setCurrentIndex(panel.period.findData("all"))
+        self.assertIn("조회 12 · 받기 6", panel.list.item(0).text())
+        panel.count_view(panel.list.item(0)); panel.count_view(panel.list.item(0))
+        QTest.qWait(100)
+        self.assertEqual(getattr(server, "views", 0), 1)                     # 같은 팩은 한 번만
+
+        with patch.object(market, "archive_preview", return_value=True):
+            panel.install_button.click()
+            self.wait(panel)
+        self.assertEqual(app.cfg["market_versions"]["green-cat"], 1000)
+        app.set_team([*app.team, "green-cat"])
+        from minibuddies.authoring.pack_groups import set_group
+        set_group(app, "green-cat", "sq:nagano")
+        self.assertEqual(panel.updates(), [])
+
+        publish("초록 고양이 2판", 2000)                                      # 만든 사람이 새 판을 올림
+        panel.load(); self.wait(panel)
+        self.assertIn("업데이트 있음", panel.list.item(0).text())
+        self.assertEqual(panel.install_button.text(), "업데이트")
+        self.assertTrue(panel.update_all_button.isVisibleTo(panel))
+        panel.update_all_button.click()
+        self.wait(panel)
+        self.assertIn("새 판으로 바꿨어요", panel.status.text())
+        self.assertEqual(app.chars["green-cat"]["label"], "초록 고양이 2판")
+        self.assertIn("green-cat", app.team)                                 # 부르던 친구는 그대로
+        self.assertEqual(app.cfg["pack_groups"]["green-cat"], "sq:nagano")
+        self.assertEqual(app.cfg["market_versions"]["green-cat"], 2000)
+        self.assertEqual(panel.updates(), [])
+        self.assertTrue(any("?update=1" in call[0] for call in server.calls))
+
+        publish("초록 고양이 3판", 3000)                                      # 켜 둔 채로 자동 업데이트
+        app.market_busy = False
+        market.auto_update(app)
+        for _ in range(100):
+            QTest.qWait(20)
+            while not app.uiq.empty():
+                app.uiq.get()()
+            if not app.market_busy:
+                break
+        self.assertEqual(app.chars["green-cat"]["label"], "초록 고양이 3판")
+        app.cfg["market_auto_update"] = False
+        publish("초록 고양이 4판", 4000)
+        market.auto_update(app)
+        QTest.qWait(100)
+        self.assertEqual(app.chars["green-cat"]["label"], "초록 고양이 3판")  # 끄면 안 바꿈
+
+    def test_char_picker_market_section(self):
+        from minibuddies import updates
+        from minibuddies.ui.picker import CharPicker
+        root = Path(self.enterContext(TemporaryDirectory(prefix="mb-market-")))
+        chars = root / "chars"
+        make_png(chars / "reimu" / "0.png", "#de527e")
+        cat = make_png(root / "cat.png", "#33aa55")
+        (root / "roster.txt").write_text("reimu!", encoding="utf-8")
+        (root / "settings.json").write_text(json.dumps({"active": ["reimu"], "mcp": False, "weather": False,
+                                                       "climb": False, "on_top": False}), encoding="utf-8")
+        (root / "update.json").write_text(json.dumps({"repo": "x/y"}), encoding="utf-8")
+        server = FakeMarket()
+        archive = root / "green-cat.mbpack"
+        export_archive(Project(kind="character", id="green-cat", name="초록 고양이", author="남", frames={0: cat}), archive)
+        server.files["green-cat"] = archive.read_bytes()
+        for pid, kind in (("green-cat", "character"), ("sparkle", "plugin")):
+            server.packs[pid] = {"id": pid, "kind": kind, "name": pid, "author": "남", "updated": 5, "by": "other"}
+        self.enterContext(patch.object(market, "market_request", server))
+        self.enterContext(patch.object(updates, "BASE", str(root)))
+        with (
+            patch.object(application, "BASE", str(root)),
+            patch.object(application, "CHARS_DIR", str(chars)),
+            patch.object(sys, "argv", [str(root / "buddies.py")]),
+        ):
+            app = application.App()
+        self.addCleanup(app.lock.close)
+
+        def picker():
+            dlg = CharPicker({}, set(), content_root=app.content_root)
+            self.addCleanup(dlg.deleteLater)
+            for _ in range(100):
+                QTest.qWait(20)
+                if dlg.mbtn:
+                    break
+            return dlg
+
+        def run_queue():
+            for _ in range(100):
+                QTest.qWait(20)
+                while not app.uiq.empty():
+                    app.uiq.get()()
+                if not app.market_busy:
+                    break
+
+        dlg = picker()
+        self.assertEqual(set(dlg.mbtn), {"green-cat"})                      # 캐릭터 팩만
+        self.assertFalse(dlg.mbtn["green-cat"].isChecked())
+        dlg.mbtn["green-cat"].setChecked(True)
+        add, remove = dlg.market_changes()
+        self.assertEqual(([p["id"] for p in add], remove), (["green-cat"], []))
+        self.assertIn("새로 받기 1명", dlg.sum.text())
+        market.apply_picker_choice(app, add, remove)
+        self.assertEqual(json.loads((root / "update.json").read_text(encoding="utf-8"))["market_add"], ["green-cat"])
+        market.install_pending(app)
+        run_queue()
+        self.assertIn("green-cat", app.chars)
+        self.assertEqual(app.cfg["pack_groups"]["green-cat"], "new:창작마당")
+        self.assertNotIn("market_add", json.loads((root / "update.json").read_text(encoding="utf-8")))
+
+        dlg = picker()
+        self.assertTrue(dlg.mbtn["green-cat"].isChecked())
+        self.assertIn("깔려 있음", dlg.mbtn["green-cat"].text())
+        dlg.mbtn["green-cat"].setChecked(False)
+        add, remove = dlg.market_changes()
+        with patch("minibuddies.authoring.installed.QFile") as trash:
+            trash.return_value.moveToTrash.return_value = True
+            market.apply_picker_choice(app, add, remove)
+        self.assertNotIn("green-cat", app.chars)
 
 
 if __name__ == "__main__":

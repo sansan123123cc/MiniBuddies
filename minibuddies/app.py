@@ -252,6 +252,27 @@ class App(
         self.upd_msg = ""
         QTimer.singleShot(60000, self.update_tick)
         self.ut = QTimer(timeout=self.update_tick); self.ut.start(3 * 3600 * 1000)
+        # 창작마당에서 받은 팩: 켜고 2분 뒤, 그 뒤로 3시간마다 새 판 확인 (설정에서 끌 수 있음)
+        self.market_busy = False
+        QTimer.singleShot(120000, self.market_tick)
+        QTimer.singleShot(4000, self.market_pending_tick)     # 캐릭터 고르기에서 고른 창작마당 캐릭터 받기
+        self.mt = QTimer(timeout=self.market_tick); self.mt.start(3 * 3600 * 1000)
+
+    def market_pending_tick(self):
+        try:
+            from minibuddies.ui.dialogs.settings.market import install_pending
+            install_pending(self)
+        except Exception as error:
+            self.market_busy = False
+            _crash_write(f"[창작마당 받기] {error}\n")
+
+    def market_tick(self):
+        try:
+            from minibuddies.ui.dialogs.settings.market import auto_update
+            auto_update(self)
+        except Exception as error:                 # 창작마당 확인이 펫을 멈추게 하지 않게
+            self.market_busy = False
+            _crash_write(f"[창작마당 업데이트] {error}\n")
 
     def save_cfg(self):
         from tempfile import NamedTemporaryFile

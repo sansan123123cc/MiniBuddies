@@ -34,11 +34,17 @@ class DistributionController:
         man = upd_load("manifest.json")
         sel = upd_selected()
         cur = upd_installed() if sel is None else sel
-        dlg = CharPicker(man.get("files", {}), cur)
+        dlg = CharPicker(man.get("files", {}), cur, content_root=self.content_root)
         if not dlg.exec_():
             return
         new = dlg.chosen()
+        from minibuddies.ui.dialogs.settings.market import apply_picker_choice, install_pending
+        madd, mrem = dlg.market_changes()
+        if madd or mrem:                             # 창작마당 캐릭터: 뺀 건 바로 지우고, 고른 건 받기
+            apply_picker_choice(self, madd, mrem)
         if new == cur and sel is not None:
+            if madd:
+                install_pending(self)
             return
         uc = upd_load("update.json"); uc["chars"] = sorted(new); upd_save_cfg(uc)
         if self.upd_busy:

@@ -256,3 +256,28 @@ def uninstall_from(app, key):
         unregister_lines(character)
         remove_character(app, character)
     return app.save_cfg()
+
+
+def replace_pack(app, project):
+    """같은 ID 팩을 새 판으로 바꿈 — 부를 친구·그룹·고른 옷·플러그인 연결은 그대로 둠"""
+    key = project.id
+    team = list(app.team)
+    outfits = dict(app.outfit)
+    groups = dict(app.cfg.get("pack_groups") or {})
+    bindings = app.cfg.get(SETTINGS_KEY)
+    bindings = {char: list(ids) for char, ids in bindings.items()} if isinstance(bindings, dict) else None
+    uninstall_from(app, key)
+    folder = install_into(app, project)
+    if key in groups:
+        app.cfg.setdefault("pack_groups", {})[key] = groups[key]
+    if bindings is not None:
+        app.cfg[SETTINGS_KEY] = {char: ids for char, ids in bindings.items() if char in app.chars}
+    for char, skin in outfits.items():
+        if char in app.chars and skin in app.outfits.get(char, {}) and app.outfit.get(char) != skin:
+            app.apply_outfit(char, skin)
+            app.cfg.setdefault("outfit", {})[char] = skin
+    back = [char for char in team if char in app.roster]
+    if back and back != list(app.team):
+        app.set_team(back)
+    app.save_cfg()
+    return folder

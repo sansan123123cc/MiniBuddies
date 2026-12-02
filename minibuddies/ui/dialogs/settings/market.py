@@ -13,12 +13,13 @@ from pathlib import Path
 from PyQt5.QtCore import QObject, QSize, Qt, pyqtSignal
 from PyQt5.QtGui import QIcon, QPixmap
 from PyQt5.QtWidgets import (
-    QComboBox, QFileDialog, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+    QCheckBox, QComboBox, QFileDialog, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QMessageBox, QPushButton, QSizePolicy, QVBoxLayout,
 )
 
 from minibuddies.authoring.archive import inspect_archive, load_archive
-from minibuddies.authoring.installed import install_into, installed_packs, uninstall_from
+from minibuddies.authoring.installed import install_into, installed_packs, replace_pack
+from minibuddies.authoring.market_sync import AUTO, auto_enabled, local_stamp, pending, remember
 from minibuddies.authoring.pack_groups import group_of, label as group_label, set_group
 from minibuddies.ui.pack_group import GroupChooser
 from minibuddies.ui.pack_dialogs import PACK_ERRORS, PACK_FILTER, PACK_KINDS, archive_preview
@@ -28,6 +29,17 @@ MARKET_URL = "https://minibuddies-market.jhr911.workers.dev"
 MAX_UPLOAD = 20 * 1024 * 1024
 MAX_DOWNLOAD = 24 * 1024 * 1024
 KIND_FILTER = [("", "전체"), ("character", "캐릭터"), ("skin", "스킨 팩"), ("plugin", "플러그인")]
+PERIODS = [("7", "최근 7일"), ("1", "오늘"), ("30", "최근 30일"), ("all", "전체 기간")]
+SORTS = [("new", "새로 올라온 순"), ("down", "받기 많은 순"), ("view", "조회 많은 순")]
+_viewed = set()                                   # 이번에 켠 동안 조회를 센 팩 (같은 팩을 여러 번 눌러도 한 번만)
+
+
+def pack_stats(pack, period):
+    """(조회, 받기) — 서버가 기간별 숫자를 안 주면(예전 서버) 받기 전체만"""
+    stats = pack.get("stats")
+    if isinstance(stats, dict) and isinstance(stats.get(period), list) and len(stats[period]) == 2:
+        return int(stats[period][0] or 0), int(stats[period][1] or 0)
+    return 0, int(pack.get("downloads") or 0) if period == "all" else 0
 
 
 class MarketError(Exception):
@@ -72,6 +84,143 @@ def owner_tag(key):
     return hashlib.sha256(("mb-owner:" + key).encode("utf-8")).hexdigest()[:16]
 
 
+def apply_updates(app, downloaded):
+    """받아 둔 새 판 파일들로 팩 바꾸기 (화면 스레드에서) → (바꾼 이름들, 못 바꾼 이름들)"""
+    done, failed = [], []
+    for pack, path in downloaded:
+        try:
+            info, _cover = inspect_archive(path)
+            if info["id"] != pack["id"]:
+                raise ValueError("받은 팩의 ID가 목록과 달라요.")
+            replace_pack(app, load_archive(path))
+            remember(app, pack)
+            done.append(pack.get("name", pack["id"]))
+        except PACK_ERRORS:
+            failed.append(pack.get("name", pack["id"]))
+        finally:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    if done:
+        app.save_cfg()
+    return done, failed
+
+
+def auto_update(app):
+    """켜고 조금 뒤·몇 시간마다: 받은 팩에 새 판이 있으면 알아서 바꾸고 말풍선으로 알려 줌"""
+    if not auto_enabled(app.cfg) or getattr(app, "market_busy", False):
+        return
+    app.market_busy = True
+    try:
+        mine = owner_tag(owner_key(Path(app.content_root).parent))
+    except OSError:
+        mine = None
+
+    def work():
+        try:
+            from minibuddies.authoring.market_sync import parse_list
+            packs = pending(app, parse_list(market_request("/list", limit=4 * 1024 * 1024)), mine)
+            got = [MarketPanel.download(pack, True) for pack in packs]
+        except (MarketError, ValueError):
+            got = []
+        app.uiq.put(lambda: finish(got))
+
+    def finish(got):
+        app.market_busy = False
+        if not got:
+            return
+        done, _failed = apply_updates(app, got)
+        if done and app.buddies:
+            import random
+            app.force_say(random.choice(app.buddies), "창작마당 팩을 새 판으로 바꿨어! (" + ", ".join(done[:3])
+                          + (f" 외 {len(done) - 3}개" if len(done) > 3 else "") + ")", 8)
+
+    threading.Thread(target=work, daemon=True).start()
+
+
+def install_pending(app):
+    """'캐릭터 고르기'에서 고른 창작마당 캐릭터(update.json 의 market_add)를 받아서 설치"""
+    from minibuddies.updates import upd_load, upd_path, upd_save_cfg
+    if not os.path.exists(upd_path("update.json")) or getattr(app, "market_busy", False):
+        return
+    wanted = [k for k in upd_load("update.json").get("market_add") or [] if isinstance(k, str)]
+    if not wanted:
+        return
+    app.market_busy = True
+
+    def work():
+        got, gone = [], []
+        try:
+            from minibuddies.authoring.market_sync import parse_list
+            packs = {p["id"]: p for p in parse_list(market_request("/list", limit=4 * 1024 * 1024))}
+            gone = [k for k in wanted if k not in packs]                 # 그사이 내려간 팩은 포기
+            for key in wanted:
+                if key in packs:
+                    try:
+                        got.append(MarketPanel.download(packs[key]))
+                    except MarketError:
+                        pass
+        except (MarketError, ValueError):
+            pass
+        app.uiq.put(lambda: finish(got, gone))
+
+    def finish(got, gone):
+        app.market_busy = False
+        done = []
+        for pack, path in got:
+            try:
+                info, _cover = inspect_archive(path)
+                if info["id"] != pack["id"] or info["kind"] != "character":
+                    raise ValueError("받은 팩이 목록과 달라요.")
+                if pack["id"] not in app.chars:
+                    install_into(app, load_archive(path))
+                if group_of(app, pack["id"]) is None:
+                    set_group(app, pack["id"], "new:창작마당")
+                remember(app, pack)
+                done.append(pack)
+            except PACK_ERRORS:
+                pass
+            finally:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+        finished = {p["id"] for p in done} | set(gone)
+        uc = upd_load("update.json")
+        left = [k for k in uc.get("market_add") or [] if k not in finished]
+        if left:
+            uc["market_add"] = left
+        else:
+            uc.pop("market_add", None)
+        upd_save_cfg(uc)
+        app.save_cfg()
+        if done and app.buddies:
+            import random
+            names = ", ".join(p.get("name", p["id"]) for p in done[:3]) + (f" 외 {len(done) - 3}명" if len(done) > 3 else "")
+            app.force_say(random.choice(app.buddies), f"창작마당 친구 {names} 데려왔어! 환경설정 '부를 친구'에서 불러 줘~", 9)
+
+    threading.Thread(target=work, daemon=True).start()
+
+
+def apply_picker_choice(app, add, remove):
+    """'캐릭터 고르기' 창의 창작마당 선택: 뺀 팩은 바로 지우고, 고른 팩은 받을 목록에 적어 둠 → 받은 팩 ID 목록"""
+    from minibuddies.authoring.installed import uninstall_from
+    from minibuddies.updates import upd_load, upd_save_cfg
+    removed = []
+    for key in remove:
+        try:
+            uninstall_from(app, key)
+            removed.append(key)
+        except (OSError, ValueError, RuntimeError):
+            pass
+    if add:
+        uc = upd_load("update.json")
+        uc["market_add"] = sorted({*(uc.get("market_add") or []), *(p["id"] for p in add)})
+        upd_save_cfg(uc)
+    return removed
+
+
 class _Relay(QObject):
     """작업 스레드 결과를 화면 스레드로 넘김."""
     done = pyqtSignal(object, object, object)
@@ -102,12 +251,23 @@ class MarketPanel(QGroupBox):
         for key, label in KIND_FILTER:
             self.kind.addItem(label, key)
         self.kind.currentIndexChanged.connect(self.fill)
+        self.period = QComboBox()                 # 조회·받기 숫자를 볼 기간
+        for key, label in PERIODS:
+            self.period.addItem(label, key)
+        self.period.setToolTip("목록에 보이는 조회·받기 숫자의 기간")
+        self.period.currentIndexChanged.connect(self.fill)
+        self.sort = QComboBox()
+        for key, label in SORTS:
+            self.sort.addItem(label, key)
+        self.sort.currentIndexChanged.connect(self.fill)
         self.refresh_button = QPushButton("새로고침")
         self.refresh_button.setAutoDefault(False)
         self.refresh_button.clicked.connect(lambda: self.load())
         top = QHBoxLayout()
         top.addWidget(self.search, 1)
         top.addWidget(self.kind)
+        top.addWidget(self.period)
+        top.addWidget(self.sort)
         top.addWidget(self.refresh_button)
 
         self.list = QListWidget()
@@ -121,6 +281,7 @@ class MarketPanel(QGroupBox):
             "QListWidget::item:selected{background:#ffd6ea;color:#7a2350;}")
         self.list.currentItemChanged.connect(self.selection_changed)
         self.list.itemDoubleClicked.connect(lambda _item: self.install_selected())
+        self.list.itemClicked.connect(self.count_view)
         self.detail = QLabel()
         self.detail.setWordWrap(True)
         self.detail.setTextFormat(Qt.PlainText)
@@ -134,10 +295,15 @@ class MarketPanel(QGroupBox):
         self.report_button.clicked.connect(self.report_selected)
         self.remove_button = QPushButton("내 팩 내리기…")
         self.remove_button.clicked.connect(self.remove_selected)
+        self.update_all_button = QPushButton("모두 업데이트")
+        self.update_all_button.clicked.connect(self.update_all)
+        self.auto_update = QCheckBox("받은 팩 새 판 나오면 알아서 업데이트")
+        self.auto_update.setChecked(auto_enabled(app.cfg))
+        self.auto_update.toggled.connect(self.set_auto_update)
         self.upload_button = QPushButton("내 팩 올리기…")
         self.upload_button.clicked.connect(self.upload_pack)
         buttons = QHBoxLayout()
-        for button in (self.install_button, self.report_button, self.remove_button):
+        for button in (self.install_button, self.update_all_button, self.report_button, self.remove_button):
             button.setAutoDefault(False)
             buttons.addWidget(button)
         buttons.addStretch(1)
@@ -154,6 +320,7 @@ class MarketPanel(QGroupBox):
         layout.addWidget(self.empty)
         layout.addWidget(self.detail)
         layout.addLayout(buttons)
+        layout.addWidget(self.auto_update)
         layout.addWidget(self.status)
         self.selection_changed()
 
@@ -211,6 +378,11 @@ class MarketPanel(QGroupBox):
         pack = self.current()
         mine = bool(pack) and pack.get("by") == owner_tag(self.key())
         self.install_button.setEnabled(bool(pack) and not self.busy)
+        updates = self.updates()
+        self.install_button.setText("업데이트" if pack and pack["id"] in {p["id"] for p in updates} else "받아서 설치")
+        self.update_all_button.setText(f"모두 업데이트 ({len(updates)})")
+        self.update_all_button.setVisible(bool(updates))
+        self.update_all_button.setEnabled(bool(updates) and not self.busy)
         self.report_button.setEnabled(bool(pack) and not self.busy and not mine)
         self.remove_button.setVisible(mine)
         self.remove_button.setEnabled(mine and not self.busy)
@@ -224,6 +396,9 @@ class MarketPanel(QGroupBox):
             if pack.get("version", 1) > 1:
                 extra.append(f"{pack['version']}번째 판")
             lines.append(" · ".join(extra))
+            counts = [f"{label} 조회 {pack_stats(pack, key)[0]} · 받기 {pack_stats(pack, key)[1]}"
+                      for key, label in (("1", "오늘"), ("7", "7일"), ("30", "30일"), ("all", "전체"))]
+            lines.append("  |  ".join(counts))
             self.detail.setText("\n".join(lines))
         else:
             self.detail.setText("")
@@ -248,7 +423,9 @@ class MarketPanel(QGroupBox):
         self.packs = [pack for pack in (result or {}).get("packs", []) if isinstance(pack, dict) and pack.get("id")]
         self.fill()
         if not quiet:
-            self.show_status(f"팩 {len(self.packs)}개를 불러왔어요." if self.packs else "")
+            n = len(self.updates())
+            self.show_status((f"팩 {len(self.packs)}개를 불러왔어요." if self.packs else "")
+                             + (f" 새 판이 나온 받은 팩이 {n}개 있어요." if n else ""))
         wanted = [pack for pack in self.packs[:120]
                   if pack.get("hasPreview") and self.icons.get(pack["id"], (None,))[0] != pack.get("updated")]
         if wanted:
@@ -277,15 +454,26 @@ class MarketPanel(QGroupBox):
         kind = self.kind.currentData()
         mine = owner_tag(self.key())
         have = self.installed_ids()
+        updates = {p["id"] for p in self.updates()}
+        period = self.period.currentData()
+        order = self.sort.currentData()
+        packs = list(self.packs)
+        if order == "down":
+            packs.sort(key=lambda p: pack_stats(p, period)[1], reverse=True)
+        elif order == "view":
+            packs.sort(key=lambda p: pack_stats(p, period)[0], reverse=True)
         self.list.clear()
-        for pack in self.packs:
+        for pack in packs:
             if kind and pack.get("kind") != kind:
                 continue
             if words and words not in f"{pack.get('name', '')} {pack.get('author', '')} {pack['id']}".casefold():
                 continue
+            views, downs = pack_stats(pack, period)
             tags = [PACK_KINDS.get(pack.get("kind"), pack.get("kind", "")), pack.get("author") or "만든 사람 없음",
-                    f"받기 {pack.get('downloads', 0)}"]
-            if pack["id"] in have:
+                    f"조회 {views} · 받기 {downs}"]
+            if pack["id"] in updates:
+                tags.append("업데이트 있음")
+            elif pack["id"] in have:
                 tags.append("설치됨")
             if pack.get("by") == mine:
                 tags.append("내 팩")
@@ -302,6 +490,28 @@ class MarketPanel(QGroupBox):
         self.selection_changed()
 
     # ── 받아서 설치 ──
+    def updates(self):
+        return pending(self.app, self.packs, owner_tag(self.key())) if self.packs else []
+
+    def count_view(self, item):
+        """목록에서 팩을 눌러 보면 조회 1 (내 팩·이미 센 팩은 빼고)"""
+        pack = item.data(Qt.UserRole) if item else None
+        if not pack or pack["id"] in _viewed or pack.get("by") == owner_tag(self.key()):
+            return
+        _viewed.add(pack["id"])
+        threading.Thread(target=lambda: self._ping(pack["id"]), daemon=True).start()
+
+    @staticmethod
+    def _ping(pack_id):
+        try:
+            market_request(f"/view/{pack_id}", b"", timeout=10, limit=4096)
+        except MarketError:
+            pass
+
+    def set_auto_update(self, on):
+        self.app.cfg[AUTO] = bool(on)
+        self.app.save_cfg()
+
     def install_selected(self):
         pack = self.current()
         if not pack or self.busy:
@@ -309,9 +519,26 @@ class MarketPanel(QGroupBox):
         self.show_status(f"‘{pack.get('name')}’ 팩을 받는 중…")
         self.run("download", self.download, pack)
 
+    def update_all(self):
+        packs = self.updates()
+        if not packs or self.busy:
+            return
+        self.show_status(f"받은 팩 {len(packs)}개를 새 판으로 받는 중…")
+        self.run("updates", lambda: [self.download(pack, True) for pack in packs])
+
+    def after_updates(self, _tag, result, error):
+        if error:
+            self.show_status(error)
+            return
+        done, failed = apply_updates(self.app, result or [])
+        self.installed.emit()
+        self.fill()
+        self.show_status((f"{len(done)}개 팩을 새 판으로 바꿨어요. " if done else "")
+                         + (f"바꾸지 못한 팩: {', '.join(failed)}" if failed else ""))
+
     @staticmethod
-    def download(pack):
-        data = market_request(f"/pack/{pack['id']}", timeout=90)
+    def download(pack, update=False):
+        data = market_request(f"/pack/{pack['id']}" + ("?update=1" if update else ""), timeout=90)
         handle, path = tempfile.mkstemp(prefix="mb-market-", suffix=".mbpack")
         with os.fdopen(handle, "wb") as out:
             out.write(data)
@@ -336,17 +563,20 @@ class MarketPanel(QGroupBox):
             if info["id"] != pack["id"]:
                 raise ValueError("받은 팩의 ID가 목록과 달라요.")
             update = info["id"] in self.installed_ids()
-            chooser = GroupChooser(self.app, info["id"]) if info["kind"] == "character" else None
+            chooser = GroupChooser(self.app, info["id"]) if info["kind"] == "character" and not update else None
             if not archive_preview(self, info, cover, accept_text="새 버전으로 바꾸기" if update else "이 PC에 설치",
                                    chooser=chooser):
                 self.show_status("")
                 return
             project = load_archive(path)
             if update:
-                uninstall_from(self.app, project.id)
-            install_into(self.app, project)
+                replace_pack(self.app, project)
+            else:
+                install_into(self.app, project)
             if chooser is not None:
                 set_group(self.app, project.id, chooser.value())
+            remember(self.app, pack)
+            self.app.save_cfg()
         except PACK_ERRORS as failure:
             self.show_status(str(failure))
             return
