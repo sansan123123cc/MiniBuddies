@@ -155,8 +155,8 @@ class PluginLibrary:
         pet.play_seq(action.frames, after=finish)
         pet.align_sequence = True
         pet.fy = pet.surface[1] - pet.S * pet.fbottom(pet.frame())
-        pet.plugin_action = ActionPlayback(pet, pack.id, action.events)
-        pet.plugin_action.advance(0, action.speech)
+        pet.plugin_action = ActionPlayback(pet, pack.id, action.timeline)
+        pet.plugin_action.advance(0)
         return True
 
     def play_idle(self, pet):

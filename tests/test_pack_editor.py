@@ -27,6 +27,7 @@ from minibuddies.ui.editor import dialog as editor_ui
 from minibuddies.ui.editor.rules import RuleDialog
 from minibuddies.ui.editor.skins import SkinDetails
 from minibuddies.ui.editor.steps import StepDialog
+from minibuddies.ui.editor.tracks import EffectCueDialog, SpeechDialog
 
 
 def make_png(path, color):
@@ -275,9 +276,11 @@ class PackEditorIntegrationTest(unittest.TestCase):
             rule.name.setText("인사하기")
             rule.trigger.setCurrentIndex(1)
             rule.chance.setValue(12.5)
-            rule.speech.setText("안녕하세요!")
-            rule.timeline.add()
-            rule.timeline.add()
+            rule.timeline.pose.add()
+            rule.timeline.pose.add()
+            rule.timeline.speech.add()
+            rule.timeline.speech.add()
+            rule.timeline.effect.add()
             rule.accept()
             return rule.result()
 
@@ -288,32 +291,46 @@ class PackEditorIntegrationTest(unittest.TestCase):
                 with patch.object(QInputDialog, "getItem", return_value=(char, True)):
                     rule.add_character()
             rule.cast.setCurrentRow(0)
-            rule.timeline.add()
+            rule.timeline.pose.add()
+            rule.timeline.effect.add()
             rule.cast.setCurrentRow(1)
-            rule.timeline.add()
+            rule.timeline.pose.add()
             rule.accept()
             return rule.result()
 
         def save_step(step):
-            if not step.group:
-                self.assertEqual({step.preset.itemData(i) for i in range(1, step.preset.count())}, EFFECT_PRESETS)
-                if step.previous_pose.get("frame") == 7:
-                    step.source.setCurrentIndex(step.source.findData("hold"))
-                    self.assertIsNotNone(step.preview.pixmap())
-                    step.speech.setText("별빛을 모아!")
-                    step.preset.setCurrentIndex(step.preset.findData("spark"))
-                    step.colors.setText("#277dce, #ffdb68")
-                    step.ticks.setValue(3)
-                    step.effect_ticks.setValue(12)
-                else:
-                    step.frame.setValue(7)
-                    step.ticks.setValue(2)
-            elif step.actor == "star-cat":
-                step.preset.setCurrentIndex(step.preset.findData("seal"))
+            if step.previous_pose.get("frame") == 7:
+                step.source.setCurrentIndex(step.source.findData("hold"))
+                self.assertIsNotNone(step.preview.pixmap())
+                step.ticks.setValue(3)
+            else:
+                step.frame.setValue(7)
+                step.ticks.setValue(2)
             step.accept()
             return step.result()
 
-        with patch.object(StepDialog, "exec_", save_step):
+        def save_effect(cue):
+            self.assertEqual({cue.preset.itemData(i) for i in range(1, cue.preset.count())}, EFFECT_PRESETS)
+            cue.preset.setCurrentIndex(cue.preset.findData("seal" if cue.targets else "spark"))
+            if cue.targets is None:
+                cue.at.setValue(2)
+                cue.colors.setText("#277dce, #ffdb68")
+                cue.effect_ticks.setValue(12)
+            cue.accept()
+            return cue.result()
+
+        speeches = iter(((0, 5, "안녕하세요!"), (2, 3, "별빛을 모아!")))
+
+        def save_speech(cue):
+            at, ticks, text = next(speeches)
+            cue.at.setValue(at)
+            cue.text.setText(text)
+            cue.ticks.setValue(ticks)
+            cue.accept()
+            return cue.result()
+
+        with (patch.object(StepDialog, "exec_", save_step), patch.object(SpeechDialog, "exec_", save_speech),
+              patch.object(EffectCueDialog, "exec_", save_effect)):
             with patch.object(RuleDialog, "exec_", edit_solo):
                 editor.rules.add("actions")
             with patch.object(RuleDialog, "exec_", edit_group):
@@ -321,11 +338,14 @@ class PackEditorIntegrationTest(unittest.TestCase):
         solo = editor.project.rules["actions"][0]
         self.assertEqual(solo["idle_chance"], 0.125)
         self.assertEqual(solo["characters"], ["star-cat"])
-        self.assertEqual(solo["frames"], [{"frame": 7, "ticks": 2}, {
-            "ticks": 3, "say": "별빛을 모아!",
-            "effect": {"preset": "spark", "colors": ["#277dce", "#ffdb68"], "ticks": 12},
+        self.assertEqual(solo["frames"], [{"frame": 7, "ticks": 2}, {"ticks": 3}])
+        self.assertEqual(solo["speech_track"], [
+            {"at": 0, "ticks": 5, "text": "안녕하세요!"}, {"at": 2, "ticks": 3, "text": "별빛을 모아!"},
+        ])
+        self.assertEqual(solo["effect_track"], [{
+            "at": 2, "effect": {"preset": "spark", "colors": ["#277dce", "#ffdb68"], "ticks": 12},
         }])
-        self.assertEqual(editor.project.rules["interactions"][0]["roles"][0]["steps"][0]["effect"]["target"], "marisa")
+        self.assertEqual(editor.project.rules["interactions"][0]["roles"][0]["effect_track"][0]["effect"]["target"], "marisa")
 
         archive = directory / "character.mbpack"
         with patch.object(QFileDialog, "getSaveFileName", return_value=(str(archive), "")):

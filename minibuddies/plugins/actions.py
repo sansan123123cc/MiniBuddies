@@ -1,8 +1,9 @@
 """Play movement, speech, and effects over one pet's frame sequence."""
 
+from collections import defaultdict
 from minibuddies.effects import PluginEffectOverlay
 from minibuddies.plugins.motion import apply_motion, compile_motion, grounded_actor
-from minibuddies.plugins.scenes import SPEECH_TICKS
+from minibuddies.plugins.scenes import speech_at
 
 
 def close_action_bubble(pet, bubble):
@@ -11,37 +12,53 @@ def close_action_bubble(pet, bubble):
         pet.bubble = None
 
 
+class SpeechPlayback:
+    def __init__(self, pet, cues):
+        self.pet = pet
+        self.cues = cues
+        self.current = self.bubble = None
+
+    def advance(self, tick):
+        cue = speech_at(self.cues, tick)
+        if cue == self.current:
+            return
+        self.close()
+        self.current = cue
+        if cue and cue.text:
+            previous = self.pet.bubble
+            # The timeline closes its own bubble, including when group and pet ticks run in the same cycle.
+            self.pet.say(cue.text, cue.at + cue.ticks - tick + 1)
+            if self.pet.bubble is not previous:
+                self.bubble = self.pet.bubble
+
+    def close(self):
+        close_action_bubble(self.pet, self.bubble)
+        self.bubble = None
+
+
 class ActionPlayback:
-    def __init__(self, pet, pack_id, events):
+    def __init__(self, pet, pack_id, timeline):
         self.pet = pet
         self.pack_id = pack_id
-        self.events = {beat.at: beat for beat in events}
-        self.motion = (compile_motion({pet.char: grounded_actor(pet)}, {pet.char: events})[pet.char]
-                       if any(beat.move or beat.turn for beat in events) else None)
+        self.effects = defaultdict(list)
+        for at, effect in timeline.effects:
+            self.effects[at].append(effect)
+        self.speech = SpeechPlayback(pet, timeline.speech)
+        self.motion = (compile_motion({pet.char: grounded_actor(pet)}, {pet.char: timeline.beats})[pet.char]
+                       if any(beat.move or beat.turn for beat in timeline.beats) else None)
         self.tracks_position = self.motion is not None and self.motion.displaces()
         self.tick = 0
         self.overlay = None
-        self.bubble = None
-
-    def advance(self, tick, opening_speech=""):
+    def advance(self, tick):
         pet = self.pet
         self.tick = tick
         if self.motion is not None:
             apply_motion(pet, self.motion, tick)
-        beat = self.events.pop(tick, None)
-        speech = (beat.speech if beat else "") or opening_speech
-        if beat and beat.dismiss_speech:
-            close_action_bubble(pet, self.bubble)
-            self.bubble = None
-        elif speech:
-            previous = pet.bubble
-            pet.say(speech, min(pet.t, SPEECH_TICKS))
-            if pet.bubble is not previous:
-                self.bubble = pet.bubble
-        if beat and beat.effect:
+        self.speech.advance(tick)
+        for effect in self.effects.pop(tick, ()):
             if self.overlay is None:
                 self.overlay = PluginEffectOverlay([pet], pet.app.on_top, track_positions=self.tracks_position)
-            self.overlay.show_effect(pet, None, beat.effect, tick)
+            self.overlay.show_effect(pet, None, effect, tick)
         if self.overlay is not None:
             self.overlay.advance(tick)
             if not self.overlay.bursts:
@@ -53,4 +70,4 @@ class ActionPlayback:
             self.pet.stand_on(self.pet.surface)
         if self.overlay is not None:
             self.overlay.close()
-        close_action_bubble(self.pet, self.bubble)
+        self.speech.close()

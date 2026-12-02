@@ -62,7 +62,7 @@ class EditorPlaybackTest(unittest.TestCase):
             self.assertNotEqual(stage.tracks["reimu"].pose(18)[0], stage.tracks["reimu"].pose(0)[0])
             with patch.object(playback, "paint_effect", wraps=playback.paint_effect) as paint:
                 self.assertNotEqual(stage.grab().toImage(), initial)
-                outgoing, incoming = [call.kwargs for call in paint.call_args_list]
+                outgoing, incoming = [call.kwargs for call in paint.call_args_list if call.kwargs["depth"] == "front"]
                 self.assertGreater(outgoing["target_x"], outgoing["x"])
                 self.assertEqual(outgoing["direction"], 1)
                 self.assertEqual(incoming["target_x"], outgoing["x"])
@@ -100,6 +100,7 @@ class EditorPlaybackTest(unittest.TestCase):
         def define_ring(layer):
             layer.kind.setCurrentIndex(layer.kind.findData("ring"))
             layer.blend.setCurrentIndex(layer.blend.findData("add"))
+            layer.depth.setCurrentIndex(layer.depth.findData("behind"))
             layer.colors.setText("#67add5")
             layer.add_keyframe()
             layer.table.cellWidget(2, 4).setValue(90)
@@ -121,12 +122,11 @@ class EditorPlaybackTest(unittest.TestCase):
 
         with patch.object(effect_editor.EffectDialog, "exec_", define_effect):
             editor.effects.add()
-        step = StepDialog(editor, editor, {"frame": 0, "ticks": 20}, False, "reimu", [])
-        step.preset.setCurrentIndex(step.preset.findData("stage-flash"))
-        step.effect_ticks.setValue(32)
-        step.speech.setText("첫 번째 대사")
-        step.accept()
-        editor.project.rules["actions"] = [{"name": "무대 인사", "say": "시작 대사", "frames": [step.result_step]}]
+        editor.project.rules["actions"] = [{
+            "name": "무대 인사", "say": "시작 대사",
+            "frames": [{"frame": 0, "ticks": 20, "say": "첫 번째 대사",
+                        "effect": {"preset": "stage-flash", "colors": ["#ff7990", "#fff1cf"], "ticks": 32}}],
+        }]
         editor.sync_metadata()
         with patch.object(effect_editor, "show_error") as error:
             editor.effects.remove()
@@ -155,7 +155,8 @@ class EditorPlaybackTest(unittest.TestCase):
             rule.preview_button.click()
         destination, _ = install_project(restored, self.root / "installed", set())
         pack, _ = read_pack(destination, 0)
-        effect = pack.actions[0].events[0].effect
+        _, effect = pack.actions[0].timeline.effects[0]
+        self.assertEqual([layer.depth for layer in effect.design.layers], ["behind", "front"])
         layer = effect.design.layers[1]
         self.assertEqual(keyframe_values(layer.keyframes, 50)[0], 0)
         self.assertEqual(layer.images[0].pixelColor(100, 100).name(), "#25c9ba")
@@ -164,6 +165,54 @@ class EditorPlaybackTest(unittest.TestCase):
         overlay = PluginEffectOverlay([pet], False)
         self.addCleanup(overlay.close)
         overlay.show_effect(pet, None, effect, 0)
+        self.assertIsNotNone(overlay.rear)
+        rear = overlay.rear
         before = overlay.grab().toImage()
         overlay.advance(17)
         self.assertNotEqual(overlay.grab().toImage(), before)
+        with patch.object(rear, "paint_spell", wraps=rear.paint_spell) as paint:
+            self.assertFalse(rear.grab().isNull())
+            self.assertEqual(paint.call_args.kwargs["depth"], "behind")
+
+    def test_inserting_a_pose_preserves_absolute_speech_and_effect_clips(self):
+        editor = self.editor
+        editor.id.setText("independent-clips")
+        editor.name.setText("독립 트랙")
+        rule = RuleDialog(editor, "actions", {"name": "긴 동작", "frames": [
+            {"frame": 0, "ticks": 1200},
+            {"frame": 7, "ticks": 20, "say": "원래 시점", "effect": {
+                "preset": "spark", "colors": ["#ff7990"], "ticks": 3100,
+            }},
+        ]})
+        rule.timeline.pose.list.setCurrentRow(1)
+
+        def insert(dialog):
+            dialog.ticks.setValue(900)
+            dialog.accept()
+            return dialog.result()
+
+        with patch.object(StepDialog, "exec_", insert):
+            rule.timeline.pose.insert()
+        self.assertEqual(rule.timeline.overview.clips, ([(0, 1200), (1200, 2100), (2100, 2120)],
+                                                       [(1200, 1320)], [(1200, 4300)]))
+        rule.timeline.speech.cues.append({"at": 2300, "ticks": 2500, "text": "마지막 대사"})
+        rule.accept()
+        editor.project.rules["actions"] = [rule.rule]
+        editor.sync_metadata()
+        archive = self.root / "independent.mbpack"
+        export_archive(editor.project, archive)
+        restored = load_archive(archive)
+        self.assertEqual(restored.rules["actions"][0], rule.rule)
+        dialog = playback.PlaybackDialog(rule, editor, {"reimu": rule.rule}, group=False)
+        dialog.pause()
+        self.addCleanup(dialog.close)
+        track = dialog.stage.tracks["reimu"]
+        self.assertEqual(dialog.stage.duration, 4800)
+        self.assertEqual(track.speech(1199), "")
+        self.assertEqual(track.speech(1200), "원래 시점")
+        self.assertEqual(track.speech(1320), "")
+        self.assertEqual(track.speech(4799), "마지막 대사")
+        self.assertEqual(track.speech(4800), "")
+        self.assertFalse(list(track.effects(4300)))
+        self.assertEqual(track.pose(1200)[0], track.pose(0)[0])
+        self.assertNotEqual(track.pose(2100)[0], track.pose(0)[0])

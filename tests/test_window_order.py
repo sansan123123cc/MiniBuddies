@@ -13,6 +13,7 @@ from minibuddies.controllers import windows
 from minibuddies.ui.editor.dialog import PackEditor
 from minibuddies.ui.editor.rules import RuleDialog
 from minibuddies.ui.editor.steps import StepDialog
+from minibuddies.ui.editor.tracks import EffectCueDialog
 from minibuddies.ui.menus import AppMenus
 from minibuddies.ui.window_order import native_dialog_open, run_native_dialog
 
@@ -74,7 +75,7 @@ class WindowOrderTest(unittest.TestCase):
 
     def test_native_file_and_color_pickers_suspend_even_forced_refresh(self):
         editor = self.editor()
-        action = self.show(StepDialog(editor, editor, {}, True, "reimu", ["reimu", "marisa"]), modal=True)
+        action = self.show(EffectCueDialog(editor, editor, {}, "reimu", ["reimu", "marisa"]), modal=True)
 
         def native_result(value):
             self.assertTrue(native_dialog_open())

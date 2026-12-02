@@ -15,6 +15,7 @@ from PyQt5.QtWidgets import QDialog, QMenu
 from minibuddies import app as application
 from minibuddies.authoring.archive import export_archive, load_archive
 from minibuddies.authoring.installed import install_into
+from minibuddies.desktop import user32, wintypes
 from minibuddies.plugins.packs import read_pack
 from minibuddies.ui.editor.dialog import PackEditor
 from minibuddies.ui.editor.playback import PlaybackDialog
@@ -138,6 +139,63 @@ class InteractionIntegrationTest(unittest.TestCase):
         self.assertEqual([pet.state for pet in (self.reimu, self.marisa)], ["idle", "idle"])
         self.assertIsNone(self.reimu.bubble)
         self.assertIsNone(self.marisa.bubble)
+
+    def test_long_interaction_uses_clip_end_and_orders_desktop_layers(self):
+        pack_file = self.root / "plugins" / self.pack.id / "plugin.json"
+        document = json.loads(pack_file.read_text(encoding="utf-8"))
+        reimu, marisa = document["interactions"][0]["roles"]
+        reimu["steps"] = [{"frame": 0, "ticks": 2600}]
+        reimu["effect_track"] = [{"at": 2500, "effect": {"preset": "two-sides", "target": "marisa",
+                                                        "colors": ["#ff88aa"], "ticks": 200}}]
+        marisa.pop("steps")
+        marisa["speech_track"] = [{"at": 2590, "ticks": 300, "text": "조금 더!"}]
+        document["effects"] = {"two-sides": {"name": "앞뒤 효과", "layers": [
+            {"kind": "disc", "depth": "behind"}, {"kind": "line", "depth": "front"},
+        ]}}
+        pack_file.write_text(json.dumps(document), encoding="utf-8")
+        self.app.plugins.unload_folder(pack_file.parent.resolve())
+        self.assertTrue(self.app.plugins.load_folder(pack_file.parent, pack_file.parent.parent))
+        self.pack = self.app.plugins.packs[0]
+        self.scene = self.pack.interactions[0]
+        self.app.plugins.bind(self.app, "reimu", self.pack.id, True)
+        self.app.plugins.bind(self.app, "marisa", self.pack.id, True)
+        self.assertTrue(self.library.play(self.app, self.pack, self.scene))
+        group = self.reach_start()
+        overlay = group["effect"]
+        group["t"] = group["t0"] + 2499
+        self.app.group_step()
+        self.assertIs(self.app.group, group)
+        rear = overlay.rear
+        self.assertTrue(rear.isVisible())
+        if user32 is not None and self.app.qapp.platformName() == "windows":
+            from PyQt5.QtWidgets import QApplication
+            QApplication.processEvents()
+
+            def verify_depth():
+                order = []
+                get_window = user32.GetWindow
+                get_window.argtypes, get_window.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+                hwnd = int(overlay.winId())
+                while hwnd:
+                    order.append(hwnd)
+                    hwnd = get_window(hwnd, 2)
+                for pet in (self.reimu, self.marisa):
+                    self.assertLess(order.index(int(pet.winId())), order.index(int(rear.winId())))
+
+            verify_depth()
+            for pinned in (True, False):
+                self.app.on_top = pinned
+                self.app.keep_on_top(force=True)
+                verify_depth()
+        group["t"] = group["t0"] + 2699
+        self.app.group_step()
+        self.assertFalse(overlay.bursts)
+        self.assertEqual(self.marisa.bubble.text, "조금 더!")
+        group["t"] = group["t0"] + 2889
+        self.app.group_step()
+        self.assertIsNone(self.app.group)
+        self.assertIsNone(self.marisa.bubble)
+        self.assertFalse(rear.isVisible())
 
     def test_automatic_cooldown_and_unbinding(self):
         for char in ("reimu", "marisa"):

@@ -12,8 +12,9 @@ from minibuddies.plugins.motion import (
 PACK_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 RGB = re.compile(r"#[0-9a-fA-F]{6}")
 SPEECH_TICKS = 120
-MIN_INTERVAL_SECONDS = 5
-MAX_INTERVAL_SECONDS = 3600
+MAX_TIMELINE_TICKS = 2_147_483_647  # QSpinBox and QSlider use signed Qt integers.
+MIN_INTERVAL_SECONDS = 1
+MAX_INTERVAL_SECONDS = MAX_TIMELINE_TICKS
 
 
 @dataclass(frozen=True)
@@ -39,10 +40,29 @@ class Beat:
 
 
 @dataclass(frozen=True)
+class SpeechCue:
+    at: int
+    ticks: int
+    text: str
+
+
+@dataclass(frozen=True)
+class Timeline:
+    beats: tuple
+    speech: tuple
+    effects: tuple
+    duration: int
+
+
+@dataclass(frozen=True)
 class Role:
     character: str
-    beats: tuple
+    timeline: Timeline
     builtin_frames: frozenset
+
+    @property
+    def beats(self):
+        return self.timeline.beats
 
 
 @dataclass(frozen=True)
@@ -127,8 +147,11 @@ def read_effect_layer(item, load_image):
     start = integer(item.get("start", 0), 0, 99, "레이어 시작 시점")
     end = integer(item.get("end", 100), start + 1, 100, "레이어 끝 시점")
     anchor, blend = item.get("anchor", "source"), item.get("blend", "normal")
+    depth = item.get("depth", "front")
     if anchor not in ("source", "midpoint", "target") or blend not in ("normal", "add"):
         raise ValueError("지원하는 기준 위치와 합성 방식을 선택하세요")
+    if depth not in ("behind", "front"):
+        raise ValueError("효과 레이어를 캐릭터 앞 또는 뒤에 배치하세요")
     frames = item.get("keyframes", [{"at": 0}])
     if not isinstance(frames, list) or not 1 <= len(frames) <= 12 or any(not isinstance(frame, dict) for frame in frames):
         raise ValueError("레이어마다 키프레임을 1~12개 넣으세요")
@@ -141,7 +164,7 @@ def read_effect_layer(item, load_image):
                        key=lambda frame: frame.at)
     if len({frame.at for frame in keyframes}) != len(keyframes):
         raise ValueError("같은 시점에 키프레임을 두 개 넣을 수 없어요")
-    common = {"kind": kind, "start": start, "end": end, "anchor": anchor, "blend": blend,
+    common = {"kind": kind, "start": start, "end": end, "anchor": anchor, "blend": blend, "depth": depth,
               "keyframes": tuple(keyframes), "colors": read_colors(item.get("colors", []), optional=True)}
     if kind == "image":
         files = item.get("files")
@@ -157,9 +180,8 @@ def read_effect_layer(item, load_image):
     if shape not in ("orb", "diamond", "petal") or type(speed) not in (int, float) or not 0.5 <= speed <= 4.5:
         raise ValueError("탄 모양을 고르고 속도를 0.5~4.5 사이로 입력하세요")
     waves = integer(item.get("waves", 3), 1, 5, "발사 횟수")
-    interval = integer(item.get("interval", 17), 1, 36, "발사 간격")
-    if (waves - 1) * interval > 60:
-        raise ValueError("마지막 탄이 효과 안에서 재생되도록 발사 횟수나 간격을 줄이세요")
+    # Legacy particle timings are relative to a 78-unit effect cycle.
+    interval = integer(item.get("interval", 17), 1, 77, "발사 간격")
     return EffectLayer(**common, size=size, shape=shape,
                        count=integer(item.get("count", 8), 1, 32, "한 번에 나가는 탄 수"),
                        spread=integer(item.get("spread", 90), 0, 360, "발사 각도"), speed=speed, waves=waves, interval=interval)
@@ -177,10 +199,10 @@ def read_effect(data, character, characters, designs):
         raise ValueError("개별 동작의 효과는 캐릭터가 바라보는 방향으로 재생해요")
     if characters is not None and (not isinstance(target, str) or target not in characters or target == character):
         raise ValueError("effect.target은 상호작용에 참여하는 다른 캐릭터여야 해요")
-    return Effect(name, colors, target, integer(data.get("ticks", 78), 1, 180, "effect.ticks"), designs.get(name))
+    return Effect(name, colors, target, integer(data.get("ticks", 78), 1, MAX_TIMELINE_TICKS, "effect.ticks"), designs.get(name))
 
 
-def read_move(data, ticks):
+def read_move(data):
     if not isinstance(data, dict):
         raise ValueError("move는 JSON 객체여야 해요")
     distance = integer(data.get("distance", 0), -DISTANCE_LIMIT, DISTANCE_LIMIT, "이동 거리 (%)")
@@ -188,8 +210,6 @@ def read_move(data, ticks):
     easing = data.get("easing", "linear")
     if not distance and not height:
         raise ValueError("이동 거리나 점프 높이를 지정하세요")
-    if height and ticks < 2:
-        raise ValueError("점프하는 단계는 2틱 이상이어야 해요")
     if easing not in EASINGS:
         raise ValueError("지원하는 이동 속도 변화를 선택하세요")
     return Travel(distance, height, easing)
@@ -216,14 +236,14 @@ def read_follow(data, character, characters):
 
 
 def read_steps(steps, sprite_id, *, character=None, characters=None, designs=None):
-    if not isinstance(steps, list) or not 1 <= len(steps) <= 64:
-        raise ValueError("액션 단계를 1~64개 정의하세요")
+    if not isinstance(steps, list) or len(steps) > 64:
+        raise ValueError("포즈·이동 단계는 64개까지 정의하세요")
     beats = []
     at = end = 0
     for step in steps:
         if not isinstance(step, dict):
             raise ValueError("각 액션 단계는 JSON 객체여야 해요")
-        ticks = integer(step.get("ticks"), 1, 600, "ticks")
+        ticks = integer(step.get("ticks"), 1, MAX_TIMELINE_TICKS - at, "단계 길이 (틱)")
         if "file" in step and "frame" in step:
             raise ValueError("한 단계에는 file 또는 frame 중 하나를 사용하세요")
         frame = None
@@ -236,7 +256,7 @@ def read_steps(steps, sprite_id, *, character=None, characters=None, designs=Non
         if type(dismiss) is not bool or (speech and dismiss):
             raise ValueError("한 단계에서는 말풍선을 띄우거나 닫는 것 중 하나를 선택하세요")
         effect = read_effect(step["effect"], character, characters, designs or {}) if "effect" in step else None
-        move = read_move(step["move"], ticks) if "move" in step else None
+        move = read_move(step["move"]) if "move" in step else None
         turn = read_turn(step["turn"], character, characters) if "turn" in step else None
         follow = read_follow(step["follow"], character, characters) if "follow" in step else None
         if move and follow:
@@ -247,11 +267,80 @@ def read_steps(steps, sprite_id, *, character=None, characters=None, designs=Non
     return tuple(beats), end
 
 
+def legacy_tracks(data, key, speech_end=None):
+    """Convert legacy step events into editable cues at their original times."""
+    speech = []
+    effects = []
+    at = 0
+    if data.get("say"):
+        speech.append({"at": 0, "ticks": SPEECH_TICKS, "text": data["say"]})
+    for step in data.get(key, ()):
+        if step.get("say") or step.get("dismiss_speech"):
+            if speech:
+                previous = speech[-1]
+                previous["ticks"] = min(previous["ticks"], at - previous["at"])
+                if not previous["ticks"]:
+                    speech.pop()
+            if step.get("say"):
+                speech.append({"at": at, "ticks": SPEECH_TICKS, "text": step["say"]})
+        if "effect" in step:
+            effects.append({"at": at, "effect": step["effect"]})
+        at += step["ticks"]
+    if speech_end is not None:
+        for cue in speech:
+            cue["ticks"] = min(cue["ticks"], speech_end - cue["at"])
+        speech = [cue for cue in speech if cue["ticks"] > 0]
+    return speech, effects
+
+
+def read_cues(data, name):
+    cues = data[name]
+    if not isinstance(cues, list) or any(not isinstance(cue, dict) for cue in cues):
+        raise ValueError(f"{name}에는 JSON 객체 목록을 넣으세요")
+    return cues
+
+
+def read_timeline(data, key, sprite_id, *, character=None, characters=None, designs=None):
+    beats, _ = read_steps(data.get(key, []), sprite_id, character=character, characters=characters, designs=designs)
+    duration = sum(beat.ticks for beat in beats)
+    speech_text(data.get("say", ""))
+    legacy_speech, _ = legacy_tracks(data, key)
+    speech = []
+    explicit_speech = "speech_track" in data
+    for item in read_cues(data, "speech_track") if explicit_speech else legacy_speech:
+        at = integer(item.get("at"), 0, MAX_TIMELINE_TICKS - 1, "말풍선 시작 시점")
+        ticks = item.get("ticks")
+        if not explicit_speech:
+            ticks = min(ticks, MAX_TIMELINE_TICKS - at)
+        ticks = integer(ticks, 1, MAX_TIMELINE_TICKS - at, "말풍선 표시 시간")
+        speech.append(SpeechCue(at, ticks, speech_text(item.get("text"))))
+    if explicit_speech:
+        duration = max((duration, *(cue.at + cue.ticks for cue in speech)))
+    if "effect_track" in data:
+        effects = []
+        for item in read_cues(data, "effect_track"):
+            at = integer(item.get("at"), 0, MAX_TIMELINE_TICKS - 1, "효과 시작 시점")
+            effect = read_effect(item.get("effect"), character, characters, designs or {})
+            integer(at + effect.ticks, 1, MAX_TIMELINE_TICKS, "효과 종료 시점")
+            effects.append((at, effect))
+    else:
+        effects = [(beat.at, beat.effect) for beat in beats if beat.effect is not None]
+    if len(effects) > 24:
+        raise ValueError("캐릭터별 효과는 24개까지 배치할 수 있어요")
+    duration = max((duration, *(at + effect.ticks for at, effect in effects)))
+    integer(duration, 0, MAX_TIMELINE_TICKS, "타임라인 길이")
+    return Timeline(beats, tuple(sorted(speech, key=lambda cue: cue.at)), tuple(sorted(effects, key=lambda cue: cue[0])), duration)
+
+
+def speech_at(cues, tick):
+    return next((cue for cue in reversed(cues) if cue.at <= tick < cue.at + cue.ticks), None)
+
+
 def read_role(data, characters, sprite_id, designs):
     character = data["character"]
-    beats, end = read_steps(data.get("steps"), sprite_id, character=character, characters=characters, designs=designs)
-    builtin = frozenset(beat.frame for beat in beats if beat.frame is not None and beat.frame >= 0)
-    return Role(character, beats, builtin), end
+    timeline = read_timeline(data, "steps", sprite_id, character=character, characters=characters, designs=designs)
+    builtin = frozenset(beat.frame for beat in timeline.beats if beat.frame is not None and beat.frame >= 0)
+    return Role(character, timeline, builtin)
 
 
 def read_interaction(data, allowed, names, sprite_id, designs=None):
@@ -269,12 +358,12 @@ def read_interaction(data, allowed, names, sprite_id, designs=None):
         characters.add(char)
     if allowed and not characters <= allowed:
         raise ValueError("roles의 캐릭터는 팩의 characters 목록에 포함되어야 해요")
-    parsed = [read_role(role, characters, sprite_id, designs) for role in roles]
-    duration = max(end for _, end in parsed)
-    if duration > 1800 or sum(beat.effect is not None for role, _ in parsed for beat in role.beats) > 24:
-        raise ValueError("한 상호작용은 1800틱과 효과 24개 이하여야 해요")
+    parsed = tuple(read_role(role, characters, sprite_id, designs) for role in roles)
+    duration = max(role.timeline.duration for role in parsed)
+    if not duration:
+        raise ValueError("상호작용에 포즈·이동, 말풍선 또는 효과를 하나 이상 추가하세요")
     chance = probability(data.get("meet_chance", 0), "meet_chance")
-    return Interaction(label, tuple(role for role, _ in parsed), frozenset(characters), duration, chance,
+    return Interaction(label, parsed, frozenset(characters), duration, chance,
                        integer(data.get("meet_distance", 340), 64, 1200, "meet_distance"),
-                       integer(data.get("cooldown_seconds", 40), 5, 600, "cooldown_seconds"),
+                       integer(data.get("cooldown_seconds", 40), MIN_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS, "cooldown_seconds"),
                        read_interval(data, chance))

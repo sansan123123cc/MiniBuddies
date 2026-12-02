@@ -13,6 +13,7 @@ from PyQt5.QtWidgets import QDialog
 from minibuddies import app as application
 from minibuddies.authoring.archive import export_archive, load_archive
 from minibuddies.authoring.installed import install_into
+from minibuddies.plugins.motion import MotionActor, compile_motion
 from minibuddies.plugins.scenes import read_steps
 from minibuddies.ui.editor.dialog import PackEditor
 from minibuddies.ui.editor.playback import PlaybackDialog
@@ -46,7 +47,6 @@ class ActionMotionTest(unittest.TestCase):
         first.distance.setValue(100)
         first.height.setValue(60)
         first.ticks.setValue(8)
-        first.speech.setText("출발")
         first.accept()
         self.assertEqual(first.result(), QDialog.Accepted)
         self.assertEqual(first.result_step["frame"], 10)
@@ -57,10 +57,8 @@ class ActionMotionTest(unittest.TestCase):
         second.travel.setCurrentIndex(second.travel.findData("slide"))
         second.facing.setCurrentIndex(second.facing.findData("left"))
         second.distance.setValue(-50)
-        second.dismiss_speech.setChecked(True)
-        self.assertFalse(second.speech.isEnabled())
         second.accept()
-        steps = [first.result_step, second.result_step]
+        steps = [{**first.result_step, "say": "출발"}, {**second.result_step, "dismiss_speech": True}]
         editor.id.setText("jump-check")
         editor.name.setText("이동 테스트")
         rule = RuleDialog(editor, "actions", {"name": "돌아서 점프", "frames": steps})
@@ -73,7 +71,10 @@ class ActionMotionTest(unittest.TestCase):
         archive = root / "jump.mbpack"
         export_archive(editor.project, archive)
         restored = load_archive(archive)
-        self.assertEqual(restored.rules["actions"][0]["frames"], steps)
+        self.assertEqual(restored.rules["actions"][0]["frames"],
+                         [{key: value for key, value in step.items() if key not in ("say", "dismiss_speech")}
+                          for step in steps])
+        self.assertEqual(restored.rules["actions"][0]["speech_track"], [{"at": 0, "ticks": 8, "text": "출발"}])
         self.assertEqual(restored.rules["actions"][0]["interval_seconds"], 12)
         install_into(app, restored)
 
@@ -145,7 +146,7 @@ class ActionMotionTest(unittest.TestCase):
             self.assertEqual(pet.state, "seq")
 
     def test_validates_movement_and_turn_independently(self):
-        for step in ({"ticks": 1, "move": {"height": 40}}, {"ticks": 8, "move": {"distance": 301}},
+        for step in ({"ticks": 8, "move": {"distance": 301}},
                      {"ticks": 8, "move": {"distance": 25, "easing": "other"}},
                      {"ticks": 8, "turn": {"direction": "target", "target": "marisa"}},
                      {"ticks": 8, "follow": {"target": "marisa"}},
@@ -155,3 +156,32 @@ class ActionMotionTest(unittest.TestCase):
         beats, _ = read_steps([{"ticks": 8, "turn": {"direction": "left"}}], None)
         self.assertIsNone(beats[0].move)
         self.assertEqual(beats[0].turn.direction, "left")
+        jump, _ = read_steps([{"ticks": 1, "move": {"height": 40, "distance": 10}}], None)
+        track = compile_motion({"reimu": MotionActor(0, 1, 100)}, {"reimu": jump})["reimu"]
+        self.assertEqual((track.pose(0).x, track.pose(0).lift), (0, 40))
+        self.assertEqual((track.pose(1).x, track.pose(1).lift), (10, 0))
+
+    def test_seek_in_a_long_follow_timeline(self):
+        end = 1_000_000_000
+        definitions = {
+            "reimu": [{"ticks": end, "follow": {"target": "marisa", "distance": 20}}],
+            "marisa": [{"ticks": end, "follow": {"target": "cirno", "distance": 30}}],
+            "cirno": [{"ticks": end, "move": {"distance": 300}}],
+        }
+        sequences = {key: read_steps(steps, None, character=key, characters=definitions)[0]
+                     for key, steps in definitions.items()}
+        tracks = compile_motion({"reimu": MotionActor(0, 1, 100), "marisa": MotionActor(20, 1, 100),
+                                 "cirno": MotionActor(50, 1, 100)}, sequences)
+        self.assertAlmostEqual(tracks["reimu"].pose(end).x, 300, places=4)
+        self.assertAlmostEqual(tracks["reimu"].pose(end // 2).x, 150, places=4)
+        self.assertAlmostEqual(tracks["marisa"].pose(end // 2).x, 170, places=4)
+
+    def test_seek_keeps_the_initial_follow_step_when_the_target_moves_closer(self):
+        definitions = {
+            "reimu": [{"ticks": 2000, "follow": {"target": "marisa", "distance": 100, "speed": 10}}],
+            "marisa": [{"ticks": 2000, "move": {"distance": 30}}],
+        }
+        sequences = {key: read_steps(steps, None, character=key, characters=definitions)[0]
+                     for key, steps in definitions.items()}
+        tracks = compile_motion({"reimu": MotionActor(0, 1, 100), "marisa": MotionActor(110, -1, 100)}, sequences)
+        self.assertAlmostEqual(tracks["reimu"].pose(2000).x, 9.985)

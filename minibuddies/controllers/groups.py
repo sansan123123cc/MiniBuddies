@@ -620,7 +620,7 @@ class GroupController:
         if len(mem) < 2:
             self.group_break(); return
         g["mem"] = mem
-        if g["t"] > 60 * 40:                         # 안전장치
+        if g["t"] > 60 * 40 and not (g["kind"] == "plugin_interaction" and g["phase"] == "go"):
             self.group_break(); return
         floor_ok = all(b.surface and b.surface[2] - b.surface[0] > 5000 for b in mem)
         S = max(b.S for b in mem)

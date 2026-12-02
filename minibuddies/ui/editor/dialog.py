@@ -165,7 +165,7 @@ class PackEditor(QDialog):
                 for role in scene["roles"]:
                     if role["character"] == old:
                         role["character"] = new_id
-                    for step in role["steps"]:
+                    for step in (*role.get("steps", ()), *role.get("effect_track", ())):
                         for action in ("effect", "turn", "follow"):
                             if step.get(action, {}).get("target") == old:
                                 step[action]["target"] = new_id
