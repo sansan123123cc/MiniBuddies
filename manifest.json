@@ -1,6 +1,6 @@
 {
-"build": 29937165,
-"version": "26.12.03.0145",
+"build": 29937186,
+"version": "26.12.03.0206",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -19328,7 +19328,7 @@
 "minibuddies/authoring/pack_groups.py": "9888688076dd15ffa2174e341ef5fe41f7c274293894d2c45de689d26101edc8",
 "minibuddies/authoring/project.py": "a78a76c8e35752b94acb9a30a1b75eccb7d76a3dbcc19260eaedd0f6bd05835d",
 "minibuddies/catalog/__init__.py": "b33e6ef39f5364b9ae0687eb29e29302a211dc7d34d6a87cdd0a9fe4a1c1a632",
-"minibuddies/catalog/additional_outfits.py": "07ea52502702f2d853be293860cbd65daab294360db77954d7f5e468b2684882",
+"minibuddies/catalog/additional_outfits.py": "4c2792a039a7f3b66cc0a9e6bc146f506100e6a7eb1878da3e5007fffaac5bee",
 "minibuddies/catalog/anime.py": "67985703fcb0f55b92a5066064f28beb8aae447a8af3aae5990d2ce3c87b1c61",
 "minibuddies/catalog/base.py": "42b36c884ca1ce517eab02844cae472d8f01f0cd6844b827d6a6bee9fb08ddfb",
 "minibuddies/catalog/crossover.py": "a58fd2be2493d7b7876969b26e46d528bb6de87d6a0ad6d2680bc4fbd65d30cd",
@@ -19414,7 +19414,7 @@
 "minibuddies/ui/window_order.py": "1caeaa35b2dae2384d746f4397627a804a8033a0a8c195af4ee5b333c2f34fdd",
 "minibuddies/updates.py": "cc34b0d6bf1d1bab1100378c9a5f3b1a809814c055b07ee52e59759c2a4c1a15",
 "pet_mcp.py": "d7e3ccca6dda4857f50e453b2add63906513b46a4ce4b7d6592dd73fbcd329bb",
-"roster.txt": "402bc00d34862b9c5e77c2037160dd535128eb0e94d228d0e676028d58639b7b",
+"roster.txt": "3a102e965809b0bc8aad0ce526a89b06915b75b5123c773a024fd571c606c22a",
 "settings_banner.png": "48c4bf900db0cfa89c0128b7351861bb16f821e6cdb10af1259aa2a01e0109c8",
 "tests/test_action_motion.py": "9ea4cfef5995566d310b368e5edcf04197605ad9d1128224e583f85f456d5213",
 "tests/test_editor_playback.py": "4041cf13308f8f8f8ac1e7b20ed359aacfc4b79663c73627a8fdc9e7796c21aa",

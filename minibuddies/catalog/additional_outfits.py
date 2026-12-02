@@ -160,17 +160,21 @@ OUTFIT_LINES["marian@lastaffection"] = OUTFIT_LINES.get("marian@lastaffection", 
 SHOOT_LINES["marian@lastaffection"] = ("드레스 차림이라도 지켜 드릴게요.", "기도하는 동안… 잠깐만 기다려 주세요.", "이 행복, 아무도 못 빼앗아요!", "다친 데 없죠, 지휘관?")
 
 # ── LD 모음(테스트): 원화 비율 그대로 만든 큰 캐릭터 (SD 꼬마와 별개 캐릭터, chars/<이름>_ld) ──
-SQUADS["ldtest"] = ["marian_ld"]
+SQUADS["ldtest"] = ["marian_ld", "dorothy_ld"]
 SQUAD_NAME["ldtest"] = "LD 모음(테스트)"
 FRANCHISE.insert(0, ("LD 모음(테스트)", ["ldtest"]))                 # LD 그룹은 맨 위
 _ld_rest = {k: v for k, v in SQUADS.items() if k != "ldtest"}
-SQUADS.clear(); SQUADS["ldtest"] = ["marian_ld"]; SQUADS.update(_ld_rest)
+SQUADS.clear(); SQUADS["ldtest"] = ["marian_ld", "dorothy_ld"]; SQUADS.update(_ld_rest)
 DEFAULT_CALL["ldtest"] = "지휘관"
 CHAR_CALL["marian_ld"] = CHAR_CALL.get("marian", "지휘관")
 CHAR_BIO["marian_ld"] = ("마리안 : 퀸의 웨딩 코스튬 '라스트 어펙션'을 원화 비율 그대로 옮긴 LD 테스트 캐릭터. "
                          "게임 원본 스파인 동작으로 제자리에서 대기하고, 누르면 부케를 끌어안고 향을 맡는 터치 동작을 함. 말투와 성격은 웨딩 마리안 그대로.")
 TOUCH_LINES["marian_ld"] = TOUCH_LINES.get("marian")
-LD_ALIAS = {"marian_ld": ("marian@lastaffection", "marian")}     # 대사는 원래 캐릭터 것을 빌려 씀 (모습별 → 캐릭터 순)
+CHAR_CALL["dorothy_ld"] = CHAR_CALL.get("dorothy", "귀하")
+CHAR_BIO["dorothy_ld"] = ("필그림 도로시를 게임 원본 스파인 그대로 옮긴 LD 테스트 캐릭터. 분홍 긴 머리에 흰 드레스 차림으로 제자리에서 대기하고, "
+                          "누르면 흰 기계 날개와 갑옷을 펼쳐 무장했다가 빛과 함께 다시 드레스로 돌아옴. 말투와 성격은 도로시 그대로(귀하, 우아한 존댓말 속 냉소).")
+TOUCH_LINES["dorothy_ld"] = TOUCH_LINES.get("dorothy")
+LD_ALIAS = {"marian_ld": ("marian@lastaffection", "marian"), "dorothy_ld": ("dorothy@basic", "dorothy")}     # 대사는 원래 캐릭터 것을 빌려 씀 (모습별 → 캐릭터 순)
 
 
 def apply_char_alias():
