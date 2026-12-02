@@ -175,6 +175,33 @@ class PetAnimation:
         """meta.json "stay": 돌아다니지 않고 제자리에서 대기 동작만 하는 의상(LD 실험)"""
         return bool((self.app.chars.get(self.char) or {}).get("stay"))
 
+    def start_touch(self):
+        """meta.json "cycles"."touch": 눌렀을 때 한 번 재생하는 장면(LD 부케 모으기 등). 대기 동작이 쉬는 자세에 오면 시작"""
+        if self.cycle("touch") and getattr(self, "touch_at", None) is None:
+            self.touch_req = True
+            return True
+        return False
+
+    def touch_frame(self, idle_cycle):
+        tc = self.cycle("touch")
+        if not tc:
+            return None
+        if getattr(self, "touch_req", False):
+            rest = int((self.app.chars.get(self.char) or {}).get("touch_rest") or 0)
+            k = (self.anim - getattr(self, "idle_off", 0)) % (len(idle_cycle) if idle_cycle else 1)
+            if not idle_cycle or not rest or k % rest == 0:          # 대기 그림이 시작 자세와 같은 장면에서 이어 붙임
+                self.touch_req = False
+                self.touch_at = self.anim
+        at = getattr(self, "touch_at", None)
+        if at is None:
+            return None
+        i = self.anim - at
+        if 0 <= i < len(tc):
+            return tc[i]
+        self.touch_at = None
+        self.idle_off = self.anim                                   # 끝나면 대기 동작을 첫 장부터
+        return None
+
     def cycle_frame(self, name, frames):
         """움직인 거리로 장을 넘김 — 그림 속 보폭만큼 나아갈 때 한 사이클이 돌아서 발이 미끄러지지 않게"""
         rec = self.app.chars.get(self.char) or {}
@@ -202,8 +229,11 @@ class PetAnimation:
     def frame(self):
         st = self.state
         idle_cycle = self.cycle("idle")
+        touch = self.touch_frame(idle_cycle)
+        if touch is not None:
+            return touch
         if idle_cycle and (self.stay_art() or st == "idle"):      # 대기 동작 장면(1틱 = 1장, 60fps)
-            return idle_cycle[self.anim % len(idle_cycle)]
+            return idle_cycle[(self.anim - getattr(self, "idle_off", 0)) % len(idle_cycle)]
         if st == "air":
             if self.air_kind == "thrown":
                 return F["ball"]
