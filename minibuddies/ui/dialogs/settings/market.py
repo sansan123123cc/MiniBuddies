@@ -1,6 +1,7 @@
 """창작마당 — 다른 사람이 올린 팩을 둘러보고 설치하거나, 내가 만든 팩을 올려 공유한다."""
 
 import hashlib
+from io import BytesIO
 import json
 import os
 import secrets
@@ -22,7 +23,9 @@ from minibuddies.authoring.installed import install_into, installed_packs, repla
 from minibuddies.authoring.market_sync import AUTO, auto_enabled, local_stamp, pending, remember
 from minibuddies.authoring.pack_groups import group_of, label as group_label, set_group
 from minibuddies.ui.pack_group import GroupChooser
-from minibuddies.ui.pack_dialogs import PACK_ERRORS, PACK_FILTER, PACK_KINDS, archive_preview
+from minibuddies.ui.pack_dialogs import (
+    PACK_ERRORS, PACK_FILTER, PACK_KINDS, archive_preview, batch_preview, inspect_pack_files,
+)
 from minibuddies.ui.window_order import run_native_dialog
 
 MARKET_URL = "https://minibuddies-market.jhr911.workers.dev"
@@ -630,33 +633,71 @@ class MarketPanel(QGroupBox):
         if self.busy:
             return
         try:
-            path, _ = run_native_dialog(QFileDialog.getOpenFileName, self, "창작마당에 올릴 팩", "", PACK_FILTER)
-            if not path:
-                return
-            if os.path.getsize(path) > MAX_UPLOAD:
-                raise ValueError("팩이 너무 커요. 20MB 이하로 줄여 주세요.")
-            info, cover = inspect_archive(path)
-            load_archive(path)                     # 설치할 때와 같은 검사를 미리 해 봄
-            if not archive_preview(self, info, cover, accept_text="창작마당에 올리기"):
-                return
-            if not self.ask("창작마당에 올리기",
-                            "올리면 누구나 이 팩을 받아 쓸 수 있어요.\n"
-                            "남이 그린 그림이나 캐릭터를 허락 없이 올리지 말아 주세요.\n"
-                            "같은 팩 ID로 다시 올리면 새 버전으로 바뀌어요. (이 PC에서만)", "올리기"):
-                return
-            with open(path, "rb") as source:
-                data = source.read()
+            paths, _ = run_native_dialog(QFileDialog.getOpenFileNames, self, "창작마당에 올릴 팩", "", PACK_FILTER)
         except PACK_ERRORS as failure:
             self.show_status(str(failure))
             return
+        if not paths:
+            return
+        packs, failures = inspect_pack_files(paths, max_bytes=MAX_UPLOAD)
+        selected = []
+        if len(packs) == 1:
+            pack = packs[0]
+            if archive_preview(self, pack.info, pack.cover, accept_text="창작마당에 올리기"):
+                selected = [pack]
+        elif packs:
+            selected = [pack for pack, _ in batch_preview(self, packs, "선택한 팩 올리기")]
+        if not selected:
+            if failures:
+                self.show_status("\n".join(failures))
+            return
+        if not self.ask("창작마당에 올리기",
+                        f"선택한 팩 {len(selected)}개를 올리면 누구나 받아 쓸 수 있어요.\n"
+                        "남이 그린 그림이나 캐릭터를 허락 없이 올리지 말아 주세요.\n"
+                        "같은 팩 ID로 다시 올리면 새 버전으로 바뀌어요. (이 PC에서만)", "올리기"):
+            return
         key = self.key()
-        self.show_status(f"‘{info['name']}’ 팩을 올리는 중…")
-        self.run("upload", lambda: json.loads(market_request(
-            "/upload", data, {"x-owner-key": key, "Content-Type": "application/octet-stream"}, timeout=120).decode("utf-8")))
+        self.show_status(f"팩 {len(selected)}개를 올리는 중…")
+        self.run("upload", self.upload_files, selected, key, failures)
+
+    @staticmethod
+    def upload_files(packs, key, failures):
+        added, updated = [], []
+        failures = list(failures)
+        headers = {"x-owner-key": key, "Content-Type": "application/octet-stream"}
+        for pack in packs:
+            try:
+                with pack.path.open("rb") as source:
+                    data = source.read(MAX_UPLOAD + 1)
+                if len(data) > MAX_UPLOAD:
+                    raise ValueError("팩 파일은 20MB 이하여야 해요.")
+                if inspect_archive(BytesIO(data)) != (pack.info, pack.cover):
+                    raise ValueError("미리보기 이후 팩 파일이 바뀌었어요. 다시 선택해 주세요.")
+                load_archive(BytesIO(data))
+                result = json.loads(market_request("/upload", data, headers, timeout=120).decode("utf-8"))
+                if not isinstance(result, dict) or not result.get("ok"):
+                    raise MarketError("창작마당에서 팩 등록을 확인하지 못했어요.")
+            except (MarketError, *PACK_ERRORS) as failure:
+                failures.append(f"{pack.path.name} · {failure}")
+                continue
+            if result.get("updated"):
+                updated.append(pack.path.name)
+            else:
+                added.append(pack.path.name)
+        return added, updated, failures
 
     def after_upload(self, _tag, result, error):
         if error:
             self.show_status(error)
             return
-        self.show_status("새 버전으로 올렸어요!" if result.get("updated") else "창작마당에 올렸어요! 이제 누구나 받을 수 있어요.")
-        self.load(quiet=True)
+        added, updated, failures = result
+        messages = []
+        if added:
+            messages.extend([f"{len(added)}개 팩을 창작마당에 올렸어요.", ", ".join(added)])
+        if updated:
+            messages.extend([f"{len(updated)}개 팩을 새 버전으로 올렸어요.", ", ".join(updated)])
+        if failures:
+            messages.extend([f"{len(failures)}개 파일을 올리지 못했어요.", *failures])
+        self.show_status("\n".join(messages))
+        if added or updated:
+            self.load(quiet=True)

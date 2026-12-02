@@ -13,7 +13,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt5.QtCore import QPoint, QTimer, Qt
 from PyQt5.QtGui import QColor, QImage, QPainter
 from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog, QInputDialog, QMenu, QPushButton
+from PyQt5.QtWidgets import (
+    QApplication, QDialog, QFileDialog, QInputDialog, QListWidget, QMenu, QPushButton, QStackedWidget,
+)
 
 from minibuddies import app as application
 from minibuddies.authoring.archive import export_archive, inspect_archive, load_archive
@@ -72,7 +74,7 @@ class PackEditorIntegrationTest(unittest.TestCase):
         archive = root / "shared.mbpack"
         export_archive(plugin, archive)
 
-        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(archive), "")), \
+        with patch.object(QFileDialog, "getOpenFileNames", return_value=([str(archive)], "")), \
                 patch.object(pack_ui, "archive_preview", side_effect=[False, True, True]) as preview:
             manager.install_button.click()
             self.assertEqual(manager.list.topLevelItemCount(), 0)
@@ -176,6 +178,61 @@ class PackEditorIntegrationTest(unittest.TestCase):
         reinstalled = next(p for p in app.plugins.packs if p.id == plugin.id)
         self.assertNotEqual(reinstalled.actions[0].frames[0][0], frame)
         self.assertEqual(app.plugins.sprites[frame].path.parent.parent.name, second.id)
+
+    def test_batch_install_respects_groups_selection_and_skin_dependencies(self):
+        root = Path(self.enterContext(TemporaryDirectory(prefix="mbpack-batch-")))
+        chars = root / "chars"
+        base = make_png(chars / "reimu" / "0.png", "#de527e")
+        (root / "roster.txt").write_text("reimu!", encoding="utf-8")
+        (root / "settings.json").write_text('{"active":["reimu"],"mcp":false,"weather":false}', encoding="utf-8")
+        with (
+            patch.object(application, "BASE", str(root)),
+            patch.object(application, "CHARS_DIR", str(chars)),
+            patch.object(sys, "argv", [str(root / "buddies.py")]),
+        ):
+            app = application.App()
+        self.addCleanup(app.lock.close)
+        manager = pack_ui.InstalledPacks(app)
+        self.addCleanup(manager.close)
+        cat = Project(kind="character", id="batch-cat", name="고양이", frames={0: base})
+        dog = Project(kind="character", id="batch-dog", name="강아지", frames={0: base})
+        skip = Project(kind="character", id="batch-skip", name="건너뛸 팩", frames={0: base})
+        skin = Project(kind="skin", id="batch-skin", name="고양이 의상", target=cat.id,
+                       skins={"summer": Skin("여름", {0: base})})
+        files = []
+        for name, project in (("skin", skin), ("cat", cat), ("duplicate", cat), ("dog", dog), ("skip", skip)):
+            path = root / (name + ".mbpack")
+            export_archive(project, path)
+            files.append(str(path))
+        broken = root / "broken.mbpack"
+        broken.write_bytes(b"broken ZIP")
+        files.insert(1, str(broken))
+
+        def review(dialog):
+            listing = dialog.findChild(QListWidget)
+            self.assertEqual([listing.item(i).text() for i in range(listing.count())],
+                             [skin.name, cat.name, dog.name, skip.name])
+            groups = dialog.findChild(QStackedWidget)
+            for row, name in ((1, "고양이 팀"), (2, "강아지 팀")):
+                listing.setCurrentRow(row)
+                groups.currentWidget().name.setText(name)
+            listing.item(3).setCheckState(Qt.Unchecked)
+            dialog.accept()
+            return dialog.result()
+
+        signals = []
+        manager.installed.connect(lambda: signals.append(True))
+        with patch.object(QFileDialog, "getOpenFileNames", return_value=(files, "")), \
+                patch.object(QDialog, "exec_", review):
+            manager.install_button.click()
+        self.assertEqual(signals, [True])
+        self.assertEqual(manager.list.topLevelItemCount(), 3)
+        self.assertIn("summer", app.outfits[cat.id])
+        self.assertNotIn(skip.id, app.chars)
+        self.assertEqual(app.cfg["pack_groups"], {cat.id: "new:고양이 팀", dog.id: "new:강아지 팀"})
+        self.assertIn("3개 팩을 설치했어요", manager.status.text())
+        self.assertIn("broken.mbpack", manager.status.text())
+        self.assertIn("duplicate.mbpack", manager.status.text())
 
     def test_settings_editor_character_and_rules_round_trip(self):
         directory = Path(self.enterContext(TemporaryDirectory(prefix="mbpack-ui-")))
