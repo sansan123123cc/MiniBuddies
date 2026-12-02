@@ -255,10 +255,6 @@ class MarketPanelTest(unittest.TestCase):
         def picker():
             dlg = CharPicker({}, set(), content_root=app.content_root)
             self.addCleanup(dlg.deleteLater)
-            for _ in range(100):
-                QTest.qWait(20)
-                if dlg.mbtn:
-                    break
             return dlg
 
         def run_queue():
@@ -270,14 +266,9 @@ class MarketPanelTest(unittest.TestCase):
                     break
 
         dlg = picker()
-        self.assertEqual(set(dlg.mbtn), {"green-cat"})                      # 캐릭터 팩만
-        self.assertFalse(dlg.mbtn["green-cat"].isChecked())
-        dlg.mbtn["green-cat"].setChecked(True)
-        add, remove = dlg.market_changes()
-        self.assertEqual(([p["id"] for p in add], remove), (["green-cat"], []))
-        self.assertIn("새로 받기 1명", dlg.sum.text())
-        market.apply_picker_choice(app, add, remove)
-        self.assertEqual(json.loads((root / "update.json").read_text(encoding="utf-8"))["market_add"], ["green-cat"])
+        self.assertEqual(dlg.mbtn, {})                                       # 안 받은 창작마당 팩은 안 보임
+        self.assertEqual(server.calls, [])                                   # 고르기 창은 창작마당 목록을 안 받아 옴
+        market.apply_picker_choice(app, [server.packs["green-cat"]], [])     # 예전 첫 실행에서 적어 둔 받을 목록도 처리
         market.install_pending(app)
         run_queue()
         self.assertIn("green-cat", app.chars)
@@ -285,10 +276,13 @@ class MarketPanelTest(unittest.TestCase):
         self.assertNotIn("market_add", json.loads((root / "update.json").read_text(encoding="utf-8")))
 
         dlg = picker()
+        self.assertEqual(set(dlg.mbtn), {"green-cat"})                       # 받은 것만 라이브러리로
         self.assertTrue(dlg.mbtn["green-cat"].isChecked())
-        self.assertIn("깔려 있음", dlg.mbtn["green-cat"].text())
+        self.assertIn("초록 고양이", dlg.mbtn["green-cat"].text())
         dlg.mbtn["green-cat"].setChecked(False)
         add, remove = dlg.market_changes()
+        self.assertEqual((add, remove), ([], ["green-cat"]))
+        self.assertIn("지우기 1명", dlg.sum.text())
         with patch("minibuddies.authoring.installed.QFile") as trash:
             trash.return_value.moveToTrash.return_value = True
             market.apply_picker_choice(app, add, remove)

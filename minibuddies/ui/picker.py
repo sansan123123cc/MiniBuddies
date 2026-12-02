@@ -55,6 +55,7 @@ class CharPicker(QDialog):
         super().__init__()
         from PyQt5.QtWidgets import QScrollArea, QToolButton
         from PyQt5.QtCore import QSize
+        from PyQt5.QtGui import QIcon
         self.setWindowTitle("캐릭터 고르기")
         self.resize(760, 640)
         self.files = files
@@ -97,18 +98,30 @@ class CharPicker(QDialog):
                 self.btn[c] = b
                 g.addWidget(b, i // 5, i % 5)
             bv.addWidget(box)
-        # 창작마당: 다른 사람이 올린 캐릭터 팩 (목록은 따로 받아 와서 채움)
+        # 받은 캐릭터 팩(창작마당·팩 파일): 이 PC에 깔린 것만 — 체크를 풀면 지움. 새로 받기는 창작마당에서
         self.content_root = Path(content_root or upd_path("user-packs"))
-        self.market_have = self.market_installed()
-        self.market_packs = None                           # None = 아직 못 받음
+        self.market_packs = self.market_installed()
+        self.market_have = {info["id"] for info in self.market_packs}
         self.mbtn = {}
-        bv.addWidget(QLabel("<b>창작마당</b>"))
-        self.mbox = QGroupBox("다른 사람이 만든 캐릭터")
-        self.mgrid = QGridLayout(self.mbox); self.mgrid.setAlignment(Qt.AlignLeft | Qt.AlignTop)
-        self.mnote = QLabel("창작마당 목록을 불러오는 중…")
-        self.mgrid.addWidget(self.mnote, 0, 0, 1, 5)
-        bv.addWidget(self.mbox)
-        self.mtile = (QSize, QToolButton)
+        if self.market_packs:
+            bv.addWidget(QLabel("<b>받은 캐릭터 팩</b>"))
+            self.mbox = QGroupBox("창작마당에서 받은 캐릭터 (새로 받기는 환경설정 → 에디터 → 창작마당)")
+            mg = QGridLayout(self.mbox); mg.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+            for i, info in enumerate(self.market_packs):
+                b = QToolButton(); b.setCheckable(True); b.setChecked(True)
+                b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+                b.setIconSize(QSize(96, 96)); b.setFixedSize(112, 170)
+                b.setStyleSheet("QToolButton{border:2px solid #eee;border-radius:10px;background:#fff}"
+                                "QToolButton:checked{border:2px solid #e86a9a;background:#fff0f6}")
+                b.setText(info.get("name", info["id"]) + "\n" + (info.get("author") or "") + "\n깔려 있음")
+                for name in ("preview.png", "character/0.png"):
+                    art = self.content_root / info["id"] / name
+                    if art.is_file():
+                        b.setIcon(QIcon(QPixmap(str(art)))); break
+                b.toggled.connect(lambda _=None: self.sync())
+                self.mbtn[info["id"]] = b
+                mg.addWidget(b, i // 5, i % 5)
+            bv.addWidget(self.mbox)
         bv.addStretch(1)
         sc.setWidget(body); v.addWidget(sc, 1)
         self.sum = QLabel(""); v.addWidget(self.sum)
@@ -123,8 +136,6 @@ class CharPicker(QDialog):
         v.addLayout(h)
         self.refresh_tiles()
         self.sync()
-        threading.Thread(target=self.fetch_market, daemon=True).start()
-        self.mt = QTimer(self); self.mt.timeout.connect(self.fill_market); self.mt.start(300)
         self.need = [c for c in self.chars if not os.path.exists(upd_path("_thumbs/%s.png" % c)) or c not in self.names]
         if self.need:                                      # 안 깔린 캐릭터 그림·이름은 조금씩 받아 옴 (캐시)
             threading.Thread(target=self.fetch_thumbs, daemon=True).start()
@@ -134,73 +145,13 @@ class CharPicker(QDialog):
     def market_installed(self):
         try:
             from minibuddies.authoring.installed import installed_packs
-            return {info["id"] for info in installed_packs(self.content_root) if info.get("kind") == "character"}
+            return [info for info in installed_packs(self.content_root) if info.get("kind") == "character"]
         except Exception:
-            return set()
-
-    def fetch_market(self):
-        """창작마당 캐릭터 팩 목록 + 미리보기 그림 (그림은 _thumbs 에 판마다 캐시)"""
-        try:
-            from minibuddies.ui.dialogs.settings.market import market_request
-            from minibuddies.authoring.market_sync import parse_list
-            packs = [p for p in parse_list(market_request("/list", timeout=15, limit=4 * 1024 * 1024))
-                     if p.get("kind") == "character"]
-        except Exception:
-            self.market_packs = []
-            self.market_error = True
-            return
-        os.makedirs(upd_path("_thumbs"), exist_ok=True)
-        self.market_packs = packs
-        for pack in packs:
-            tp = upd_path("_thumbs/market-%s-%s.png" % (pack["id"], int(pack.get("updated") or 0)))
-            if pack.get("hasPreview") and not os.path.exists(tp):
-                try:
-                    data = market_request("/preview/%s" % pack["id"], timeout=15, limit=1024 * 1024)
-                    with open(tp + ".tmp", "wb") as f:
-                        f.write(data)
-                    os.replace(tp + ".tmp", tp)
-                except Exception:
-                    pass
-        self.market_icons_done = True
-
-    def fill_market(self):
-        from PyQt5.QtGui import QIcon
-        if self.market_packs is None:
-            return
-        QSize, QToolButton = self.mtile
-        if not self.mbtn and self.market_packs:
-            self.mnote.hide()
-            for i, pack in enumerate(self.market_packs):
-                b = QToolButton(); b.setCheckable(True); b.setChecked(pack["id"] in self.market_have)
-                b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
-                b.setIconSize(QSize(96, 96)); b.setFixedSize(112, 170)
-                b.setStyleSheet("QToolButton{border:2px solid #eee;border-radius:10px;background:#fff}"
-                                "QToolButton:checked{border:2px solid #e86a9a;background:#fff0f6}")
-                b.setText(pack.get("name", pack["id"]) + "\n" + (pack.get("author") or "만든 사람 없음")
-                          + ("\n깔려 있음" if pack["id"] in self.market_have else ""))
-                b.setToolTip(pack.get("description") or "")
-                b.toggled.connect(lambda _=None: self.sync())
-                self.mbtn[pack["id"]] = b
-                self.mgrid.addWidget(b, i // 5, i % 5)
-            self.sync()
-        elif not self.market_packs:
-            self.mnote.setText("창작마당에 연결하지 못했어요. 인터넷 연결을 확인해 주세요."
-                               if getattr(self, "market_error", False) else "아직 올라온 캐릭터가 없어요.")
-        for pack in self.market_packs:
-            b = self.mbtn.get(pack["id"])
-            tp = upd_path("_thumbs/market-%s-%s.png" % (pack["id"], int(pack.get("updated") or 0)))
-            if b and b.icon().isNull() and os.path.exists(tp):
-                b.setIcon(QIcon(QPixmap(tp)))
-        if getattr(self, "market_icons_done", False) or not self.market_packs:
-            self.mt.stop()
+            return []
 
     def market_changes(self):
-        """(새로 받을 팩들, 지울 팩 ID들)"""
-        packs = {p["id"]: p for p in (self.market_packs or [])}
-        on = {k for k, b in self.mbtn.items() if b.isChecked()}
-        add = [packs[k] for k in on if k not in self.market_have]
-        remove = [k for k in self.market_have if k in self.mbtn and k not in on]
-        return add, remove
+        """(새로 받을 팩들 — 이 창에서는 늘 없음, 지울 팩 ID들)"""
+        return [], [k for k, b in self.mbtn.items() if not b.isChecked()]
 
     def fetch_thumbs(self):
         cfg, man = upd_load("update.json"), upd_load("manifest.json")
