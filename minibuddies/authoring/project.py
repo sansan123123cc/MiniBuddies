@@ -58,12 +58,22 @@ def sections(data, key):
     return items
 
 
-def rule_steps(rules):
+def rule_actors(rules):
     for action in sections(rules, "actions"):
-        yield from sections(action, "frames")
+        yield action, "frames"
     for interaction in sections(rules, "interactions"):
         for role in sections(interaction, "roles"):
-            yield from sections(role, "steps")
+            yield role, "steps"
+
+
+def rule_steps(rules):
+    for actor, key in rule_actors(rules):
+        yield from sections(actor, key)
+
+
+def rule_effect_cues(rules):
+    for actor, key in rule_actors(rules):
+        yield from sections(actor, "effect_track" if "effect_track" in actor else key)
 
 
 def image_steps(rules):

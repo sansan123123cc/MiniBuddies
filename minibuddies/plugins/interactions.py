@@ -6,13 +6,13 @@ import time
 
 from minibuddies.effects import PluginEffectOverlay
 from minibuddies.group_hooks import GroupHooks, close_effect, ground_group_interrupted, restore_ground_pet
-from minibuddies.plugins.actions import close_action_bubble
+from minibuddies.plugins.actions import SpeechPlayback
 from minibuddies.plugins.motion import INTERACTION_GAP, apply_motion, compile_motion, grounded_actor
-from minibuddies.plugins.scenes import SPEECH_TICKS
 
 
 def start_timeline(app, group, members):
-    group["speech"] = {}
+    group["speech"] = [SpeechPlayback(group["cast"][role.character], role.timeline.speech)
+                       for role in group["interaction"].roles if role.timeline.speech]
     for pet in members:
         pet.face = 1 if pet.cx < group["cx"] else -1
         pet.vx = 0
@@ -21,7 +21,7 @@ def start_timeline(app, group, members):
         actors = {key: grounded_actor(pet) for key, pet in group["cast"].items()}
         sequences = {role.character: role.beats for role in group["interaction"].roles}
         group["motion"] = {group["cast"][key]: track for key, track in compile_motion(actors, sequences).items()
-                           if track.segments}
+                           if any(beat.move or beat.turn or beat.follow for beat in sequences[key])}
     if group["has_effects"]:
         group["effect"] = PluginEffectOverlay(members, app.on_top, track_positions=any(
             track.displaces() for track in group.get("motion", {}).values()))
@@ -44,17 +44,11 @@ def advance_timeline(app, group, members, elapsed):
                 pet.fy = group["floor"][1] - pet.S * pet.fbottom(beat.frame)
     for pet, track in motion.items():
         apply_motion(pet, track, elapsed)
-    for pet, beat in beats:
-        if beat.dismiss_speech:
-            close_action_bubble(pet, group["speech"].pop(pet, None))
-        elif beat.speech:
-            previous = pet.bubble
-            pet.say(beat.speech, min(SPEECH_TICKS, group["interaction"].duration - elapsed))
-            if pet.bubble is not previous and pet.bubble is not None:
-                group["speech"][pet] = pet.bubble
-        if beat.effect:
-            overlay.show_effect(pet, group["cast"][beat.effect.target], beat.effect, elapsed)
+    for playback in group["speech"]:
+        playback.advance(elapsed)
     if overlay is not None:
+        for pet, effect in group["effects"].get(elapsed, ()):
+            overlay.show_effect(pet, group["cast"][effect.target], effect, elapsed)
         overlay.advance(elapsed)
 
 
@@ -66,8 +60,8 @@ def should_break(app, group, members):
 
 def close_timeline(group):
     close_effect(group)
-    for pet, bubble in group.get("speech", {}).items():
-        close_action_bubble(pet, bubble)
+    for playback in group.get("speech", ()):
+        playback.close()
 
 
 HOOKS = GroupHooks(start_timeline, advance_timeline, should_break, close_timeline, restore_ground_pet)
@@ -128,20 +122,22 @@ class InteractionLibrary:
             return False
         members, cast, floor, center, gap = formation
         timeline = defaultdict(list)
-        has_effects = False
+        effects = defaultdict(list)
         has_motion = False
         for role in interaction.roles:
             for beat in role.beats:
                 timeline[beat.at].append((cast[role.character], beat))
-                has_effects = has_effects or beat.effect is not None
                 has_motion = has_motion or beat.move is not None or beat.turn is not None or beat.follow is not None
+            for at, effect in role.timeline.effects:
+                effects[at].append((cast[role.character], effect))
         for i, pet in enumerate(members):
             pet.vx = 0
             pet.gx = center + gap * (i - (len(members) - 1) / 2)
             pet.set("gather", 99999)
         app.group = {"kind": "plugin_interaction", "hooks": HOOKS, "mem": members, "cx": center,
                      "phase": "gather", "t": 0, "t0": 0, "floor": floor, "pack_id": pack.id,
-                     "interaction": interaction, "cast": cast, "timeline": timeline, "has_effects": has_effects,
+                     "interaction": interaction, "cast": cast, "timeline": timeline, "has_effects": bool(effects),
+                     "effects": effects,
                      "has_motion": has_motion}
         self.next_meet[pack.id, interaction.label] = time.monotonic() + interaction.cooldown_seconds
         return True

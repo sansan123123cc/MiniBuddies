@@ -7,6 +7,8 @@ from PyQt5.QtCore import QPointF, QRectF, Qt
 from PyQt5.QtGui import QColor, QPainter, QPen
 from PyQt5.QtWidgets import QWidget
 
+from minibuddies.desktop import stack_with_pets
+
 
 PARTICLE_EFFECTS = {
     "seal": (7, 1.7, 3.0, "orb"), "fairy": (8, 1.2, 2.8, "orb"),
@@ -47,6 +49,7 @@ class EffectLayer:
     length: int = 180
     files: tuple = ()
     images: tuple = ()
+    depth: str = "front"
 
 
 @dataclass(frozen=True)
@@ -166,11 +169,12 @@ def paint_layer(painter, layer, palette, progress):
         painter.drawEllipse(QPointF(0, 0), radius, radius)
 
 
-def paint_effect(painter, preset, palette, age, *, x, y, size, direction, target_x=None, target_y=None, design=None):
+def paint_effect(painter, preset, palette, age, *, x, y, size, direction, target_x=None, target_y=None, design=None,
+                 depth=None):
     if design is not None:
         progress = age / 78 * 100
         for layer in design.layers:
-            if not layer.start <= progress < layer.end:
+            if (depth is not None and layer.depth != depth) or not layer.start <= progress < layer.end:
                 continue
             anchor = (0.5 if layer.anchor == "midpoint" else 1) if layer.anchor != "source" and target_x is not None else 0
             anchor_x = x + (target_x - x) * anchor if anchor else x
@@ -180,6 +184,8 @@ def paint_effect(painter, preset, palette, age, *, x, y, size, direction, target
             painter.scale(direction * size / 100, size / 100)
             paint_layer(painter, layer, palette, (progress - layer.start) * 100 / (layer.end - layer.start))
             painter.restore()
+        return
+    if depth == "behind":
         return
     painter.save()
     painter.translate(x + direction * size * 0.2, y + size * 0.57)
@@ -218,18 +224,44 @@ class PetEffectOverlay(QWidget):
         painter.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
         return painter
 
-    def paint_spell(self, painter, pet, target, preset, palette, age, direction, *, design=None):
+    def stack(self, *, behind):
+        pets = [pet.winId() for pet in self.mem if isinstance(pet, QWidget)]
+        if pets and stack_with_pets(self.winId(), pets, behind=behind):
+            return
+        if behind:
+            self.lower()
+        else:
+            self.raise_()
+
+    def paint_spell(self, painter, pet, target, preset, palette, age, direction, *, design=None, depth=None):
         paint_effect(painter, preset, palette, age, x=pet.cx - self.x(), y=pet.fy - self.y(),
                      size=pet.S, direction=direction, target_x=None if target is None else target.cx - self.x(),
-                     target_y=None if target is None else target.fy - self.y(), design=design)
+                     target_y=None if target is None else target.fy - self.y(), design=design, depth=depth)
+
+
+class RearEffectOverlay(PetEffectOverlay):
+    effect_order = -1
+
+    def __init__(self, front, on_top):
+        self.front = front
+        super().__init__(front.mem, on_top)
+        self.setGeometry(front.geometry())
+        self.stack(behind=True)
+
+    def paintEvent(self, event):
+        self.front.paint_bursts(self, "behind")
 
 
 class PluginEffectOverlay(PetEffectOverlay):
+    effect_order = 1
+
     def __init__(self, pets, on_top, *, track_positions=False):
         self.tick = 0
         self.bursts = []
         self.expanded = False
+        self.rear = None
         super().__init__(pets, on_top)
+        self.stack(behind=False)
         if track_positions:
             self.expand_to_screen()
 
@@ -240,17 +272,32 @@ class PluginEffectOverlay(PetEffectOverlay):
     def show_effect(self, source, target, effect, start):
         if effect.design is not None and not self.expanded:
             self.expand_to_screen()
+        if self.rear is None and effect.design and any(layer.depth == "behind" for layer in effect.design.layers):
+            on_top = getattr(getattr(source, "app", None), "on_top", self.windowFlags() & Qt.WindowStaysOnTopHint)
+            self.rear = RearEffectOverlay(self, bool(on_top))
         self.bursts.append((source, target, effect, start))
 
     def advance(self, tick):
         self.tick = tick
         self.bursts[:] = [burst for burst in self.bursts if tick - burst[3] < burst[2].ticks]
         self.update()
+        if self.rear:
+            self.rear.update()
 
     def paintEvent(self, event):
-        painter = self.painter()
+        self.paint_bursts(self, "front")
+
+    def paint_bursts(self, window, depth):
+        painter = window.painter()
         for source, target, effect, start in self.bursts:
             age = (self.tick - start) * 78 / effect.ticks
             direction = (source.face or 1) if target is None else (1 if source.cx <= target.cx else -1)
-            self.paint_spell(painter, source, target, effect.preset, effect.colors, age, direction, design=effect.design)
+            window.paint_spell(painter, source, target, effect.preset, effect.colors, age, direction,
+                               design=effect.design, depth=depth)
         painter.end()
+
+    def closeEvent(self, event):
+        if self.rear is not None:
+            self.rear.close()
+            self.rear = None
+        super().closeEvent(event)

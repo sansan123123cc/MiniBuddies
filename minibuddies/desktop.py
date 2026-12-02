@@ -67,12 +67,35 @@ try:
         user32.SetWindowPos(wintypes.HWND(int(wid)), wintypes.HWND(-1 if on else -2), 0, 0, 0, 0,
                             0x0001 | 0x0002 | 0x0010 | 0x0200)
         return True
+    def stack_with_pets(wid, pets, *, behind):
+        top_window = user32.GetTopWindow
+        top_window.argtypes, top_window.restype = [wintypes.HWND], wintypes.HWND
+        next_window = user32.GetWindow
+        next_window.argtypes, next_window.restype = [wintypes.HWND, wintypes.UINT], wintypes.HWND
+        handles = {int(window) for window in pets}
+        anchor = None
+        hwnd = top_window(None)
+        while hwnd and handles:
+            if hwnd in handles:
+                anchor = hwnd
+                handles.remove(hwnd)
+                if not behind:
+                    break
+            hwnd = next_window(hwnd, 2)  # GW_HWNDNEXT
+        if anchor is not None:
+            set_topmost(wid, bool(user32.GetWindowLongW(wintypes.HWND(anchor), -20) & 0x8))
+            after = wintypes.HWND(anchor if behind else 0)  # HWND_TOP keeps the window in its current band.
+            return bool(user32.SetWindowPos(wintypes.HWND(int(wid)), after, 0, 0, 0, 0,
+                                           0x0001 | 0x0002 | 0x0010 | 0x0200))
+        return False
 except Exception:
     user32 = None
 
     def window_tops():
         return []
     def set_topmost(wid, on, force=False):
+        return False
+    def stack_with_pets(wid, pets, *, behind):
         return False
 
 def find_browser():

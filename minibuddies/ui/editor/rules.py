@@ -7,10 +7,36 @@ from PyQt5.QtWidgets import (
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QPushButton, QVBoxLayout, QWidget,
 )
 
-from minibuddies.plugins.scenes import MAX_INTERVAL_SECONDS, MIN_INTERVAL_SECONDS, PACK_ID
+from minibuddies.catalog import TICK
+from minibuddies.plugins.scenes import MAX_INTERVAL_SECONDS, MIN_INTERVAL_SECONDS, PACK_ID, legacy_tracks
 from minibuddies.ui.editor.playback import PlaybackDialog
-from minibuddies.ui.editor.steps import Timeline
+from minibuddies.ui.editor.tracks import ParallelTracks
 from minibuddies.ui.editor.widgets import options, show_error, spin
+
+
+def migrate_tracks(actors, key):
+    # Old interactions used the longest actor's duration to close transient bubbles.
+    end = 0
+    for data in actors:
+        at = 0
+        for step in data.get(key, ()):
+            if "effect_track" not in data and "effect" in step:
+                end = max(end, at + step["effect"].get("ticks", 78))
+            at += step["ticks"]
+        end = max((end, at, *(cue["at"] + cue["effect"].get("ticks", 78) for cue in data.get("effect_track", ())),
+                   *(cue["at"] + cue["ticks"] for cue in data.get("speech_track", ()))))
+    for data in actors:
+        speech, effects = legacy_tracks(data, key, end)
+        data.setdefault("speech_track", speech)
+        data.setdefault("effect_track", effects)
+        data.pop("say", None)
+        for step in data.get(key, ()):
+            for field in ("say", "dismiss_speech", "effect"):
+                step.pop(field, None)
+
+
+def has_clips(data, key):
+    return any(data.get(track) for track in (key, "speech_track", "effect_track"))
 
 
 class RuleDialog(QDialog):
@@ -42,12 +68,13 @@ class RuleDialog(QDialog):
 
         self.roles = self.rule.setdefault("roles", []) if self.group else []
         self.characters = self.rule.setdefault("characters", []) if not self.group else []
+        migrate_tracks(self.roles if self.group else [self.rule], "steps" if self.group else "frames")
         if not rule and not self.group and editor.project.kind == "character" and editor.project.id:
             self.characters.append(editor.project.id)
         if not rule and not self.group and editor.project.kind == "skin" and editor.project.target:
             self.characters.append(editor.project.target)
         self.cast = QListWidget()
-        self.cast.setMaximumHeight(108)
+        self.cast.setMaximumHeight(88)
         self.cast.currentRowChanged.connect(self.select_character)
         add = QPushButton("캐릭터 추가…")
         add.clicked.connect(self.add_character)
@@ -63,7 +90,7 @@ class RuleDialog(QDialog):
         conditions.addWidget(self.cast)
         if self.group:
             self.distance = spin(64, 1200, rule.get("meet_distance", 340), " px")
-            self.cooldown = spin(5, 600, rule.get("cooldown_seconds", 40), " 초")
+            self.cooldown = spin(MIN_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS, rule.get("cooldown_seconds", 40), " 초")
             group_conditions = self.group_conditions = QFormLayout()
             group_conditions.addRow("캐릭터 사이 최대 거리", self.distance)
             group_conditions.addRow("자동 재발동 간격", self.cooldown)
@@ -71,15 +98,11 @@ class RuleDialog(QDialog):
         condition_box = QGroupBox("조건")
         condition_box.setLayout(conditions)
 
-        self.timeline = Timeline(editor, group=self.group)
+        self.timeline = ParallelTracks(editor, group=self.group)
         actions = QVBoxLayout()
-        actions.addWidget(QLabel("캐릭터별 액션 순서" if self.group else "액션 순서"))
-        if not self.group:
-            self.speech = QLineEdit(rule.get("say", ""))
-            self.speech.setMaxLength(160)
-            speech_row = QFormLayout()
-            speech_row.addRow("시작 말풍선", self.speech)
-            actions.addLayout(speech_row)
+        guide = QLabel(f"1틱 ≈ {TICK}ms · 말풍선이 겹치면 나중에 시작한 대사를 표시해요.")
+        guide.setWordWrap(True)
+        actions.addWidget(guide)
         actions.addWidget(self.timeline)
         self.preview_button = QPushButton("상호작용 미리 재생…" if self.group else "동작 미리 재생…")
         self.preview_button.setAutoDefault(False)
@@ -102,7 +125,7 @@ class RuleDialog(QDialog):
         layout.addLayout(top)
         layout.addWidget(action_box, 1)
         layout.addWidget(buttons)
-        self.resize(700, 545)
+        self.resize(860, 730)
         self.trigger.currentIndexChanged.connect(self.refresh_trigger)
         self.refresh_trigger()
         self.refresh_cast(0)
@@ -131,27 +154,25 @@ class RuleDialog(QDialog):
         if self.group:
             if row >= 0:
                 role = self.roles[row]
-                self.timeline.load(role["steps"], role["character"], self.keys())
+                self.timeline.load(role, "steps", role["character"], self.keys())
             else:
-                self.timeline.load([], "", [])
+                self.timeline.load({}, "steps", "", [])
         else:
             actor = self.characters[row] if row >= 0 else self.editor.preview_actor()
-            self.timeline.load(self.rule.setdefault("frames", []), actor, [])
+            self.timeline.load(self.rule, "frames", actor, [])
         self.update_preview()
 
     def update_preview(self):
-        playable = any(role["steps"] for role in self.roles) if self.group else bool(self.timeline.steps)
+        playable = any(has_clips(role, "steps") for role in self.roles) if self.group else has_clips(self.rule, "frames")
         self.preview_button.setEnabled(playable)
 
     def preview_action(self):
         if self.group:
-            sequences = {role["character"]: role["steps"] for role in self.roles}
-            opening_speech = ""
+            sequences = {role["character"]: role for role in self.roles}
         else:
-            sequences = {self.timeline.actor: self.timeline.steps}
-            opening_speech = self.speech.text()
+            sequences = {self.timeline.pose.actor: self.rule}
         try:
-            dialog = PlaybackDialog(self, self.editor, sequences, group=self.group, opening_speech=opening_speech)
+            dialog = PlaybackDialog(self, self.editor, sequences, group=self.group)
         except (TypeError, ValueError) as error:
             show_error(self, error)
             return
@@ -183,7 +204,8 @@ class RuleDialog(QDialog):
             if self.group:
                 key = self.roles[row]["character"]
                 if any(step.get(action, {}).get("target") == key for role in self.roles if role["character"] != key
-                       for step in role["steps"] for action in ("effect", "turn", "follow")):
+                       for step in (*role.get("steps", ()), *role.get("effect_track", ()))
+                       for action in ("effect", "turn", "follow")):
                     show_error(self, "다른 캐릭터의 액션이 이 캐릭터를 참조하고 있어요. 해당 액션의 대상을 먼저 바꾸세요.")
                     return
                 self.roles.pop(row)
@@ -196,11 +218,11 @@ class RuleDialog(QDialog):
         if not name:
             show_error(self, "규칙 이름을 입력하세요.")
             return
-        if self.group and (len(self.roles) < 2 or any(not role["steps"] for role in self.roles)):
-            show_error(self, "함께할 캐릭터를 두 명 이상 고르고 캐릭터마다 액션을 하나 이상 추가하세요.")
+        if self.group and (len(self.roles) < 2 or not any(has_clips(role, "steps") for role in self.roles)):
+            show_error(self, "함께할 캐릭터를 두 명 이상 고르고 클립을 하나 이상 추가하세요.")
             return
-        if not self.group and not self.rule["frames"]:
-            show_error(self, "액션을 하나 이상 추가하세요.")
+        if not self.group and not has_clips(self.rule, "frames"):
+            show_error(self, "클립을 하나 이상 추가하세요.")
             return
         self.rule["name"] = name
         trigger = self.trigger.currentData()
@@ -211,8 +233,6 @@ class RuleDialog(QDialog):
             self.rule.pop("interval_seconds", None)
         if self.group:
             self.rule.update(meet_distance=self.distance.value(), cooldown_seconds=self.cooldown.value())
-        else:
-            self.rule["say"] = self.speech.text()
         super().accept()
 
 

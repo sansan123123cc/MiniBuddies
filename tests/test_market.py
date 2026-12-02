@@ -1,13 +1,17 @@
 import json
+from io import BytesIO
 import sys
 import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
+from zipfile import ZipFile
 
+from PyQt5.QtCore import Qt
 from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QFileDialog
+from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog, QListWidget
 
 from minibuddies import app as application
 from minibuddies.authoring.archive import export_archive
@@ -65,6 +69,54 @@ class MarketPanelTest(unittest.TestCase):
         QTest.qWait(50)
         self.assertFalse(panel.busy)
 
+    def test_batch_upload_keeps_successes_when_one_file_fails(self):
+        root = Path(self.enterContext(TemporaryDirectory(prefix="mb-market-batch-")))
+        qapp = QApplication.instance() or QApplication([])
+        self.assertIsNotNone(qapp)
+        app = SimpleNamespace(content_root=root / "user-packs", cfg={}, save_cfg=lambda: True)
+        panel = market.MarketPanel(app)
+        self.addCleanup(panel.close)
+        sprite = make_png(root / "sprite.png", "#33aa55")
+        files = []
+        for pack_id, name in (("cat", "고양이"), ("failed", "실패"), ("fox", "여우"), ("skip", "건너뛸 팩")):
+            path = root / (pack_id + ".mbpack")
+            export_archive(Project(kind="character", id=pack_id, name=name, frames={0: sprite}), path)
+            files.append(str(path))
+        broken = root / "broken.mbpack"
+        broken.write_bytes(b"broken ZIP")
+        files.append(str(broken))
+        server = FakeMarket()
+        server.packs["fox"] = {}
+        sent = []
+
+        def request(path, data=None, headers=None, **kwargs):
+            if path == "/upload":
+                with ZipFile(BytesIO(data)) as archive:
+                    pack_id = json.loads(archive.read("pack.json"))["id"]
+                sent.append(pack_id)
+                if pack_id == "failed":
+                    raise market.MarketError("서버가 이 팩을 받지 못했어요.")
+            return server(path, data, headers, **kwargs)
+
+        def review(dialog):
+            listing = dialog.findChild(QListWidget)
+            listing.item(3).setCheckState(Qt.Unchecked)
+            dialog.accept()
+            return dialog.result()
+
+        with patch.object(QFileDialog, "getOpenFileNames", return_value=(files, "")), \
+                patch.object(QDialog, "exec_", review), patch.object(panel, "ask", return_value=True) as confirm, \
+                patch.object(market, "market_request", request):
+            panel.upload_button.click()
+            self.wait(panel)
+        confirm.assert_called_once()
+        self.assertEqual(sent, ["cat", "failed", "fox"])
+        self.assertEqual(set(server.packs), {"cat", "fox"})
+        self.assertIn("1개 팩을 창작마당에 올렸어요", panel.status.text())
+        self.assertIn("1개 팩을 새 버전으로 올렸어요", panel.status.text())
+        self.assertIn("failed.mbpack", panel.status.text())
+        self.assertIn("broken.mbpack", panel.status.text())
+
     def test_upload_install_report_and_remove(self):
         root = Path(self.enterContext(TemporaryDirectory(prefix="mb-market-")))
         chars = root / "chars"
@@ -92,7 +144,7 @@ class MarketPanelTest(unittest.TestCase):
 
         archive = root / "cat.mbpack"
         export_archive(Project(kind="character", id="green-cat", name="초록 고양이", author="나", frames={0: cat}), archive)
-        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(archive), "")), \
+        with patch.object(QFileDialog, "getOpenFileNames", return_value=([str(archive)], "")), \
                 patch.object(market, "archive_preview", return_value=True), \
                 patch.object(panel, "ask", return_value=True):
             panel.upload_button.click()

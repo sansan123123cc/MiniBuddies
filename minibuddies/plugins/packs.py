@@ -7,7 +7,7 @@ from pathlib import Path
 from PyQt5.QtGui import QImage, QImageReader
 
 from minibuddies.plugins.scenes import (
-    PACK_ID, action_name, probability, read_effect_designs, read_interaction, read_interval, read_steps, speech_text,
+    PACK_ID, Timeline, action_name, probability, read_effect_designs, read_interaction, read_interval, read_timeline,
 )
 
 CELL = 256
@@ -25,10 +25,9 @@ class Sprite:
 class Action:
     label: str
     frames: tuple
-    speech: str
     idle_chance: float
     characters: frozenset
-    events: tuple
+    timeline: Timeline
     interval_seconds: int = 0
 
 
@@ -138,25 +137,25 @@ def read_pack(folder, sprite_offset):
         if not isinstance(definition, dict):
             raise ValueError("행동은 JSON 객체로 정의해 주세요")
         name = action_name(definition.get("name"), names)
-        speech = speech_text(definition.get("say", ""))
         chance = probability(definition.get("idle_chance", 0), "idle_chance")
         allowed = character_ids(definition.get("characters", []))
         if characters and not allowed <= characters:
             raise ValueError("동작의 캐릭터는 팩의 characters 목록에 포함되어야 해요")
-        beats, duration = read_steps(definition.get("frames"), sprite_id, designs=designs)
-        if duration > 1800 or sum(beat.effect is not None for beat in beats) > 24:
-            raise ValueError("한 개별 동작은 1800틱과 효과 24개 이하여야 해요")
+        timeline = read_timeline(definition, "frames", sprite_id, designs=designs)
+        if not timeline.duration:
+            raise ValueError("개별 동작에 포즈·이동, 말풍선 또는 효과를 하나 이상 추가하세요")
         sequence = []
         frame = 0
-        for beat in beats:
+        for beat in timeline.beats:
             if beat.frame is not None:
                 frame = beat.frame
             sequence.append((frame, beat.ticks))
-        # Keep the final pose on screen until the last effect has finished.
-        last = beats[-1]
-        sequence[-1] = (frame, duration - last.at)
-        events = tuple(beat for beat in beats if beat.speech or beat.effect or beat.move or beat.turn or beat.dismiss_speech)
-        actions.append(Action(name, tuple(sequence), speech, chance, allowed, events, read_interval(definition, chance)))
+        # Keep the final pose on screen until all parallel tracks have finished.
+        if sequence:
+            sequence[-1] = (frame, timeline.duration - timeline.beats[-1].at)
+        else:
+            sequence.append((0, timeline.duration))
+        actions.append(Action(name, tuple(sequence), chance, allowed, timeline, read_interval(definition, chance)))
     allowed = frozenset(characters)
     interactions = tuple(read_interaction(item, allowed, names, sprite_id, designs) for item in interactions)
     participants = frozenset().union(*(interaction.characters for interaction in interactions))

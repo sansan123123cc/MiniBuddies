@@ -13,7 +13,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt5.QtCore import QPoint, QTimer, Qt
 from PyQt5.QtGui import QColor, QImage, QPainter
 from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QDialog, QFileDialog, QInputDialog, QMenu, QPushButton
+from PyQt5.QtWidgets import (
+    QApplication, QDialog, QFileDialog, QInputDialog, QListWidget, QMenu, QPushButton, QStackedWidget,
+)
 
 from minibuddies import app as application
 from minibuddies.authoring.archive import export_archive, inspect_archive, load_archive
@@ -25,6 +27,7 @@ from minibuddies.ui.editor import dialog as editor_ui
 from minibuddies.ui.editor.rules import RuleDialog
 from minibuddies.ui.editor.skins import SkinDetails
 from minibuddies.ui.editor.steps import StepDialog
+from minibuddies.ui.editor.tracks import EffectCueDialog, SpeechDialog
 
 
 def make_png(path, color):
@@ -72,7 +75,7 @@ class PackEditorIntegrationTest(unittest.TestCase):
         archive = root / "shared.mbpack"
         export_archive(plugin, archive)
 
-        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(archive), "")), \
+        with patch.object(QFileDialog, "getOpenFileNames", return_value=([str(archive)], "")), \
                 patch.object(pack_ui, "archive_preview", side_effect=[False, True, True]) as preview:
             manager.install_button.click()
             self.assertEqual(manager.list.topLevelItemCount(), 0)
@@ -177,6 +180,61 @@ class PackEditorIntegrationTest(unittest.TestCase):
         self.assertNotEqual(reinstalled.actions[0].frames[0][0], frame)
         self.assertEqual(app.plugins.sprites[frame].path.parent.parent.name, second.id)
 
+    def test_batch_install_respects_groups_selection_and_skin_dependencies(self):
+        root = Path(self.enterContext(TemporaryDirectory(prefix="mbpack-batch-")))
+        chars = root / "chars"
+        base = make_png(chars / "reimu" / "0.png", "#de527e")
+        (root / "roster.txt").write_text("reimu!", encoding="utf-8")
+        (root / "settings.json").write_text('{"active":["reimu"],"mcp":false,"weather":false}', encoding="utf-8")
+        with (
+            patch.object(application, "BASE", str(root)),
+            patch.object(application, "CHARS_DIR", str(chars)),
+            patch.object(sys, "argv", [str(root / "buddies.py")]),
+        ):
+            app = application.App()
+        self.addCleanup(app.lock.close)
+        manager = pack_ui.InstalledPacks(app)
+        self.addCleanup(manager.close)
+        cat = Project(kind="character", id="batch-cat", name="고양이", frames={0: base})
+        dog = Project(kind="character", id="batch-dog", name="강아지", frames={0: base})
+        skip = Project(kind="character", id="batch-skip", name="건너뛸 팩", frames={0: base})
+        skin = Project(kind="skin", id="batch-skin", name="고양이 의상", target=cat.id,
+                       skins={"summer": Skin("여름", {0: base})})
+        files = []
+        for name, project in (("skin", skin), ("cat", cat), ("duplicate", cat), ("dog", dog), ("skip", skip)):
+            path = root / (name + ".mbpack")
+            export_archive(project, path)
+            files.append(str(path))
+        broken = root / "broken.mbpack"
+        broken.write_bytes(b"broken ZIP")
+        files.insert(1, str(broken))
+
+        def review(dialog):
+            listing = dialog.findChild(QListWidget)
+            self.assertEqual([listing.item(i).text() for i in range(listing.count())],
+                             [skin.name, cat.name, dog.name, skip.name])
+            groups = dialog.findChild(QStackedWidget)
+            for row, name in ((1, "고양이 팀"), (2, "강아지 팀")):
+                listing.setCurrentRow(row)
+                groups.currentWidget().name.setText(name)
+            listing.item(3).setCheckState(Qt.Unchecked)
+            dialog.accept()
+            return dialog.result()
+
+        signals = []
+        manager.installed.connect(lambda: signals.append(True))
+        with patch.object(QFileDialog, "getOpenFileNames", return_value=(files, "")), \
+                patch.object(QDialog, "exec_", review):
+            manager.install_button.click()
+        self.assertEqual(signals, [True])
+        self.assertEqual(manager.list.topLevelItemCount(), 3)
+        self.assertIn("summer", app.outfits[cat.id])
+        self.assertNotIn(skip.id, app.chars)
+        self.assertEqual(app.cfg["pack_groups"], {cat.id: "new:고양이 팀", dog.id: "new:강아지 팀"})
+        self.assertIn("3개 팩을 설치했어요", manager.status.text())
+        self.assertIn("broken.mbpack", manager.status.text())
+        self.assertIn("duplicate.mbpack", manager.status.text())
+
     def test_settings_editor_character_and_rules_round_trip(self):
         directory = Path(self.enterContext(TemporaryDirectory(prefix="mbpack-ui-")))
         sprites = directory / "chars"
@@ -218,9 +276,11 @@ class PackEditorIntegrationTest(unittest.TestCase):
             rule.name.setText("인사하기")
             rule.trigger.setCurrentIndex(1)
             rule.chance.setValue(12.5)
-            rule.speech.setText("안녕하세요!")
-            rule.timeline.add()
-            rule.timeline.add()
+            rule.timeline.pose.add()
+            rule.timeline.pose.add()
+            rule.timeline.speech.add()
+            rule.timeline.speech.add()
+            rule.timeline.effect.add()
             rule.accept()
             return rule.result()
 
@@ -231,32 +291,46 @@ class PackEditorIntegrationTest(unittest.TestCase):
                 with patch.object(QInputDialog, "getItem", return_value=(char, True)):
                     rule.add_character()
             rule.cast.setCurrentRow(0)
-            rule.timeline.add()
+            rule.timeline.pose.add()
+            rule.timeline.effect.add()
             rule.cast.setCurrentRow(1)
-            rule.timeline.add()
+            rule.timeline.pose.add()
             rule.accept()
             return rule.result()
 
         def save_step(step):
-            if not step.group:
-                self.assertEqual({step.preset.itemData(i) for i in range(1, step.preset.count())}, EFFECT_PRESETS)
-                if step.previous_pose.get("frame") == 7:
-                    step.source.setCurrentIndex(step.source.findData("hold"))
-                    self.assertIsNotNone(step.preview.pixmap())
-                    step.speech.setText("별빛을 모아!")
-                    step.preset.setCurrentIndex(step.preset.findData("spark"))
-                    step.colors.setText("#277dce, #ffdb68")
-                    step.ticks.setValue(3)
-                    step.effect_ticks.setValue(12)
-                else:
-                    step.frame.setValue(7)
-                    step.ticks.setValue(2)
-            elif step.actor == "star-cat":
-                step.preset.setCurrentIndex(step.preset.findData("seal"))
+            if step.previous_pose.get("frame") == 7:
+                step.source.setCurrentIndex(step.source.findData("hold"))
+                self.assertIsNotNone(step.preview.pixmap())
+                step.ticks.setValue(3)
+            else:
+                step.frame.setValue(7)
+                step.ticks.setValue(2)
             step.accept()
             return step.result()
 
-        with patch.object(StepDialog, "exec_", save_step):
+        def save_effect(cue):
+            self.assertEqual({cue.preset.itemData(i) for i in range(1, cue.preset.count())}, EFFECT_PRESETS)
+            cue.preset.setCurrentIndex(cue.preset.findData("seal" if cue.targets else "spark"))
+            if cue.targets is None:
+                cue.at.setValue(2)
+                cue.colors.setText("#277dce, #ffdb68")
+                cue.effect_ticks.setValue(12)
+            cue.accept()
+            return cue.result()
+
+        speeches = iter(((0, 5, "안녕하세요!"), (2, 3, "별빛을 모아!")))
+
+        def save_speech(cue):
+            at, ticks, text = next(speeches)
+            cue.at.setValue(at)
+            cue.text.setText(text)
+            cue.ticks.setValue(ticks)
+            cue.accept()
+            return cue.result()
+
+        with (patch.object(StepDialog, "exec_", save_step), patch.object(SpeechDialog, "exec_", save_speech),
+              patch.object(EffectCueDialog, "exec_", save_effect)):
             with patch.object(RuleDialog, "exec_", edit_solo):
                 editor.rules.add("actions")
             with patch.object(RuleDialog, "exec_", edit_group):
@@ -264,11 +338,14 @@ class PackEditorIntegrationTest(unittest.TestCase):
         solo = editor.project.rules["actions"][0]
         self.assertEqual(solo["idle_chance"], 0.125)
         self.assertEqual(solo["characters"], ["star-cat"])
-        self.assertEqual(solo["frames"], [{"frame": 7, "ticks": 2}, {
-            "ticks": 3, "say": "별빛을 모아!",
-            "effect": {"preset": "spark", "colors": ["#277dce", "#ffdb68"], "ticks": 12},
+        self.assertEqual(solo["frames"], [{"frame": 7, "ticks": 2}, {"ticks": 3}])
+        self.assertEqual(solo["speech_track"], [
+            {"at": 0, "ticks": 5, "text": "안녕하세요!"}, {"at": 2, "ticks": 3, "text": "별빛을 모아!"},
+        ])
+        self.assertEqual(solo["effect_track"], [{
+            "at": 2, "effect": {"preset": "spark", "colors": ["#277dce", "#ffdb68"], "ticks": 12},
         }])
-        self.assertEqual(editor.project.rules["interactions"][0]["roles"][0]["steps"][0]["effect"]["target"], "marisa")
+        self.assertEqual(editor.project.rules["interactions"][0]["roles"][0]["effect_track"][0]["effect"]["target"], "marisa")
 
         archive = directory / "character.mbpack"
         with patch.object(QFileDialog, "getSaveFileName", return_value=(str(archive), "")):

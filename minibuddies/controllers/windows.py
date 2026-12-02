@@ -126,7 +126,7 @@ class WindowController:
             self.raise_popups()
             return
         force = force or self.on_top
-        for w in self.pet_windows():
+        for w in sorted(self.pet_windows(), key=lambda w: getattr(w, "effect_order", 0)):
             try:
                 if not set_topmost(w.winId(), self.on_top, force):
                     want = bool(self.on_top)

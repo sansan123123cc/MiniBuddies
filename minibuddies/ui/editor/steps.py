@@ -1,24 +1,16 @@
-"""Edit a sequence of poses, movement, speech, and visual effects."""
+"""Edit a sequence of poses and movement."""
 
 from PyQt5.QtCore import Qt, pyqtSignal
-from PyQt5.QtGui import QColor
 from PyQt5.QtWidgets import (
-    QCheckBox, QColorDialog, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout,
-    QLabel, QLineEdit, QListWidget, QPushButton, QTabWidget, QVBoxLayout, QWidget,
+    QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QListWidget,
+    QPushButton, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from minibuddies.plugins.motion import DISTANCE_LIMIT, FOLLOW_SPEED_LIMIT, HEIGHT_LIMIT
-from minibuddies.plugins.scenes import RGB, read_move
+from minibuddies.plugins.scenes import MAX_TIMELINE_TICKS, read_move
 from minibuddies.ui.editor.frames import FRAME_NAMES
 from minibuddies.ui.editor.widgets import SpritePreview, image_file, options, show_error, spin
-from minibuddies.ui.window_order import run_native_dialog
 
-PRESETS = (
-    ("회전 구슬", "seal"), ("빛줄기", "spark"), ("갈라지는 빛", "moon"),
-    ("요정 탄막", "fairy"), ("얼어붙는 탄", "freeze"), ("흩날리는 꽃잎", "petal"),
-    ("마름모 탄", "books"), ("원형 탄막", "sun"), ("시간 정지 탄", "clock"),
-    ("부채꼴 탄막", "scarlet"), ("빛의 궤적", "slash"),
-)
 TURN_OPTIONS = (("현재 방향 유지", None), ("왼쪽 보기", "left"), ("오른쪽 보기", "right"), ("반대로 돌기", "flip"))
 EASING_OPTIONS = (("일정 속도", "linear"), ("점점 빠르게", "ease-in"), ("점점 느리게", "ease-out"),
                   ("부드럽게 출발 · 정지", "ease-in-out"))
@@ -28,7 +20,7 @@ class StepDialog(QDialog):
     def __init__(self, parent, editor, step, group, actor, targets, *, previous_pose=None):
         super().__init__(parent)
         self.setWindowTitle("액션 편집")
-        self.editor, self.group, self.actor = editor, group, actor
+        self.editor, self.actor = editor, actor
         self.previous_pose = previous_pose or {"frame": 0}
         self.file = step.get("file")
         kinds = [("캐릭터 프레임", "frame"), ("새 PNG 이미지", "file"), ("이전 포즈 유지", "hold")]
@@ -40,7 +32,7 @@ class StepDialog(QDialog):
         self.frame_choice.currentIndexChanged.connect(self.choose_frame)
         self.file_button = QPushButton("PNG 선택…")
         self.file_button.clicked.connect(self.choose_image)
-        self.ticks = spin(1, 600, step.get("ticks", 24), " 틱")
+        self.ticks = spin(1, MAX_TIMELINE_TICKS, step.get("ticks", 24), " 틱")
         self.preview = SpritePreview(128)
         self.missing_pose = QLabel("미리보기 캐릭터에 이 프레임이 없어요.")
         self.missing_pose.setWordWrap(True)
@@ -56,42 +48,11 @@ class StepDialog(QDialog):
         pose_form.addRow("동작 프레임", frames)
         pose_form.addRow("", self.missing_pose)
         pose_form.addRow("이미지", self.file_button)
-        effect = step.get("effect", {})
-        self.speech = QLineEdit(step.get("say", ""))
-        self.speech.setMaxLength(160)
-        self.dismiss_speech = QCheckBox("이 단계에서 말풍선 닫기")
-        self.dismiss_speech.setChecked(step.get("dismiss_speech", False))
-        self.speech.setEnabled(not self.dismiss_speech.isChecked())
-        self.dismiss_speech.toggled.connect(lambda checked: self.speech.setEnabled(not checked))
-        pose_form.addRow("말풍선", self.speech)
-        pose_form.addRow("", self.dismiss_speech)
         pose_layout.addLayout(pose_form)
         pose_layout.addStretch()
-        self.tabs.addTab(pose_tab, "포즈·말풍선")
+        self.tabs.addTab(pose_tab, "포즈")
         self.add_travel_tab(step, editor, group, actor, targets)
 
-        effect_tab = QWidget()
-        form = QFormLayout(effect_tab)
-        custom = [(f"{entry['name']} ({key})", key) for key, entry in editor.project.rules.get("effects", {}).items()]
-        self.preset = options([("효과 없음", None), *PRESETS, *custom], effect.get("preset"))
-        self.colors = QLineEdit(", ".join(effect.get("colors", ["#ff7990", "#fff1cf"])))
-        self.color_button = QPushButton("색상 추가…")
-        self.color_button.clicked.connect(self.add_color)
-        palette = QHBoxLayout()
-        palette.addWidget(self.colors)
-        palette.addWidget(self.color_button)
-        self.effect_ticks = spin(1, 180, effect.get("ticks", 78), " 틱")
-        form.addRow("효과", self.preset)
-        if group:
-            self.target = options([(editor.character_label(key), key) for key in targets if key != actor], effect.get("target"))
-            form.addRow("효과 대상", self.target)
-        else:
-            self.target = QLabel("캐릭터가 바라보는 방향")
-            form.addRow("효과 방향", self.target)
-        form.addRow("색상 (#RRGGBB)", palette)
-        form.addRow("효과 길이", self.effect_ticks)
-        self.tabs.addTab(effect_tab, "효과")
-        self.preset.currentIndexChanged.connect(self.refresh)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -181,12 +142,6 @@ class StepDialog(QDialog):
             self.file = self.editor.project.add_image(data)
             self.refresh()
 
-    def add_color(self):
-        color = run_native_dialog(QColorDialog.getColor, QColor("#ff7990"), self, "효과 색상")
-        if color.isValid():
-            colors = [part.strip() for part in self.colors.text().split(",") if part.strip()]
-            self.colors.setText(", ".join([*colors[:5], color.name()]))
-
     def refresh(self):
         current = self.source.currentData()
         self.frame.setEnabled(current == "frame")
@@ -196,8 +151,6 @@ class StepDialog(QDialog):
         self.frame_choice.setCurrentIndex(max(0, index))
         self.frame_choice.blockSignals(False)
         self.file_button.setEnabled(current == "file")
-        for control in (self.target, self.colors, self.color_button, self.effect_ticks):
-            control.setEnabled(self.preset.currentData() is not None)
         step = self.previous_pose
         if current == "frame":
             step = {"frame": self.frame.value()}
@@ -217,10 +170,6 @@ class StepDialog(QDialog):
                 show_error(self, "재생할 PNG를 선택하세요.")
                 return
             step["file"] = self.file
-        if self.dismiss_speech.isChecked():
-            step["dismiss_speech"] = True
-        elif self.speech.text():
-            step["say"] = self.speech.text()
         mode = self.travel.currentData()
         if mode == "follow":
             target = self.follow_target.currentData()
@@ -233,7 +182,7 @@ class StepDialog(QDialog):
             movement = {"distance": self.distance.value(), "height": self.height.value() if mode == "jump" else 0,
                         "easing": self.easing.currentData()}
             try:
-                read_move(movement, step["ticks"])
+                read_move(movement)
             except ValueError as error:
                 self.tabs.setCurrentIndex(1)
                 show_error(self, error)
@@ -249,21 +198,6 @@ class StepDialog(QDialog):
                     show_error(self, "바라볼 캐릭터를 선택하세요.")
                     return
                 step["turn"]["target"] = target
-        if self.preset.currentData():
-            colors = [part.strip() for part in self.colors.text().split(",")]
-            if not 1 <= len(colors) <= 6 or any(not RGB.fullmatch(color) for color in colors):
-                self.tabs.setCurrentIndex(2)
-                show_error(self, "#RRGGBB 색상을 1~6개 입력하세요.")
-                return
-            effect = {"preset": self.preset.currentData(), "colors": colors, "ticks": self.effect_ticks.value()}
-            if self.group:
-                target = self.target.currentData()
-                if not target:
-                    self.tabs.setCurrentIndex(2)
-                    show_error(self, "효과를 받을 캐릭터를 선택하세요.")
-                    return
-                effect["target"] = target
-            step["effect"] = effect
         self.result_step = step
         super().accept()
 
@@ -276,9 +210,9 @@ class Timeline(QWidget):
         self.editor, self.group = editor, group
         self.steps, self.actor, self.targets = [], "", []
         self.list = QListWidget()
-        self.preview = SpritePreview()
+        self.preview = SpritePreview(128)
         controls = QHBoxLayout()
-        for label, handler in (("추가", self.add), ("편집", self.edit), ("삭제", self.remove),
+        for label, handler in (("끝에 추가", self.add), ("앞에 삽입", self.insert), ("편집", self.edit), ("삭제", self.remove),
                                ("위로", lambda: self.move_step(-1)), ("아래로", lambda: self.move_step(1))):
             button = QPushButton(label)
             button.clicked.connect(handler)
@@ -300,6 +234,7 @@ class Timeline(QWidget):
 
     def refresh(self, row):
         self.list.clear()
+        at = 0
         for step in self.steps:
             pose = "이전 포즈 유지"
             if "file" in step:
@@ -316,9 +251,10 @@ class Timeline(QWidget):
             direction = dict((key, label) for label, key in TURN_OPTIONS).get(turn.get("direction")) if turn else None
             if turn.get("target"):
                 direction = f"{self.editor.character_label(turn['target'])} 보기"
-            speech = "말풍선 닫기" if step.get("dismiss_speech") else step.get("say")
-            extra = " · ".join(part for part in (direction, travel, jump, speech, step.get("effect", {}).get("preset")) if part)
-            self.list.addItem(f"{pose} · {step['ticks']} 틱" + (f" · {extra}" if extra else ""))
+            extra = " · ".join(part for part in (direction, travel, jump) if part)
+            end = at + step["ticks"]
+            self.list.addItem(f"{at}–{end} 틱 · {pose}" + (f" · {extra}" if extra else ""))
+            at = end
         self.list.setCurrentRow(min(row, len(self.steps) - 1))
 
     def select(self, row):
@@ -339,11 +275,22 @@ class Timeline(QWidget):
         if len(self.steps) < 64:
             self.open_step(len(self.steps), {"frame": 0, "ticks": 24})
 
-    def open_step(self, row, step):
+    def insert(self):
+        row = self.list.currentRow()
+        if row >= 0 and len(self.steps) < 64:
+            self.open_step(row, {"frame": 0, "ticks": 24}, insert=True)
+
+    def open_step(self, row, step, *, insert=False):
         dialog = StepDialog(self, self.editor, step, self.group, self.actor, self.targets,
                             previous_pose=self.pose_before(row))
         if dialog.exec_() == QDialog.Accepted:
-            self.steps[row:row + 1] = [dialog.result_step]
+            replace = slice(row, row if insert else row + 1)
+            if sum(item["ticks"] for item in self.steps) - sum(item["ticks"] for item in self.steps[replace]) + (
+                dialog.result_step["ticks"]
+            ) > MAX_TIMELINE_TICKS:
+                show_error(self, "타임라인의 최대 길이를 넘었어요.")
+                return
+            self.steps[replace] = [dialog.result_step]
             self.refresh(row)
             self.changed.emit()
 

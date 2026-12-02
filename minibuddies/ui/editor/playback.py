@@ -8,21 +8,21 @@ from minibuddies.catalog import TICK
 from minibuddies.effects import paint_effect
 from minibuddies.plugins.motion import INTERACTION_GAP, MotionActor, compile_motion
 from minibuddies.plugins.packs import sprite_bounds
-from minibuddies.plugins.scenes import SPEECH_TICKS, read_effect_designs, read_steps
+from minibuddies.plugins.scenes import read_effect_designs, read_timeline, speech_at
 from minibuddies.ui.editor.widgets import image_pixmap
 
 
 class PreviewTrack:
-    def __init__(self, editor, character, steps, characters, designs, opening_speech):
+    def __init__(self, editor, character, data, characters, designs):
         self.label = editor.character_label(character, include_id=False) or "캐릭터"
-        self.opening_speech = opening_speech
         assets = {}
 
         def sprite_id(path):
             return assets.setdefault(path, -len(assets) - 1)
 
-        self.beats, self.duration = read_steps(steps, sprite_id, character=character, characters=characters,
-                                               designs=designs) if steps else ((), 0)
+        self.timeline = read_timeline(data, "steps" if characters is not None else "frames", sprite_id,
+                                      character=character, characters=characters, designs=designs)
+        self.beats, self.duration = self.timeline.beats, self.timeline.duration
         poses = {0: {"frame": 0}, **{index: {"file": path} for path, index in assets.items()}}
         poses.update({beat.frame: {"frame": beat.frame} for beat in self.beats if beat.frame is not None and beat.frame >= 0})
         self.sprites = {}
@@ -36,17 +36,12 @@ class PreviewTrack:
         return self.sprites[frame]
 
     def speech(self, tick):
-        for beat in reversed(self.beats):
-            if beat.at <= tick:
-                if beat.dismiss_speech:
-                    return ""
-                if beat.speech:
-                    return beat.speech if tick - beat.at < SPEECH_TICKS else ""
-        return self.opening_speech if tick < SPEECH_TICKS else ""
+        cue = speech_at(self.timeline.speech, tick)
+        return cue.text if cue else ""
 
     def effects(self, tick):
-        return ((beat.effect, (tick - beat.at) * 78 / beat.effect.ticks) for beat in self.beats
-                if beat.effect and 0 <= tick - beat.at < beat.effect.ticks)
+        return ((effect, (tick - at) * 78 / effect.ticks) for at, effect in self.timeline.effects
+                if 0 <= tick - at < effect.ticks)
 
 
 class PreviewStage(QWidget):
@@ -92,7 +87,10 @@ class PreviewStage(QWidget):
             face = pose.face
             image, bounds = track.pose(self.tick)
             y = floor - size * (bounds["bottom"] + pose.lift / 100)
-            positions[key] = (x, y, face, y + size * bounds["top"])
+            positions[key] = (x, y, face, y + size * bounds["top"], image)
+        self.draw_effects(p, positions, size, "behind")
+        for key, track in self.tracks.items():
+            x, y, face, _, image = positions[key]
             if not image.isNull():
                 p.save()
                 p.translate(x, y)
@@ -105,20 +103,23 @@ class PreviewStage(QWidget):
             if image.isNull():
                 p.drawText(QRectF(x - gap / 2, y, gap, size), Qt.AlignCenter, "그림 없음")
             p.drawText(QRectF(x - gap / 2, floor + 5, gap, 24), Qt.AlignCenter, label)
-        for key, track in self.tracks.items():
-            x, y, face, _ = positions[key]
-            for effect, age in track.effects(self.tick):
-                target_x, target_y = positions[effect.target][:2] if effect.target else (None, None)
-                direction = face if target_x is None else (1 if x <= target_x else -1)
-                paint_effect(p, effect.preset, effect.colors, age, x=x, y=y, size=size, direction=direction,
-                             target_x=target_x, target_y=target_y, design=effect.design)
+        self.draw_effects(p, positions, size, "front")
         if self.tick < self.duration:
             for key, track in self.tracks.items():
                 text = track.speech(self.tick)
                 if text:
-                    x, _, _, top = positions[key]
+                    x, _, _, top, _ = positions[key]
                     self.draw_speech(p, text, x, top, bubble_width)
         p.end()
+
+    def draw_effects(self, painter, positions, size, depth):
+        for key, track in self.tracks.items():
+            x, y, face, _, _ = positions[key]
+            for effect, age in track.effects(self.tick):
+                target_x, target_y = positions[effect.target][:2] if effect.target else (None, None)
+                direction = face if target_x is None else (1 if x <= target_x else -1)
+                paint_effect(painter, effect.preset, effect.colors, age, x=x, y=y, size=size, direction=direction,
+                             target_x=target_x, target_y=target_y, design=effect.design, depth=depth)
 
     @staticmethod
     def draw_speech(p, text, x, top, width):
@@ -149,7 +150,9 @@ class PlaybackDialog(QDialog):
         self.setWindowTitle("상호작용 미리 재생" if group else "개별 동작 미리 재생")
         designs = read_effect_designs(editor.project.rules.get("effects", {}), editor.effect_image)
         characters = set(sequences) if group else None
-        tracks = {key: PreviewTrack(editor, key, steps, characters, designs, opening_speech) for key, steps in sequences.items()}
+        steps_key = "steps" if group else "frames"
+        tracks = {key: PreviewTrack(editor, key, {steps_key: data, "say": opening_speech} if isinstance(data, list) else data,
+                                     characters, designs) for key, data in sequences.items()}
         self.stage = PreviewStage(tracks)
         self.progress = QSlider(Qt.Horizontal)
         self.progress.setRange(0, self.stage.duration)

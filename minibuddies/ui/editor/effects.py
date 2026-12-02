@@ -2,18 +2,18 @@
 
 from copy import deepcopy
 
-from PyQt5.QtCore import Qt, QTimer
+from PyQt5.QtCore import QRectF, Qt, QTimer
 from PyQt5.QtGui import QColor, QIcon, QPainter, QPixmap
 from PyQt5.QtWidgets import (
     QAbstractItemView, QColorDialog, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QHeaderView, QHBoxLayout,
     QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSlider, QTableWidget, QVBoxLayout, QWidget,
 )
 
-from minibuddies.authoring.project import read_image, rule_steps
+from minibuddies.authoring.project import read_image, rule_effect_cues
 from minibuddies.catalog import TICK
 from minibuddies.effects import LIGHT_EFFECTS, paint_effect
 from minibuddies.plugins.scenes import read_effect_designs, read_effect_layer
-from minibuddies.ui.editor.widgets import options, show_error, spin
+from minibuddies.ui.editor.widgets import image_pixmap, options, show_error, spin
 from minibuddies.ui.window_order import run_native_dialog
 
 
@@ -22,6 +22,7 @@ KINDS = (
     ("파티클", "particles"), ("빛줄기", "spark"), ("갈라지는 빛", "moon"), ("빛의 궤적", "slash"),
 )
 SHAPES = (("원", "orb"), ("마름모", "diamond"), ("꽃잎", "petal"))
+DEPTHS = (("캐릭터 앞", "front"), ("캐릭터 뒤", "behind"))
 KEYFRAME_FIELDS = (
     ("at", "시점 %", 0, 100, 0), ("x", "X", -200, 200, 0), ("y", "Y", -200, 200, 0),
     ("scale", "크기 %", 1, 300, 100), ("rotation", "회전 °", -720, 720, 0), ("opacity", "불투명", 0, 100, 100),
@@ -42,12 +43,13 @@ def controls(items):
 
 
 class EffectSample(QWidget):
-    def __init__(self):
+    def __init__(self, sprite):
         super().__init__()
         self.setMinimumSize(340, 240)
         self.design = None
         self.progress = 0
         self.zoom = 1.0
+        self.sprite = sprite
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -56,9 +58,18 @@ class EffectSample(QWidget):
         x, y = self.width() * 0.33, self.height() / 2
         target = self.width() * 0.67
         size = min(self.width() / 5, 85) * self.zoom
-        if self.design is not None:
-            paint_effect(painter, "", ("#ff7990", "#fff1cf", "#bc9fff"), self.progress * 0.78,
-                         x=x, y=y - size * 0.57, size=size, direction=1, target_x=target, design=self.design)
+        def draw_effects(depth):
+            if self.design is not None:
+                paint_effect(painter, "", ("#ff7990", "#fff1cf", "#bc9fff"), self.progress * 0.78,
+                             x=x, y=y - size * 0.57, size=size, direction=1, target_x=target, design=self.design,
+                             depth=depth)
+
+        draw_effects("behind")
+        if not self.sprite.isNull():
+            for position in (x, target):
+                painter.drawPixmap(QRectF(position - size / 2, y - size * 0.57, size, size),
+                                   self.sprite, QRectF(self.sprite.rect()))
+        draw_effects("front")
         painter.setPen(QColor("#dfd3ed"))
         for position, label in ((x, "시전자"), (target, "대상")):
             painter.drawText(int(position - 22), self.height() - 12, label)
@@ -76,6 +87,7 @@ class LayerDialog(QDialog):
         self.anchor = options([("시전자", "source"), ("두 캐릭터 사이", "midpoint"), ("대상", "target")],
                               item.get("anchor", "source"))
         self.blend = options([("일반", "normal"), ("밝기 더하기", "add")], item.get("blend", "normal"))
+        self.depth = options(DEPTHS, item.get("depth", "front"))
         self.start = spin(0, 99, item.get("start", 0), " %")
         self.end = spin(1, 100, item.get("end", 100), " %")
         self.colors = QLineEdit(", ".join(item.get("colors", [])))
@@ -99,7 +111,7 @@ class LayerDialog(QDialog):
         self.speed.setSingleStep(0.1)
         self.speed.setValue(item.get("speed", 3.0))
         self.waves = spin(1, 5, item.get("waves", 3))
-        self.interval = spin(1, 36, item.get("interval", 17))
+        self.interval = spin(1, 77, item.get("interval", 17))
         self.particle_fields = (self.shape, self.count, self.spread, self.speed, self.waves, self.interval)
         self.files = list(item.get("files", []))
         self.frames = QListWidget()
@@ -111,7 +123,8 @@ class LayerDialog(QDialog):
         )))
         self.form = QFormLayout()
         for label, field in (
-            ("레이어 이름", self.name), ("종류", self.kind), ("기준 위치", self.anchor), ("합성", self.blend),
+            ("레이어 이름", self.name), ("종류", self.kind), ("기준 위치", self.anchor),
+            ("캐릭터와의 앞뒤 순서", self.depth), ("합성", self.blend),
             ("시작", self.start), ("끝", self.end), ("색상 (#RRGGBB)", self.palette),
             ("굵기 / 탄 크기", self.size), ("길이 / 지름", self.length), ("탄 모양", self.shape),
             ("탄 수", self.count), ("발사 각도", self.spread), ("탄 속도", self.speed), ("발사 횟수", self.waves),
@@ -162,7 +175,6 @@ class LayerDialog(QDialog):
         self.length.setMaximum(180 if kind in LIGHT_EFFECTS else 240)
         self.end.setMinimum(self.start.value() + 1)
         self.interval.setEnabled(self.waves.value() > 1)
-        self.interval.setMaximum(min(36, 60 // max(1, self.waves.value() - 1)))
 
     def add_color(self):
         color = run_native_dialog(QColorDialog.getColor, QColor("#ff7990"), self, "레이어 색상")
@@ -230,7 +242,8 @@ class LayerDialog(QDialog):
         frames = [{key: self.table.cellWidget(row, column).value()
                    for column, (key, *_) in enumerate(KEYFRAME_FIELDS)} for row in range(self.table.rowCount())]
         item = {"kind": kind, "name": self.name.text().strip(), "anchor": self.anchor.currentData(),
-                "blend": self.blend.currentData(), "start": self.start.value(), "end": self.end.value(),
+                "blend": self.blend.currentData(), "depth": self.depth.currentData(),
+                "start": self.start.value(), "end": self.end.value(),
                 "keyframes": sorted(frames, key=lambda frame: frame["at"])}
         if kind == "image":
             item["files"] = self.files
@@ -272,13 +285,14 @@ class EffectDialog(QDialog):
         self.layer_list.itemDoubleClicked.connect(self.edit_layer)
         left = QVBoxLayout()
         left.addLayout(form)
-        left.addWidget(QLabel("레이어 · 위에서 아래로 그리는 순서"))
+        left.addWidget(QLabel("레이어 · 같은 쪽에서는 목록 순서로 그려요"))
         left.addLayout(controls((
             ("추가…", self.add_layer), ("편집…", self.edit_layer), ("삭제", self.remove_layer),
             ("↑", lambda: self.move_layer(-1)), ("↓", lambda: self.move_layer(1)),
         )))
         left.addWidget(self.layer_list, 1)
-        self.sample = EffectSample()
+        actor = editor.preview_actor()
+        self.sample = EffectSample(image_pixmap(editor.step_image({"frame": 0}, actor)))
         self.progress = QSlider(Qt.Horizontal)
         self.progress.setRange(0, 100)
         self.progress.valueChanged.connect(self.seek)
@@ -311,8 +325,10 @@ class EffectDialog(QDialog):
     def refresh(self, row=0):
         self.timer.stop()
         labels = {kind: label for label, kind in KINDS}
+        depths = {key: label for label, key in DEPTHS}
         self.layer_list.clear()
-        self.layer_list.addItems([f"{layer.get('name') or labels[layer['kind']]}  ·  {layer.get('start', 0)}–{layer.get('end', 100)}%"
+        self.layer_list.addItems([f"{layer.get('name') or labels[layer['kind']]} · {depths[layer.get('depth', 'front')]} "
+                                  f"· {layer.get('start', 0)}–{layer.get('end', 100)}%"
                                   for layer in self.layers])
         self.layer_list.setCurrentRow(min(row, len(self.layers) - 1))
         self.sample.design = None
@@ -431,7 +447,7 @@ class EffectPanel(QWidget):
         if row >= 0:
             key = self.keys[row]
             rules = self.editor.project.rules
-            if any(step.get("effect", {}).get("preset") == key for step in rule_steps(rules)):
+            if any(step.get("effect", {}).get("preset") == key for step in rule_effect_cues(rules)):
                 show_error(self, "액션에서 사용 중인 효과예요. 해당 액션에서 효과를 먼저 바꾸세요.")
                 return
             del rules["effects"][key]

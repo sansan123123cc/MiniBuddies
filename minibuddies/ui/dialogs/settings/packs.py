@@ -6,11 +6,13 @@ from PyQt5.QtWidgets import (
     QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
 
-from minibuddies.authoring.archive import inspect_archive, load_archive
+from minibuddies.authoring.archive import load_archive
 from minibuddies.authoring.installed import install_into, installed_packs, uninstall_from
 from minibuddies.authoring.pack_groups import group_of, label as group_label, set_group
 from minibuddies.ui.pack_group import GroupChooser, ask_group
-from minibuddies.ui.pack_dialogs import PACK_ERRORS, PACK_FILTER, PACK_KINDS, archive_preview
+from minibuddies.ui.pack_dialogs import (
+    PACK_ERRORS, PACK_FILTER, PACK_KINDS, archive_preview, batch_preview, inspect_pack_files,
+)
 from minibuddies.ui.window_order import run_native_dialog
 
 
@@ -102,25 +104,54 @@ class InstalledPacks(QGroupBox):
 
     def install_pack(self):
         try:
-            path, _ = run_native_dialog(QFileDialog.getOpenFileName, self, "MiniBuddies 팩 설치", "", PACK_FILTER)
-            if not path:
-                return
-            info, cover = inspect_archive(path)
-            chooser = GroupChooser(self.app, info["id"]) if info["kind"] == "character" else None
-            if not archive_preview(self, info, cover, accept_text="이 PC에 설치", chooser=chooser):
-                return
-            project = load_archive(path)
-            install_into(self.app, project)
-            if chooser is not None:
-                set_group(self.app, project.id, chooser.value())
+            paths, _ = run_native_dialog(QFileDialog.getOpenFileNames, self, "MiniBuddies 팩 설치", "", PACK_FILTER)
         except PACK_ERRORS as error:
             self.show_status(str(error))
             return
-        self.refresh(project.id)
-        where = f" ‘{group_label(group_of(self.app, project.id))}’ 그룹에 넣었어요. 환경설정을 다시 열면 부를 친구 목록에 보여요." \
-            if project.kind == "character" else ""
-        self.show_status(f"‘{project.name}’ 팩을 설치했어요." + where)
-        self.installed.emit()
+        if not paths:
+            return
+        packs, failures = inspect_pack_files(paths)
+        selected = []
+        if len(packs) == 1:
+            pack = packs[0]
+            info = pack.info
+            chooser = GroupChooser(self.app, info["id"]) if info["kind"] == "character" else None
+            if archive_preview(self, info, pack.cover, accept_text="이 PC에 설치", chooser=chooser):
+                selected = [(pack, chooser.value() if chooser is not None else None)]
+        elif packs:
+            selected = batch_preview(self, packs, "선택한 팩 설치", app=self.app)
+
+        installed = []
+        for pack, group in sorted(selected, key=lambda item: item[0].info["kind"] == "skin"):
+            try:
+                project = load_archive(pack.path)
+                if project.id != pack.info["id"] or project.kind != pack.info["kind"]:
+                    raise ValueError("미리보기 이후 팩 파일이 바뀌었어요. 다시 선택해 주세요.")
+                install_into(self.app, project)
+                if project.kind == "character":
+                    set_group(self.app, project.id, group)
+            except PACK_ERRORS as error:
+                failures.append(f"{pack.path.name} · {error}")
+                continue
+            installed.append(pack)
+
+        messages = []
+        if installed:
+            info = installed[-1].info
+            self.refresh(info["id"])
+            if len(paths) == 1:
+                messages.append(f"‘{info['name']}’ 팩을 설치했어요.")
+                if info["kind"] == "character":
+                    name = group_label(group_of(self.app, info["id"]))
+                    messages.append(f"‘{name}’ 그룹에 넣었어요. 환경설정을 다시 열면 부를 친구 목록에 보여요.")
+            else:
+                messages.append(f"{len(installed)}개 팩을 설치했어요.")
+                messages.append(", ".join(pack.path.name for pack in installed))
+            self.installed.emit()
+        if failures:
+            messages.extend([f"{len(failures)}개 파일을 설치하지 못했어요.", *failures])
+        if messages:
+            self.show_status("\n".join(messages))
 
     def change_group(self):
         selected = self.list.currentItem()
