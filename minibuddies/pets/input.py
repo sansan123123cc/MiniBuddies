@@ -116,6 +116,10 @@ class PetInput:
             self.hop(11)
             self.after = None
             return
+        if self.stay_art() and self.start_touch():   # LD: 눌렀을 때 장면(부케 모으기)
+            self.vx = 0; self.goal = None
+            self.app.touch(self, "poke")
+            return
         # 땅 위에서 톡: 폴짝 뛰지 않고 제자리에서 반응 (낯가리면 깜짝, 친하면 반가워함) — 삐짐은 touch 가 처리
         if self.state == "pout":                       # 삐진 중엔 계속 찔러도 흥! 하고 고개 돌린 채
             self.set("pout", 120)

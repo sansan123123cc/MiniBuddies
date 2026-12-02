@@ -103,7 +103,7 @@ class App(
                     art = float(raw.get("scale", 1.0))         # LD 의상처럼 크게 그릴 그림
                     cycles = {k: [int(f) for f in v] for k, v in (raw.get("cycles") or {}).items()
                               if isinstance(v, list) and v and all(str(f).isdigit() for f in v)}
-                    extra = {k: raw[k] for k in ("speed", "cycle_size", "cycle_marks", "stay") if k in raw}
+                    extra = {k: raw[k] for k in ("speed", "cycle_size", "cycle_marks", "stay", "touch_rest") if k in raw}
                 except Exception:
                     meta = {}
                 try:
