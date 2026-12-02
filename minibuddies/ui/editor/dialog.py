@@ -10,6 +10,8 @@ from PyQt5.QtWidgets import (
 
 from minibuddies.authoring.archive import EXTENSION, export_archive, inspect_archive, load_archive
 from minibuddies.authoring.installed import install_into
+from minibuddies.authoring.pack_groups import group_of
+from minibuddies.ui.pack_group import ask_group
 from minibuddies.authoring.project import IMAGE_LIMIT, Project, load_legacy
 from minibuddies.ui.editor.effects import EffectPanel
 from minibuddies.ui.editor.frames import CharacterFrames
@@ -303,6 +305,8 @@ class PackEditor(QDialog):
                 self.project.cover = preview
             install_into(self.app, self.project)
             self.dirty = False
+            if self.project.kind == "character" and group_of(self.app, self.project.id) is None:
+                ask_group(self, self.app, self.project.id, self.project.name)
             if self.project.kind == "skin":
                 self.status.setText("설치했어요. 대상 펫을 우클릭하고 옷 갈아입기 또는 모습 바꾸기에서 스킨을 고르세요.")
             else:

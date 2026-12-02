@@ -13,7 +13,7 @@ PACK_ERRORS = (OSError, ValueError, TypeError, KeyError, AttributeError, Runtime
 PACK_KINDS = {"character": "캐릭터", "plugin": "플러그인", "skin": "스킨 팩"}
 
 
-def archive_preview(parent, info, cover, *, accept_text="에디터에서 열기"):
+def archive_preview(parent, info, cover, *, accept_text="에디터에서 열기", chooser=None):
     dialog = QDialog(parent)
     dialog.setWindowTitle("MiniBuddies 팩 미리보기")
     sprite = SpritePreview(180)
@@ -40,11 +40,18 @@ def archive_preview(parent, info, cover, *, accept_text="에디터에서 열기"
     content.addWidget(sprite)
     content.addLayout(fields, 1)
     buttons = QDialogButtonBox(QDialogButtonBox.Cancel)
+    buttons.button(QDialogButtonBox.Cancel).setText("취소")
     buttons.addButton(accept_text, QDialogButtonBox.AcceptRole)
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
     layout = QVBoxLayout(dialog)
     layout.addLayout(content)
+    if chooser is not None:                      # 캐릭터 팩: 부를 친구 목록에서 넣을 그룹
+        chooser.setParent(dialog)
+        layout.addWidget(chooser)
     layout.addWidget(buttons)
-    dialog.resize(510, 250)
-    return dialog.exec_() == QDialog.Accepted
+    dialog.resize(510, 250 if chooser is None else 300)
+    accepted = dialog.exec_() == QDialog.Accepted
+    if chooser is not None:
+        chooser.setParent(None)                  # 창이 닫혀 지워져도 고른 그룹은 읽을 수 있게
+    return accepted

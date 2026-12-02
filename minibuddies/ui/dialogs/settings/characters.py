@@ -14,7 +14,8 @@ from PyQt5.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from minibuddies.catalog import DORO_MOTION_DIR, FRANCHISE, SQUADS, SQUAD_NAME
+from minibuddies.authoring.pack_groups import layout
+from minibuddies.catalog import DORO_MOTION_DIR
 from minibuddies.desktop import CHAR_SCREEN
 from minibuddies.runtime import CHARS_DIR
 
@@ -51,18 +52,7 @@ class CharacterTabs:
         self.pick_count.setStyleSheet("color:#8a5a75;padding:2px 2px 4px 2px;")
         lay.addWidget(self.pick_count)
 
-        fr = []
-        used = set()
-        for fname, sqs in FRANCHISE:
-            sqs = [sq for sq in sqs if any(c in self.app.roster for c in SQUADS.get(sq, []))]
-            if sqs:
-                fr.append((fname, sqs)); used.update(sqs)
-        rest_sq = [sq for sq in SQUADS if sq not in used and any(c in self.app.roster for c in SQUADS[sq])]
-        if rest_sq:
-            fr.append(("그 밖의 작품", rest_sq))
-        loose = [c for c in self.app.roster if not any(c in SQUADS[sq] for _, sqs in fr for sq in sqs)]
-        if loose:
-            fr.append(("그 밖의 친구들", [None]))
+        fr = layout(self.app, self.app.roster)      # 작품 → 그룹 상자 (제작 팩 캐릭터는 고른 그룹에)
 
         body = QHBoxLayout()
         self.fr_list = QListWidget()
@@ -75,16 +65,13 @@ class CharacterTabs:
         body.addWidget(self.fr_list)
         page = QWidget(); pl = QVBoxLayout(page)
         self.fr_sections = []                      # [이름, 제목, [(상자, 격자, 멤버, 체크들, 모니터칸)], 목록 항목]
-        for fname, sqs in fr:
+        for fname, groups in fr:
             head = QLabel(fname)
             head.setStyleSheet("font-size:15px;font-weight:bold;color:#c8467e;padding:10px 2px 2px 2px;")
             pl.addWidget(head)
             boxes = []
-            for sq in sqs:
-                mem = loose if sq is None else [c for c in SQUADS[sq] if c in self.app.roster]
-                if not mem:
-                    continue
-                box = QGroupBox(SQUAD_NAME.get(sq, "그 밖의 친구들"))
+            for title, sq, mem in groups:
+                box = QGroupBox(title)
                 g = QGridLayout(box)
                 only = QPushButton("모두 선택")                 # 누를 때마다 이 그룹 모두 선택 ↔ 모두 해제
                 only.setMaximumWidth(120)
@@ -107,7 +94,7 @@ class CharacterTabs:
                     lab = self.character_pick_label(c)
                     cb = QCheckBox(lab); cb.setChecked(c in self.app.team)
                     cb.toggled.connect(lambda _=False: self.group_labels())
-                    cb._key = " ".join([lab, c, SQUAD_NAME.get(sq, "") if sq else "", fname]).lower()
+                    cb._key = " ".join([lab, c, title, fname]).lower()
                     self.picks[c] = cb
                     g.addWidget(cb, n // 3, n % 3)
                     cbs.append((c, cb))

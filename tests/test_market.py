@@ -17,6 +17,13 @@ from minibuddies.ui.dialogs.settings import market
 from test_pack_editor import make_png
 
 
+def close_quietly(widget):
+    try:
+        widget.close()
+    except RuntimeError:                         # 이미 지워진 창
+        pass
+
+
 class FakeMarket:
     """창작마당 서버 흉내 — 목록·받기·올리기·신고·내리기."""
 
@@ -74,7 +81,7 @@ class MarketPanelTest(unittest.TestCase):
         self.addCleanup(app.lock.close)
         app.open_settings("에디터")
         settings = app.settings_dlg
-        self.addCleanup(settings.close)
+        self.addCleanup(close_quietly, settings)
         panel = settings.market
         panel.ensure_loaded()
         self.wait(panel)
@@ -103,6 +110,20 @@ class MarketPanelTest(unittest.TestCase):
         self.assertIn("green-cat", app.chars)
         self.assertEqual(settings.installed_packs.list.topLevelItemCount(), 1)
         self.assertIn("설치됨", panel.list.item(0).text())
+        self.assertIsNotNone(preview.call_args.kwargs["chooser"])            # 캐릭터 팩은 넣을 그룹을 고름
+        self.assertEqual(app.cfg["pack_groups"]["green-cat"], "new:창작마당")
+        self.assertEqual(settings.installed_packs.list.topLevelItem(0).text(3), "창작마당")
+        self.assertIn("창작마당", panel.status.text())
+        settings.hide()                          # 다시 열면 부를 친구 목록에 새 그룹
+        app.open_settings("부를 친구")
+        settings = app.settings_dlg
+        self.addCleanup(close_quietly, settings)
+        names = [sec[0] for sec in settings.fr_sections]
+        self.assertIn("창작마당", names)
+        self.assertNotIn("그 밖의 친구들", names)
+        panel = settings.market
+        panel.ensure_loaded()
+        self.wait(panel)
 
         panel._key = "z" * 40                    # 다른 사람 PC 흉내
         panel.fill()

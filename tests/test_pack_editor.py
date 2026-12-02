@@ -284,7 +284,9 @@ class PackEditorIntegrationTest(unittest.TestCase):
         preview.assert_called_once()
         self.assertEqual(imported.project.description, info["description"])
         self.assertEqual(imported.project.rules["actions"][0], solo)
-        imported.install()
+        with patch.object(editor_ui, "ask_group", return_value=True) as ask:
+            imported.install()
+        ask.assert_called_once()
         self.assertIn("star-cat", app.roster)
         self.assertEqual(app.chars["star-cat"]["label"], "별빛 고양이")
         self.assertTrue((directory / "user-packs" / "star-cat" / "character" / "meta.json").is_file())

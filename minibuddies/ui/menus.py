@@ -4,6 +4,7 @@ import datetime
 import os
 from PyQt5.QtCore import QPoint, QTimer, Qt
 from PyQt5.QtWidgets import QApplication, QMenu
+from minibuddies.authoring.pack_groups import layout as pack_layout
 from minibuddies.catalog import APP_NAME, F, OUTFIT_NAME, SCENE_MENU, SQUADS, SQUAD_NAME, TRANSFORM
 from minibuddies.features.dorothy import DMODE
 from minibuddies.features.costumes import _ev_menu
@@ -90,11 +91,7 @@ class AppMenus:
                 if set(SQUADS[sq]) != set(self.roster):
                     rm.addAction(f"{SQUAD_NAME[sq]}만 부르기", lambda sq=sq: self.set_team(SQUADS[sq]))
             rm.addSeparator()
-            grouped = [(SQUAD_NAME[sq], [c for c in SQUADS[sq] if c in self.roster]) for sq in SQUADS]
-            grouped = [(n, mm) for n, mm in grouped if mm]
-            loose = [c for c in self.roster if not any(c in mm for _, mm in grouped)]
-            if loose:
-                grouped.append(("그 밖의 친구들", loose))
+            grouped = [(title, mm) for _fr, boxes in pack_layout(self, self.roster) for title, _k, mm in boxes]
             for gname, mm in grouped:
                 gm = rm.addMenu(gname) if len(grouped) > 1 and len(mm) > 1 else rm
                 for c in mm:

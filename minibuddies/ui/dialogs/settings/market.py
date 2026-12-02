@@ -19,6 +19,8 @@ from PyQt5.QtWidgets import (
 
 from minibuddies.authoring.archive import inspect_archive, load_archive
 from minibuddies.authoring.installed import install_into, installed_packs, uninstall_from
+from minibuddies.authoring.pack_groups import group_of, label as group_label, set_group
+from minibuddies.ui.pack_group import GroupChooser
 from minibuddies.ui.pack_dialogs import PACK_ERRORS, PACK_FILTER, PACK_KINDS, archive_preview
 from minibuddies.ui.window_order import run_native_dialog
 
@@ -334,19 +336,25 @@ class MarketPanel(QGroupBox):
             if info["id"] != pack["id"]:
                 raise ValueError("받은 팩의 ID가 목록과 달라요.")
             update = info["id"] in self.installed_ids()
-            if not archive_preview(self, info, cover, accept_text="새 버전으로 바꾸기" if update else "이 PC에 설치"):
+            chooser = GroupChooser(self.app, info["id"]) if info["kind"] == "character" else None
+            if not archive_preview(self, info, cover, accept_text="새 버전으로 바꾸기" if update else "이 PC에 설치",
+                                   chooser=chooser):
                 self.show_status("")
                 return
             project = load_archive(path)
             if update:
                 uninstall_from(self.app, project.id)
             install_into(self.app, project)
+            if chooser is not None:
+                set_group(self.app, project.id, chooser.value())
         except PACK_ERRORS as failure:
             self.show_status(str(failure))
             return
         self.installed.emit()
         self.fill()
-        self.show_status(f"‘{project.name}’ 팩을 " + ("새 버전으로 바꿨어요." if update else "설치했어요."))
+        where = f" ‘{group_label(group_of(self.app, project.id))}’ 그룹에 넣었어요. 환경설정을 다시 열면 부를 친구 목록에 보여요." \
+            if project.kind == "character" else ""
+        self.show_status(f"‘{project.name}’ 팩을 " + ("새 버전으로 바꿨어요." if update else "설치했어요.") + where)
 
     # ── 신고 / 내리기 ──
     def ask(self, title, text, yes):

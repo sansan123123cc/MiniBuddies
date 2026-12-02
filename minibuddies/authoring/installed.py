@@ -6,6 +6,7 @@ from pathlib import Path
 from PyQt5.QtCore import QFile
 
 from minibuddies.authoring.archive import install_project
+from minibuddies.authoring.pack_groups import forget as forget_group
 from minibuddies.authoring.lines import read_lines, register_lines, unregister_lines
 from minibuddies.authoring.project import JSON_LIMIT, skin_details, validate_id, validate_text
 from minibuddies.plugins.packs import SETTINGS_KEY, pack_file
@@ -180,6 +181,7 @@ def remove_character(app, key):
         if isinstance(app.cfg.get(name), list):
             app.cfg[name] = [char for char in app.cfg[name] if char != key]
     app.cfg.get("outfit", {}).pop(key, None)
+    forget_group(app.cfg, key)
     if app.mode == key:
         app.mode = next(iter(app.roster), next(iter(app.chars)))
     if key in app.team:

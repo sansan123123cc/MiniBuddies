@@ -138,10 +138,12 @@ class SettingsDialog(CharacterTabs, AppearanceTabs, ActivityTabs, IntegrationTab
         self.installed_packs = InstalledPacks(app, editor_page)
         self.installed_packs.removed.connect(self.refresh_packs_after_removal)
         editor_layout.addWidget(self.installed_packs)
+        self.installed_packs.installed.connect(self.refresh_packs_after_removal)
         self.market = MarketPanel(app, editor_page)          # 창작마당 — 팩 둘러보기·받기·올리기
         self.market.installed.connect(self.installed_packs.refresh)
         self.market.installed.connect(self.refresh_packs_after_removal)
         self.installed_packs.removed.connect(self.market.fill)
+        self.installed_packs.installed.connect(self.market.fill)
         editor_layout.addWidget(self.market)
         editor_layout.addStretch()
         tabs.addTab(editor_page, "에디터")
