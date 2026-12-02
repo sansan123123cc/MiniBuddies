@@ -173,6 +173,10 @@ class AppMenus:
                 a = om.addAction(self.outfit_label(who.char, of))
                 a.triggered.connect(lambda _checked, key=of: self.set_outfit(who.char, key))
                 a.setCheckable(True); a.setChecked(self.outfit.get(who.char) == of)
+            om.addSeparator()
+            la = om.addAction("이 모습 고정 (알아서 안 바꿈)")
+            la.setCheckable(True); la.setChecked(who.char in self.cfg.get("outfit_lock", []))
+            la.toggled.connect(lambda on, base=who.char: self.toggle_outfit_lock(base, on))
         wm = QMenu(f"{lab}이랑 놀기")              # 이 아이 전용 동작·이벤트는 한 칸 안으로
         self.plugin_menu(wm, who)
         if pack := self.plugins.character_packs.get(who.char):

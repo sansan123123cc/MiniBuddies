@@ -177,6 +177,14 @@ class OutfitController:
                     b.say(random.choice(OUTFIT_LINES.get(f"{base}@{of}") or OUTFIT_LINES.get(base, ["짜잔~"])), 120)
                 b.update()
 
+    def toggle_outfit_lock(self, base, on):
+        """우클릭 → 옷 갈아입기 → '이 모습 고정': 그 캐릭터만 알아서 옷 바꾸기에서 빠짐"""
+        lock = [c for c in self.cfg.get("outfit_lock", []) if c != base]
+        if on:
+            lock.append(base)
+        self.cfg["outfit_lock"] = lock
+        self.save_cfg()
+
     def auto_outfit(self):
         if not self.outfits or not self.cfg.get("outfit_auto", True):
             return
@@ -184,6 +192,7 @@ class OutfitController:
         if self.outfit_t < random.randint(12, 25):          # 12~25분마다 한 번쯤
             return
         self.outfit_t = 0
+        locked = set(self.cfg.get("outfit_lock", []))              # 우클릭 → '이 모습 고정' 한 캐릭터는 안 바꿈
         for base, ofs in self.outfits.items():
-            if len(ofs) > 1 and any(b.char == base and b.surface for b in self.buddies):
+            if len(ofs) > 1 and base not in locked and any(b.char == base and b.surface for b in self.buddies):
                 self.set_outfit(base, random.choice([o for o in ofs if o != self.outfit.get(base)]))

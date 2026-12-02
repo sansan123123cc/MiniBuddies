@@ -41,6 +41,8 @@ from minibuddies.pets import Buddy
 from minibuddies.plugins import PluginLibrary
 from minibuddies.runtime import BASE, CHARS_DIR, ENTRY_SCRIPT, _crash_write
 from minibuddies.ui.menus import AppMenus
+from minibuddies.catalog.additional_outfits import apply_char_alias
+apply_char_alias()
 
 
 class App(

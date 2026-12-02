@@ -4,6 +4,12 @@ from minibuddies.catalog.base import (
     ALT_TF,
     ASK_HELLO,
     CHAR_BIO,
+    CHAR_CALL,
+    DEFAULT_CALL,
+    FRANCHISE,
+    SQUADS,
+    SQUAD_NAME,
+    TOUCH_LINES,
     OUTFIT_LINES,
     OUTFIT_NAME,
     PERSONA,
@@ -153,9 +159,27 @@ OUTFIT_LINES["marian@firstaffection"] = ["지휘관 셔츠, 빌렸어요! 헤헤
 OUTFIT_LINES["marian@lastaffection"] = OUTFIT_LINES.get("marian@lastaffection", []) + ["이제 우리, 행복할 일만 남았네요.", "이리 와서 제 옆에 서요. 같이 걸어요."]
 SHOOT_LINES["marian@lastaffection"] = ("드레스 차림이라도 지켜 드릴게요.", "기도하는 동안… 잠깐만 기다려 주세요.", "이 행복, 아무도 못 빼앗아요!", "다친 데 없죠, 지휘관?")
 
-# ── 마리안 LD 실험 의상 (원화 비율 Live2D식 정면 대기, chars/marian@ld) ──
-OUTFIT_NAME["ld"] = "라스트 어펙션 LD (실험)"
-OUTFIT_LINES["marian@ld"] = ["지휘관… 오늘은 조금 더 가까이서 봐 주세요.", "이 드레스, 제대로 보여 드리고 싶었어요.", "후후, 신부는 한자리에서 기다리는 거예요."]
-for _dd in (SHOOT_LINES, CHAR_BIO, THINK_LINES, ASK_HELLO):
-    if "marian@lastaffection" in _dd and "marian@ld" not in _dd:
-        _dd["marian@ld"] = _dd["marian@lastaffection"]
+# ── LD 모음(테스트): 원화 비율 그대로 만든 큰 캐릭터 (SD 꼬마와 별개 캐릭터, chars/<이름>_ld) ──
+SQUADS["ldtest"] = ["marian_ld"]
+SQUAD_NAME["ldtest"] = "LD 모음(테스트)"
+FRANCHISE.append(("LD 모음(테스트)", ["ldtest"]))
+DEFAULT_CALL["ldtest"] = "지휘관"
+CHAR_CALL["marian_ld"] = CHAR_CALL.get("marian", "지휘관")
+CHAR_BIO["marian_ld"] = ("마리안 : 퀸의 웨딩 코스튬 '라스트 어펙션'을 원화 비율 그대로 옮긴 LD 테스트 캐릭터. "
+                         "제자리에 서서 숨 쉬고 머리카락·베일이 흔들리는 Live2D식 대기 동작만 함. 말투와 성격은 웨딩 마리안 그대로.")
+TOUCH_LINES["marian_ld"] = TOUCH_LINES.get("marian")
+LD_ALIAS = {"marian_ld": ("marian@lastaffection", "marian")}     # 대사는 원래 캐릭터 것을 빌려 씀 (모습별 → 캐릭터 순)
+
+
+def apply_char_alias():
+    """LD 캐릭터가 원래 캐릭터의 대사(울기·도망·생각·빼빼로·날씨 등)를 같이 쓰게 — 앱 시작 때 한 번"""
+    from minibuddies.catalog import base as _b, streamers as _s
+    from minibuddies.features import pepero as _p, weather as _w
+    tables = [_b.CRY_LINES, _b.THINK_LINES, _b.ASK_HELLO, _b.TOUCH_LINES, _b.WELCOME_LINES, _b.ALARM_LINES,
+              _b.BIRTHDAY_SELF, _s.FLEE_LINES, _p.PEPERO_LINES, _w.WEATHER_LINES]
+    for new, keys in LD_ALIAS.items():
+        for t in tables:
+            if t.get(new) is None:
+                src = next((t[k] for k in keys if t.get(k) is not None), None)
+                if src is not None:
+                    t[new] = src
