@@ -192,6 +192,13 @@ class PetAnimation:
             if not idle_cycle or not rest or k % rest == 0:          # 대기 그림이 시작 자세와 같은 장면에서 이어 붙임
                 self.touch_req = False
                 self.touch_at = self.anim
+            elif getattr(self, "touch_ff", None) != self.anim:     # 기다리지 않고 쉬는 자세로 빨리 감아서(앞/뒤 중 가까운 쪽) 바로 시작 — 한 틱에 한 번만
+                self.touch_ff = self.anim
+                m = k % rest
+                self.idle_off = getattr(self, "idle_off", 0) + (min(m, 5) if m <= rest // 2 else -min(rest - m, 5))
+                if (self.anim - self.idle_off) % rest == 0:
+                    self.touch_req = False
+                    self.touch_at = self.anim
         at = getattr(self, "touch_at", None)
         if at is None:
             return None

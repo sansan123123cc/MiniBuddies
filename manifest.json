@@ -1,6 +1,6 @@
 {
-"build": 29937287,
-"version": "26.12.03.0347",
+"build": 29937537,
+"version": "26.12.03.0757",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -20317,7 +20317,7 @@
 "minibuddies/features/weather.py": "3c22c425eddef13a0a4f78944dd839b9d76f9bdba6aee313f4a07e881e7a73ac",
 "minibuddies/group_hooks.py": "40717a3e5dc188986aece28b661b0bcac4296751120d7ac2c23658fa6adbf626",
 "minibuddies/pets/__init__.py": "a804ba5ef6fc91071841ad133583ac734cce7018da5a686faf3d7c5d36a7527e",
-"minibuddies/pets/animation.py": "fbaaf2c60435bd1204731a4fe1357aedef5891fbce09f156296368252e72ca25",
+"minibuddies/pets/animation.py": "36dc3d2812264b5d11a112f7a97d3e34da411f154c755d07ed1ea963176a3570",
 "minibuddies/pets/buddy.py": "89a2bab711ee3374ca4be273876ef1da85c0d44c3711835ba1f26c10ee2bc459",
 "minibuddies/pets/input.py": "292b74eb0324bd9d5ede554b947232e5487bb722964c0a122af92f3c76df18e5",
 "minibuddies/pets/movement.py": "7907f110dd0f10c661ba831a23808cb7b9b835b382d58b4cd6aafb1c516e644f",
