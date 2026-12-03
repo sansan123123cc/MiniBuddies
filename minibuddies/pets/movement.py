@@ -234,7 +234,7 @@ class PetMovement:
         if not (l < self.cx < r):          # 밀려서 모서리 밖으로!
             self.fall(vx=self.vx)
             return
-        if (self.app.quiet() or self.stay_art()) and self.app.stay_gate(self):
+        if (self.app.quiet() or (self.stay_art() and not self.cycle("walk"))) and self.app.stay_gate(self):
             return
         if self.goal is not None and self.steer():
             return
@@ -287,7 +287,7 @@ class PetMovement:
             if l + 6 < nx < r - 6:
                 self.fx += self.vx
         if st in ("walk", "run", "roll", "crawl"):
-            if st == "walk" and self.goal is None and random.random() < 0.02:
+            if st == "walk" and self.goal is None and not self.stay_art() and random.random() < 0.02:
                 other = self.app.ahead(self)
                 if other and other.state in ("idle", "sleep", "nap", "read", "milk", "pout", "eat", "wiggle"):
                     self.vx = self.face * 0.6
@@ -299,6 +299,9 @@ class PetMovement:
             if not (l + 6 < nx < r - 6):          # 모서리 도착!
                 if self.goal is not None:          # 놀이 중엔 모서리에서 그냥 돌아서기
                     self.vx = -self.vx
+                    return
+                if self.stay_art():                # LD: 모서리에선 돌아서서 걷기
+                    self.vx = -self.vx; self.face = 1 if self.vx > 0 else -1
                     return
                 self.at_edge(1 if self.vx > 0 else -1)
                 return
@@ -531,9 +534,15 @@ class PetMovement:
                 self.move(int(self.fx), int(self.fy))
                 self.set("idle", random.randint(60, 160))
                 return
-        if self.stay_art() and self.surface:          # LD 실험 의상: 제자리 대기만 (그림 속 대기 동작이 계속 돎)
-            self.vx = 0; self.goal = None
-            self.set("idle", random.randint(240, 600))
+        if self.stay_art() and self.surface:          # LD: 대기 동작 + (걷기 그림이 있으면) 가끔 걸어 다님
+            self.goal = None
+            if self.cycle("walk") and random.random() < 0.45:
+                self.vx = random.choice([-1, 1]) * random.uniform(0.8, 1.1)
+                self.face = 1 if self.vx > 0 else -1
+                self.set("walk", random.randint(180, 480))
+            else:
+                self.vx = 0
+                self.set("idle", random.randint(240, 600))
             return
         if self.state == "idle" and self.app.plugins.play_idle(self):
             return

@@ -118,6 +118,8 @@ class PetInput:
             return
         if self.stay_art() and self.start_touch():   # LD: 눌렀을 때 장면(부케 모으기)
             self.vx = 0; self.goal = None
+            if self.state == "walk":                  # 걷다가 눌리면 멈춰 서서
+                self.set("idle", 600)
             self.app.touch(self, "poke")
             return
         # 땅 위에서 톡: 폴짝 뛰지 않고 제자리에서 반응 (낯가리면 깜짝, 친하면 반가워함) — 삐짐은 touch 가 처리

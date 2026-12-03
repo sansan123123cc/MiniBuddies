@@ -239,7 +239,7 @@ class PetAnimation:
         touch = self.touch_frame(idle_cycle)
         if touch is not None:
             return touch
-        if idle_cycle and (self.stay_art() or st == "idle"):      # 대기 동작 장면(1틱 = 1장, 60fps)
+        if idle_cycle and ((self.stay_art() and st != "walk") or st == "idle"):      # 대기 동작 장면(1틱 = 1장, 60fps)
             return idle_cycle[(self.anim - getattr(self, "idle_off", 0)) % len(idle_cycle)]
         if st == "air":
             if self.air_kind == "thrown":
@@ -315,5 +315,5 @@ class PetAnimation:
                 p.translate(self.S / 2, foot)
                 p.scale(1 - sq * 0.6 - br * 0.3, 1 + sq + br)
                 p.translate(-self.S / 2, -foot)
-            face = 1 if self.stay_art() else self.face        # 정면 LD 는 뒤집지 않음 (부케가 오른손)
+            face = 1 if self.stay_art() and f not in (self.cycle("walk") or ()) else self.face   # 정면 LD 는 뒤집지 않음 (옆모습 걷기만 방향 따라)
             p.drawPixmap(0, 0, self.app.spix(f, self.char, self.S, face, self.devicePixelRatioF()))
