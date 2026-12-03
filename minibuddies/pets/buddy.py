@@ -55,9 +55,15 @@ class Buddy(PetMovement, PetAnimation, PetInput, QWidget):
         cx = x if x is not None else random.randint(scr.left() + size, scr.right() - size)
         self.fx = float(cx - size / 2)
         ent = entrance or random.choice(["drop", "drop", "peek", "umbrella", "umbrella", "rope"])
-        if (app.quiet() or (app.chars.get(self.char) or {}).get("stay")) and ent in ("drop", "umbrella", "rope"):   # 한 자리에 있기: 하늘에서 안 떨어지고 바닥에서 빼꼼
+        if (app.chars.get(self.char) or {}).get("stay"):          # LD: 하늘·밧줄·빼꼼 없이 바닥에 바로 서서 등장
+            ent = "stand"
+        if app.quiet() and ent in ("drop", "umbrella", "rope"):   # 한 자리에 있기: 하늘에서 안 떨어지고 바닥에서 빼꼼
             ent = "peek"
-        if ent == "peek":
+        if ent == "stand":
+            self.fx = float(max(scr.left(), min(scr.right() - size, self.fx)))
+            self.stand_on(self.surfaces()[-1])
+            self.set("idle", random.randint(120, 300))
+        elif ent == "peek":
             self.fy = float(scr.bottom() - self.S * self.fbottom(F["peek"]))
             self.set("peek", random.randint(90, 160))
         elif ent == "umbrella":

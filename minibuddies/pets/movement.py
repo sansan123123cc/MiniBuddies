@@ -47,7 +47,19 @@ class PetMovement:
                 return True
         return False
 
+    def ld_settle(self):
+        """LD: 떨어지거나 튕기지 않고 그 자리 아래 바닥에 바로 섬"""
+        self.vx = self.vy = 0.0; self.goal = None
+        scr = self.scr()
+        self.fx = float(max(scr.left(), min(scr.right() - self.S, self.fx)))
+        self.stand_on(self.surfaces()[-1])
+        self.move(int(self.fx), int(self.fy))
+        self.set("idle", random.randint(240, 600))
+
     def fall(self, vx=None):
+        if self.stay_art():
+            self.ld_settle()
+            return
         self.surface = None
         self.air_kind = "fall"
         self.fall_from = self.fy

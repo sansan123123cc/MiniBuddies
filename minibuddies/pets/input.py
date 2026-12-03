@@ -90,6 +90,9 @@ class PetInput:
             QTimer.singleShot(QApplication.doubleClickInterval() + 40,
                               lambda: self._single_click() if getattr(self, "_click", None) is tok else None)
             return
+        if self.stay_art():                           # LD: 놓으면 던져지거나 떨어지지 않고 바닥에 바로 섬
+            self.ld_settle()
+            return
         self.surface = None
         self.fall_from = self.fy
         if self.moved and len(self.trail) >= 2:
