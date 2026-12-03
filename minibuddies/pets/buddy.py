@@ -88,6 +88,11 @@ class Buddy(PetMovement, PetAnimation, PetInput, QWidget):
         return self.fy + self.S * self.fbottom(f)
 
     def set(self, st, t=0, after=None):
+        if st not in ("idle", "walk") and self.stay_art():   # LD: 대기·걷기만 (점프·벽 타기·단체 동작 등은 대기로)
+            if self.surface is None:
+                self.ld_settle()
+                return
+            st, t, after = "idle", max(t, 120), None
         prev = self.state
         self.stop_plugin_action()
         self.align_sequence = False
@@ -101,6 +106,8 @@ class Buddy(PetMovement, PetAnimation, PetInput, QWidget):
 
     def squash(self, amount):
         """음수면 납작하게(착지), 양수면 길쭉하게(도약) — 용수철처럼 몇 번 출렁이다 제자리로"""
+        if self.stay_art():                  # LD: 원화 그대로 (찌부·출렁임 없음)
+            return
         self.sq, self.sqv = amount, 0.0
 
     def stand_on(self, surf):

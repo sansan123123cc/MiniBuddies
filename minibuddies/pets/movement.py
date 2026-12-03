@@ -74,6 +74,8 @@ class PetMovement:
             self.stop_plugin_action()
         if self.drag is not None:
             return
+        if self.state not in ("idle", "walk") and self.stay_art():   # LD: 대기·걷기 말고는 하지 않음 (단체 놀이 등이 직접 바꿔도 바닥에 바로 세움)
+            self.ld_settle()
         if self.state == "tower":               # 인간 탑: 앱이 위치를 정함
             self.anim += 1
             return
@@ -206,12 +208,12 @@ class PetMovement:
                 self.fx = scr.left() - self.S * 0.2; self.vx = abs(self.vx); hit = -1
             if self.fx + self.S * 0.8 > scr.right():
                 self.fx = scr.right() - self.S * 0.8; self.vx = -abs(self.vx); hit = 1
-            if hit and self.state in ("walk", "run") and self.goal is None and random.random() < 0.35:
+            if hit and self.state in ("walk", "run") and self.goal is None and not self.stay_art() and random.random() < 0.35:
                 self.start_wall(hit, scr)
         if self.state in ("walk", "run", "roll", "air", "umbrella", "crawl", "balloon", "persona") and abs(self.vx) > 0.2 \
                 and not (self.state == "air" and self.air_kind in ("thrown", "knocked")):
             face = 1 if self.vx > 0 else -1
-            if face != self.face and self.surface and self.state in ("walk", "run") and not self.sq:
+            if face != self.face and self.surface and self.state in ("walk", "run") and not self.sq and not self.stay_art():
                 self.squash(-0.05)                   # 돌아설 때 살짝 몸을 눌렀다 폄
             self.face = face
 
@@ -548,8 +550,10 @@ class PetMovement:
                 return
         if self.stay_art() and self.surface:          # LD: 대기 동작 + (걷기 그림이 있으면) 가끔 걸어 다님
             self.goal = None
-            if self.cycle("walk") and random.random() < 0.45:
-                self.vx = random.choice([-1, 1]) * random.uniform(0.8, 1.1)
+            walk = self.cycle("walk")
+            if walk and random.random() < 0.45:
+                size = ((self.app.chars.get(self.char) or {}).get("cycle_size") or {}).get("walk", 0.5)
+                self.vx = random.choice([-1, 1]) * size * self.S / (len(walk) * 2)   # 2틱에 정확히 한 장씩 (장이 고르게 넘어가 버벅이지 않음)
                 self.face = 1 if self.vx > 0 else -1
                 self.set("walk", random.randint(180, 480))
             else:
