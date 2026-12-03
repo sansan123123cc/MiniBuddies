@@ -76,6 +76,8 @@ class PetMovement:
             return
         if self.state not in ("idle", "walk") and self.stay_art():   # LD: 대기·걷기 말고는 하지 않음 (단체 놀이 등이 직접 바꿔도 바닥에 바로 세움)
             self.ld_settle()
+        if self.state == "walk" and self.stay_art() and (getattr(self, "touch_at", None) is not None or getattr(self, "touch_req", False)):
+            self.vx = 0; self.set("idle", 240)
         if self.state == "tower":               # 인간 탑: 앱이 위치를 정함
             self.anim += 1
             return
@@ -551,7 +553,8 @@ class PetMovement:
         if self.stay_art() and self.surface:          # LD: 대기 동작 + (걷기 그림이 있으면) 가끔 걸어 다님
             self.goal = None
             walk = self.cycle("walk")
-            if walk and random.random() < 0.45:
+            touching = getattr(self, "touch_at", None) is not None or getattr(self, "touch_req", False)
+            if walk and not touching and random.random() < 0.45:      # 누른 장면이 나오는 동안엔 걷지 않음
                 size = ((self.app.chars.get(self.char) or {}).get("cycle_size") or {}).get("walk", 0.5)
                 self.vx = random.choice([-1, 1]) * size * self.S / (len(walk) * 2)   # 2틱에 정확히 한 장씩 (장이 고르게 넘어가 버벅이지 않음)
                 self.face = 1 if self.vx > 0 else -1
