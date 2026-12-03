@@ -257,7 +257,7 @@ class GroupController:
         self.hs_on = True
         self.say_line(bs[0], HIDE_LINES["start"], 3)
         def hide():
-            for b in [x for x in self.buddies if x.drag is None]:
+            for b in [x for x in self.buddies if x.drag is None and not x.stay_art()]:   # LD는 숨바꼭질에 안 낌
                 scr = b.scr()
                 b.drop_rope(); b.goal = None
                 b.vx = b.vy = 0

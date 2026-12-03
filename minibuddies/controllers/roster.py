@@ -120,6 +120,9 @@ class RosterController:
             return
         b.travel = travel
         b.vx = 0
+        if b.stay_art():                            # LD: 풍선·땅속 퇴장 없이 그냥 사라짐
+            self.finished(b)
+            return
         floor = b.surface[2] - b.surface[0] > 5000
         if travel and self.quiet():  # 한 자리에 있기: 산책 퇴장 안 함
             return
