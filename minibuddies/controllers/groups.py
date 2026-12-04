@@ -553,7 +553,9 @@ class GroupController:
             gscr = screen_for(max(cnt.values(), key=len)[0]) if cnt else target_screen()
         same = lambda c: screen_for(c).name() == gscr.name()
         def mine(b):                       # 합동 장면은 그 그룹 넷만, 나머지는 하던 거 계속
-            return b.char in self.live_team() and (sq is None or b.char in SQUADS[sq]) and same(b.char)   # 퇴장 중인 비멤버는 제외
+            return b.char in self.live_team() and (sq is None or b.char in SQUADS[sq]) and same(b.char) \
+                and not b.stay_art()       # 퇴장 중인 비멤버 · LD/MMD(제자리 큰 그림)는 제외
+        big = lambda c: bool((self.chars.get(c) or {}).get("stay"))
         if force:
             mem = [b for b in self.buddies if b.drag is None and mine(b)]
             for b in mem:
@@ -568,7 +570,7 @@ class GroupController:
             mem = [b for b in self.buddies if b.drag is None and b.state not in self.BUSY + ("tower",) and mine(b)]
         if len(mem) < 2:
             return
-        need = len(SQUADS[sq]) if sq else sum(1 for c in self.live_team() if same(c))
+        need = len(SQUADS[sq]) if sq else sum(1 for c in self.live_team() if same(c) and not big(c))
         if self.one_each and self.team and len(mem) < need:
             return                                       # 한 명이라도 없으면 시작 안 함 (재시도가 처리)
         scr = gscr.availableGeometry()
