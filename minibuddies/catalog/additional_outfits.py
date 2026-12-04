@@ -4,6 +4,7 @@ from minibuddies.catalog.base import (
     ALT_TF,
     ASK_HELLO,
     CHAR_BIO,
+    CRY_LINES,
     CHAR_CALL,
     DEFAULT_CALL,
     FRANCHISE,
@@ -175,6 +176,40 @@ CHAR_BIO["dorothy_ld"] = ("필그림 도로시를 게임 원본 스파인 그대
                           "누르면 흰 기계 날개와 갑옷을 펼쳐 무장했다가 빛과 함께 다시 드레스로 돌아옴. 말투와 성격은 도로시 그대로(귀하, 우아한 존댓말 속 냉소).")
 TOUCH_LINES["dorothy_ld"] = TOUCH_LINES.get("dorothy")
 LD_ALIAS = {"marian_ld": ("marian@lastaffection", "marian"), "dorothy_ld": ("dorothy@basic", "dorothy")}     # 대사는 원래 캐릭터 것을 빌려 씀 (모습별 → 캐릭터 순)
+
+# ── MMD 모음(테스트): MMD 3D 모델을 툰 렌더로 뽑은 큰 캐릭터 (chars/<이름>_mmd). LD 그룹보다 위 ──
+MMD_TEST = ["rapi_mmd", "anis_mmd", "marian_mmd", "alice_mmd", "dessi_mmd", "xiaoyu_mmd"]
+SQUAD_NAME["mmdtest"] = "MMD 모음(테스트)"
+FRANCHISE.insert(0, ("MMD 모음(테스트)", ["mmdtest"]))               # MMD 그룹이 맨 위, 그 아래 LD
+_mmd_rest = {k: v for k, v in SQUADS.items() if k != "mmdtest"}
+SQUADS.clear(); SQUADS["mmdtest"] = MMD_TEST[:]; SQUADS.update(_mmd_rest)
+DEFAULT_CALL["mmdtest"] = "지휘관"
+OUTFIT_NAME.setdefault("cape", "망토")
+for _c in ("rapi", "anis", "marian"):
+    CHAR_CALL[_c + "_mmd"] = CHAR_CALL.get(_c, "지휘관")
+    TOUCH_LINES[_c + "_mmd"] = TOUCH_LINES.get(_c)
+    LD_ALIAS[_c + "_mmd"] = (_c + "@basic", _c)
+CHAR_BIO["rapi_mmd"] = "라피를 MMD 3D 모델로 옮긴 테스트 캐릭터. 제자리에서 숨 쉬며 대기하고 가끔 옆으로 걸어 다님. 말투와 성격은 라피 그대로."
+CHAR_BIO["anis_mmd"] = "아니스를 MMD 3D 모델로 옮긴 테스트 캐릭터. 제자리에서 숨 쉬며 대기하고 가끔 옆으로 걸어 다님. 말투와 성격은 아니스 그대로."
+CHAR_BIO["marian_mmd"] = "마리안을 MMD 3D 모델로 옮긴 테스트 캐릭터. 제자리에서 숨 쉬며 대기하고 가끔 옆으로 걸어 다님. 말투와 성격은 마리안 그대로."
+CHAR_CALL["alice_mmd"] = "선배"
+CHAR_BIO["alice_mmd"] = ("앨리스(니케)를 MMD 3D 모델로 옮긴 테스트 캐릭터. 분홍 트윈테일에 분홍 파일럿 슈트와 헤드폰. "
+                         "밝고 장난스러운 말투로 지휘관을 '선배'라고 부름. 제자리에서 대기하고 가끔 옆으로 걸어 다님.")
+THINK_LINES["alice_mmd"] = ["음~ 잠깐만요, 선배!", "앨리스가 생각해 볼게요!"]
+ASK_HELLO["alice_mmd"] = ["선배! 뭐든 물어봐요!", "앨리스 등장! 무슨 일이에요, 선배?"]
+CHAR_CALL["dessi_mmd"] = "지휘관"
+CHAR_BIO["dessi_mmd"] = ("데시(니케)를 MMD 3D 모델로 옮긴 테스트 캐릭터. 긴 갈색 머리에 군모와 남색 제복. 망토를 두른 모습도 있음. "
+                         "차분한 존댓말을 씀. 제자리에서 대기하고 가끔 옆으로 걸어 다님.")
+THINK_LINES["dessi_mmd"] = ["잠시만요, 생각해 볼게요.", "음… 정리해 보겠습니다."]
+ASK_HELLO["dessi_mmd"] = ["네, 지휘관. 말씀하세요.", "부르셨습니까, 지휘관?"]
+CHAR_CALL["xiaoyu_mmd"] = "당신"
+CHAR_BIO["xiaoyu_mmd"] = ("도산소옥(涂山小玉, 남색성원: 여요)을 MMD 3D 모델로 옮긴 테스트 캐릭터. 여우 귀와 큰 흰 꼬리, 연분홍 긴 머리, "
+                          "빨강·흰 동양풍 의상. 상냥하고 장난기 있는 말투. 제자리에서 대기하고 가끔 옆으로 걸어 다님.")
+THINK_LINES["xiaoyu_mmd"] = ["음~ 꼬리 좀 흔들면서 생각해 볼게요.", "잠깐만요, 금방 떠올라요!"]
+ASK_HELLO["xiaoyu_mmd"] = ["불렀어요? 뭐든 물어봐요~", "헤헤, 소옥이 왔어요!"]
+CRY_LINES.update({"alice_mmd": ["으앙… 선배 미워요!", "(훌쩍) 앨리스 안 울어요…"],
+                  "dessi_mmd": ["…괜찮습니다. 잠깐 눈에 뭐가 들어갔을 뿐이에요.", "(훌쩍)… 보지 말아 주세요."],
+                  "xiaoyu_mmd": ["흐잉… 꼬리까지 축 처졌어요.", "(훌쩍) 소옥이 속상해요…"]})
 
 
 def apply_char_alias():
