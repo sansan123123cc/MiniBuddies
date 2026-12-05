@@ -112,7 +112,7 @@ class WallpaperController:
             import queue
             q = self.wall_q = queue.Queue(); self.wall_q_proc = p
             threading.Thread(target=self._wall_writer, args=(p, q), daemon=True).start()
-        q.put(json.dumps(cmd, ensure_ascii=False) + "\n")
+        q.put(json.dumps(cmd, ensure_ascii=True) + "\n")       # 글자는 전부 \\u 로 (인코딩 꼬임 없게)
         return True
 
     def _wall_writer(self, p, q):

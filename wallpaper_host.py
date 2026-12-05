@@ -36,7 +36,7 @@ def log(msg):
 
 def say(obj):
     try:
-        sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n"); sys.stdout.flush()
+        sys.stdout.write(json.dumps(obj, ensure_ascii=True) + "\n"); sys.stdout.flush()
     except Exception:
         pass
 
@@ -519,6 +519,12 @@ class Host:
 
 
 def main():
+    # 펫과 주고받는 줄은 UTF-8. 윈도우 기본(한국어 cp949)으로 읽으면 한글·일본어 파일 이름이 깨져서 그 파일을 못 찾았음
+    for st in (sys.stdin, sys.stdout):
+        try:
+            st.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     dw.dpi_aware()
     # 웹 배경이 자기 폴더 파일을 읽고, 동영상이 소리와 함께 바로 재생되게
     os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
