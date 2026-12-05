@@ -169,18 +169,25 @@ WE_SHIM = r"""
 """
 
 
-def media_page(item, fit, volume, speed):
-    """동영상·그림·GIF 를 꽉 채워 보여 주는 작은 페이지 (임시 파일)"""
+def media_page(item, fit, volume, speed, scheme="http"):
+    """동영상·그림·GIF 를 꽉 채워 보여 주는 작은 페이지 (임시 파일).
+    scheme: "http" = 펫 안 작은 웹 서버로 (기본), "file" = file:// 로 (http 가 안 될 때 한 번 더 시도)"""
     t = item.get("type")
-    src = html.escape(file_url(item["path"]) if item.get("path") else (file_url(item["preview"]) if item.get("preview") else ""), quote=True)
+    furl = file_url if scheme == "http" else (lambda x: Path(x).resolve().as_uri())
+    src = html.escape(furl(item["path"]) if item.get("path") else (furl(item["preview"]) if item.get("preview") else ""), quote=True)
     fitcss = {"cover": "cover", "contain": "contain", "fill": "fill", "center": "none"}.get(fit, "cover")
     if t == "video":
-        pv = html.escape(file_url(item["preview"]), quote=True) if item.get("preview") else ""
+        pv = html.escape(furl(item["preview"]), quote=True) if item.get("preview") else ""
         body = (f'<video id="v" src="{src}" poster="{pv}" autoplay loop playsinline {"muted" if volume <= 0 else ""}></video>'
                 f'<img id="p" src="{pv}" style="display:none">'
                 f'<script>var v=document.getElementById("v");v.volume={max(0, min(100, volume)) / 100};v.playbackRate={speed};'
-                'v.addEventListener("error",function(){if(document.getElementById("p").src){v.style.display="none";'
-                'document.getElementById("p").style.display="block"}});'
+                'v.addEventListener("error",function(){'
+                # 왜 못 트는지 기록용: 파일이 받아지는지 · 이 형식을 틀 수 있다고 하는지
+                'try{window.__diag="type mp4:"+v.canPlayType("video/mp4")+" h264:"+v.canPlayType(\'video/mp4; codecs="avc1.640028"\')'
+                '+" hevc:"+v.canPlayType(\'video/mp4; codecs="hvc1.1.6.L150.B0"\')+" webm:"+v.canPlayType("video/webm");'
+                'fetch(v.currentSrc||v.src,{headers:{Range:"bytes=0-15"}}).then(function(r){window.__diag+=" fetch "+r.status+" "+r.headers.get("content-type")})'
+                '.catch(function(e){window.__diag+=" fetch-fail "+e})}catch(e){};'
+                'if(document.getElementById("p").src){v.style.display="none";document.getElementById("p").style.display="block"}});'
                 'v.play().catch(function(){v.muted=true;v.play().catch(function(){})});</script>')
     else:
         body = f'<img src="{src}">'
@@ -321,7 +328,7 @@ class Host:
                 return self.set(c, retry=False)
             return say({"ok": False, "mon": mon, "why": "창이 안 떠요"})
         slot.update(item=item, props=c.get("props") or {}, volume=int(c.get("volume", 0)), cmd=c, bad=False,
-                    checked=0, loaded_at=time.time())
+                    checked=0, loaded_at=time.time(), scheme="http", logged=False)
         t = item.get("type")
         try:
             if t == "web" and item.get("path"):
@@ -391,8 +398,22 @@ class Host:
                     except Exception:
                         v = None
                     if v and v.get("e"):
+                        time.sleep(1)
+                        try:
+                            diag = js_call(slot["w"], "window.__diag||''", 1.5)
+                        except Exception:
+                            diag = ""
+                        c = slot.get("cmd") or {}
+                        log(f"bad {mon} {slot.get('scheme', 'http')} {it.get('title')} {v} {diag} path={it.get('path')!r}")
+                        if slot.get("scheme", "http") == "http" and it.get("path"):
+                            slot["scheme"] = "file"; slot["loaded_at"] = time.time()     # 다른 방법으로 한 번 더
+                            try:
+                                slot["w"].load_url(media_page(it, c.get("fit", "cover"), int(c.get("volume", 0)),
+                                                              float(c.get("speed", 1)), scheme="file"))
+                            except Exception as e:
+                                log(f"retry {e}")
+                            continue
                         slot["bad"] = True
-                        log(f"bad {mon} {it.get('title')} {v}")
                         say({"bad": it.get("id"), "mon": mon, "code": v.get("e")})
                     elif v and not slot.get("logged"):
                         slot["logged"] = True
