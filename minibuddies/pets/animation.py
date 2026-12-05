@@ -209,6 +209,36 @@ class PetAnimation:
         self.idle_off = self.anim                                   # 끝나면 대기 동작을 첫 장부터
         return None
 
+    def act_frame(self, idle_cycle):
+        """meta.json "cycles"."act_*": 가만히 있을 때 가끔 혼자 하는 동작(손 흔들기 등).
+        대기 동작이 첫 장(시작 자세)으로 돌아왔을 때 이어 붙이고, 끝나면 대기 동작을 첫 장부터 → 끊김 없이 이어짐"""
+        rec = self.app.chars.get(self.char) or {}
+        acts = [k for k in (rec.get("cycles") or {}) if k.startswith("act")]
+        if not acts or not idle_cycle or self.drag is not None:
+            self.act_at = None
+            return None
+        at = getattr(self, "act_at", None)
+        if at is None:
+            if not (self.stay_art() or self.state == "idle") or self.state == "walk":
+                return None
+            nxt = getattr(self, "act_next", None)
+            if nxt is None:
+                self.act_next = nxt = self.anim + random.randint(15, 40) * 60
+            if self.anim < nxt:
+                return None
+            if (self.anim - getattr(self, "idle_off", 0)) % len(idle_cycle) != 0:     # 시작 자세가 올 때까지 기다림
+                return None
+            self.act_name = random.choice(acts)
+            self.act_at = at = self.anim
+        frames = self.cycle(getattr(self, "act_name", "")) or []
+        i = self.anim - at
+        if 0 <= i < len(frames):
+            return frames[i]
+        self.act_at = None
+        self.act_next = self.anim + random.randint(20, 50) * 60
+        self.idle_off = self.anim                                   # 끝나면 대기 동작을 첫 장부터
+        return None
+
     def cycle_frame(self, name, frames):
         """움직인 거리로 장을 넘김 — 그림 속 보폭만큼 나아갈 때 한 사이클이 돌아서 발이 미끄러지지 않게"""
         rec = self.app.chars.get(self.char) or {}
@@ -238,7 +268,11 @@ class PetAnimation:
         idle_cycle = self.cycle("idle")
         touch = self.touch_frame(idle_cycle)
         if touch is not None:
+            self.act_at = None
             return touch
+        act = self.act_frame(idle_cycle)
+        if act is not None:
+            return act
         if idle_cycle and ((self.stay_art() and st != "walk") or st == "idle"):      # 대기 동작 장면(1틱 = 1장, 60fps)
             return idle_cycle[(self.anim - getattr(self, "idle_off", 0)) % len(idle_cycle)]
         if st == "air":
