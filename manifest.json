@@ -1,6 +1,6 @@
 {
-"build": 29940957,
-"version": "26.12.05.1657",
+"build": 29940960,
+"version": "26.12.05.1700",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -22390,6 +22390,6 @@
 "tests/test_plugins.py": "6f8ec4ab5470666e831364fb0d19dd1e49d340f63351358b78239b160adf7dfc",
 "tests/test_window_order.py": "69ddc2e853c7694757a6653db3342263b57417c91d09b9db977fb2ee5c20b78a",
 "usage_browser.py": "6657191512bdb1b99ad78caf33350585e7f54e0b5c8c681fa3fa994793a33c46",
-"wallpaper_host.py": "a2746d1ccd10ef93a002dc1625f5bdbf144a9c8ca08a27eccf42937e8389e77d"
+"wallpaper_host.py": "88c8bab75a1f84626170f49ac79522471e488b53d4b08f0e9a9a7def06e2015d"
 }
 }

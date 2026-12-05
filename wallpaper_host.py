@@ -198,6 +198,10 @@ def media_page(item, fit, volume, speed, scheme="http", key=""):
                 '.catch(function(e){window.__diag+=" fetch-fail "+e})}catch(e){};'
                 'if(document.getElementById("p").src){v.style.display="none";document.getElementById("p").style.display="block"}});'
                 'v.play().catch(function(){v.muted=true;v.play().catch(function(){})});'
+                # 멈추라고 한 게 아닌데 멈춰 있으면 다시 틂 (브라우저가 '안 보이는 창'이라고 멈추는 경우)
+                'window.__mbHold=false;window.__mbPause=function(o){window.__mbHold=o;o?v.pause():v.play().catch(function(){})};'
+                'setInterval(function(){if(!window.__mbHold&&v.paused&&v.readyState>=2&&!v.error){'
+                'v.play().catch(function(){v.muted=true;v.play().catch(function(){})})}},1000);'
                 # 1.5초마다 재생기에게 상태 알림 (evaluate_js 로 묻지 않음 — 그게 가끔 영영 안 돌아와서 재생기가 굳었음)
                 f'setInterval(function(){{try{{(new Image()).src="http://127.0.0.1:{FILES.port}/st?k={urllib.parse.quote(key)}&s="'
                 '+encodeURIComponent(JSON.stringify({rs:v.readyState,e:v.error&&v.error.code,t:v.currentTime,vw:v.videoWidth,'
@@ -563,8 +567,12 @@ def main():
             pass
     dw.dpi_aware()
     # 웹 배경이 자기 폴더 파일을 읽고, 동영상이 소리와 함께 바로 재생되게
-    os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-                          "--allow-file-access-from-files --autoplay-policy=no-user-gesture-required --disable-features=msSmartScreenProtection "
+    os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (
+                          "--allow-file-access-from-files --autoplay-policy=no-user-gesture-required "
+                          # 바탕화면 아이콘 뒤에 붙은 창을 '가려진 창'으로 보고 동영상을 멈추는 걸 막음
+                          "--disable-features=msSmartScreenProtection,CalculateNativeWinOcclusion "
+                          "--disable-backgrounding-occluded-windows --disable-renderer-backgrounding "
+                          "--disable-background-media-suspend --disable-background-timer-throttling "
                           "--enable-features=PlatformHEVCDecoderSupport")
     import webview
     h = Host(webview)
