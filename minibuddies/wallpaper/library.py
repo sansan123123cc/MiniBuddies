@@ -27,6 +27,25 @@ def _type_of(path):
     return None
 
 
+_TITLES = {}
+
+
+def local_titles(base):
+    """base/.titles.json — 원본 안 건드리고 표시 이름만 바꾸는 표 {id: "작품명_캐릭터명"}"""
+    p = os.path.join(base or "", ".titles.json")
+    m = _mtime(p)
+    c = _TITLES.get(p)
+    if c and c[0] == m:
+        return c[1]
+    try:
+        d = json.load(open(p, encoding="utf-8-sig")) if m else {}
+        d = {str(k): str(v) for k, v in d.items() if v} if isinstance(d, dict) else {}
+    except Exception:
+        d = {}
+    _TITLES[p] = (m, d)
+    return d
+
+
 def read_project(folder):
     """월페이퍼 엔진 project.json → 항목 (못 읽으면 None)"""
     pj = os.path.join(folder, "project.json")
@@ -42,9 +61,12 @@ def read_project(folder):
         t = _type_of(f) or t or "scene"
     prev = d.get("preview") or ""
     props = ((d.get("general") or {}).get("properties") or {})
+    fid = os.path.basename(folder.rstrip("\\/"))
+    orig = str(d.get("title") or fid)
     return {
-        "id": os.path.basename(folder.rstrip("\\/")),
-        "title": str(d.get("title") or os.path.basename(folder)),
+        "id": fid,
+        "title": local_titles(os.path.dirname(folder.rstrip("\\/"))).get(fid) or orig,
+        "orig_title": orig,
         "type": t,
         "path": os.path.join(folder, f) if f else "",
         "folder": folder,
@@ -145,7 +167,7 @@ def default_props(item):
 
 def mentions(item, names):
     """제목·태그에 고른 친구 이름이 들어 있나 (어울리는 배경 먼저)"""
-    hay = (item.get("title", "") + " " + " ".join(item.get("tags") or [])).lower()
+    hay = (item.get("title", "") + " " + item.get("orig_title", "") + " " + " ".join(item.get("tags") or [])).lower()
     return any(n and n.lower() in hay for n in names)
 
 

@@ -1,6 +1,6 @@
 {
-"build": 29941197,
-"version": "26.12.05.2057",
+"build": 29941202,
+"version": "26.12.05.2102",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -23048,7 +23048,7 @@
 "minibuddies/updates.py": "cc34b0d6bf1d1bab1100378c9a5f3b1a809814c055b07ee52e59759c2a4c1a15",
 "minibuddies/wallpaper/__init__.py": "bef6e10502acd114c45c79618303b9c340b85b3c7538d8db066ff6f35b3f6846",
 "minibuddies/wallpaper/desktop_win.py": "bfb559a2a361e35bc619e135e4c48e1434fba1c871cf785c878f6d56cd1e12d3",
-"minibuddies/wallpaper/library.py": "b668dff4baa8ef98826af102f2fa95063fbd75dbb282ef2f20d2057dce3b3ecd",
+"minibuddies/wallpaper/library.py": "5814a5f1ffc31e29eee458b8057c6028e8c6498b523f100bba1d0138ddcaafed",
 "minibuddies/wallpaper/scene_player.html": "bc74eeebb696b81a0a3cf5f38003755dac1f493da418474446fe6c90782a74e7",
 "minibuddies/widgets/__init__.py": "79a601c2f31d11a2fda834aa6ef72deb612246b55f6ab5448f38514f2e74c770",
 "minibuddies/widgets/calendar_feed.py": "de9751bfbcb7fc39c95840f7293197276b7159c69ba8a71e001fb5cff540db28",
