@@ -612,9 +612,15 @@ class Widget:
             if not h:
                 return
             GWL_EXSTYLE, WS_EX_LAYERED, LWA_ALPHA = -20, 0x80000, 0x2
+            WS_EX_TOOLWINDOW, WS_EX_APPWINDOW = 0x80, 0x40000
             ex = u.GetWindowLongW(h, GWL_EXSTYLE)
-            if not ex & WS_EX_LAYERED:
-                u.SetWindowLongW(h, GWL_EXSTYLE, ex | WS_EX_LAYERED)
+            want = ex | WS_EX_LAYERED | WS_EX_TOOLWINDOW       # 작업표시줄에 안 나오게 (도구 창)
+            want &= ~WS_EX_APPWINDOW
+            if want != ex:
+                u.SetWindowLongW(h, GWL_EXSTYLE, want)
+                if (ex ^ want) & (WS_EX_TOOLWINDOW | WS_EX_APPWINDOW) and u.IsWindowVisible(h):
+                    u.ShowWindow(h, 0)                          # 숨겼다 다시 보여야 작업표시줄에서 빠짐
+                    u.ShowWindow(h, 4)                          # SW_SHOWNOACTIVATE
             u.SetLayeredWindowAttributes(h, 0, int(255 * pct / 100), LWA_ALPHA)
         except Exception:
             pass
