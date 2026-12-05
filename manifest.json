@@ -1,6 +1,6 @@
 {
-"build": 29941193,
-"version": "26.12.05.2053",
+"build": 29941197,
+"version": "26.12.05.2057",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -22955,7 +22955,7 @@
 "minibuddies/authoring/pack_groups.py": "9888688076dd15ffa2174e341ef5fe41f7c274293894d2c45de689d26101edc8",
 "minibuddies/authoring/project.py": "a78a76c8e35752b94acb9a30a1b75eccb7d76a3dbcc19260eaedd0f6bd05835d",
 "minibuddies/catalog/__init__.py": "b33e6ef39f5364b9ae0687eb29e29302a211dc7d34d6a87cdd0a9fe4a1c1a632",
-"minibuddies/catalog/additional_outfits.py": "ea42ccf96c79c3adcd27e68ec912a5512ec001dd393f89bb489ba5110d2f12b9",
+"minibuddies/catalog/additional_outfits.py": "8d23a49a80f6c609f3176bea67e663b202d42ae291be5ab4449f22c1469801ce",
 "minibuddies/catalog/anime.py": "67985703fcb0f55b92a5066064f28beb8aae447a8af3aae5990d2ce3c87b1c61",
 "minibuddies/catalog/base.py": "42b36c884ca1ce517eab02844cae472d8f01f0cd6844b827d6a6bee9fb08ddfb",
 "minibuddies/catalog/crossover.py": "a58fd2be2493d7b7876969b26e46d528bb6de87d6a0ad6d2680bc4fbd65d30cd",
