@@ -178,7 +178,7 @@ TOUCH_LINES["dorothy_ld"] = TOUCH_LINES.get("dorothy")
 LD_ALIAS = {"marian_ld": ("marian@lastaffection", "marian"), "dorothy_ld": ("dorothy@basic", "dorothy")}     # 대사는 원래 캐릭터 것을 빌려 씀 (모습별 → 캐릭터 순)
 
 # ── MMD 모음(테스트): MMD 3D 모델을 툰 렌더로 뽑은 큰 캐릭터 (chars/<이름>_mmd). LD 그룹보다 위 ──
-MMD_TEST = ["rapi_mmd", "anis_mmd", "marian_mmd", "alice_mmd", "diesel_mmd", "xiaoyu_mmd", "cyrene_mmd"]
+MMD_TEST = ["rapi_mmd", "anis_mmd", "marian_mmd", "alice_mmd", "diesel_mmd", "xiaoyu_mmd"]
 SQUAD_NAME["mmdtest"] = "MMD 모음(테스트)"
 FRANCHISE.insert(0, ("MMD 모음(테스트)", ["mmdtest"]))               # MMD 그룹이 맨 위, 그 아래 LD
 _mmd_rest = {k: v for k, v in SQUADS.items() if k != "mmdtest"}
@@ -210,16 +210,9 @@ CHAR_BIO["xiaoyu_mmd"] = ("도산소옥(아주르 프로밀리아). 청화향에
                           "발랄하고 다정한 반말('난 도산소옥이라고 해!', '~야', '~지!'). 여우 귀와 큰 흰 꼬리, 부채. MMD 3D 모델 테스트 캐릭터. 누르면 볼에 손을 대고 꼬리를 살랑거림.")
 THINK_LINES["xiaoyu_mmd"] = ["음~ 인연의 실을 따라가 보는 중이야!", "잠깐만, 여우선인한테 맡겨 둬!"]
 ASK_HELLO["xiaoyu_mmd"] = ["불렀어? 이것도 분명 운명적인 인연이야!", "헤헤, 무슨 고민 있어? 소옥이가 들어 줄게!"]
-CHAR_CALL["cyrene_mmd"] = "개척자"
-CHAR_BIO["cyrene_mmd"] = ("키레네(昔涟, 붕괴: 스타레일). 앰포리어스의 황금의 후예이자 기억의 길을 걷는 얼음 속성 소녀. 분홍 긴 머리에 꽃과 날개 장식, "
-                          "흰 망사 드레스. 붕괴3rd 엘리시아를 닮은 밝고 장난스러운 말투로 문장 끝에 ♪를 붙이고, 꽃·추억·낭만적인 이야기를 좋아함. "
-                          "상대를 '개척자'라고 다정하게 부름. MMD 3D 모델 테스트 캐릭터. 누르면 팔을 펼치고 한 바퀴 빙글 돎.")
-THINK_LINES["cyrene_mmd"] = ["음~ 추억을 한 장 넘겨 볼게♪", "잠깐만, 예쁜 답을 골라 줄게~"]
-ASK_HELLO["cyrene_mmd"] = ["개척자, 날 불렀어? 무슨 이야기 할까♪", "후후, 오늘은 어떤 추억을 만들까~?"]
 CRY_LINES.update({"alice_mmd": ["토끼 씨… 저 혼자 두고 가시면 싫어요…", "(훌쩍) 행복의 세계가 멀어졌어요…"],
                   "diesel_mmd": ["후후… 딸기 사탕으로도 안 되는 날이 있네요.", "(훌쩍)… 괜찮아요, 금방 웃을게요."],
-                  "xiaoyu_mmd": ["흐잉… 꼬리까지 축 처졌어.", "(훌쩍) 인연에도 끝은 있는 법이랬는데…"],
-                  "cyrene_mmd": ["어머, 울리면 안 돼~ 개척자♪", "(훌쩍)… 이것도 추억이 되겠지?"]})
+                  "xiaoyu_mmd": ["흐잉… 꼬리까지 축 처졌어.", "(훌쩍) 인연에도 끝은 있는 법이랬는데…"]})
 
 
 def apply_char_alias():
