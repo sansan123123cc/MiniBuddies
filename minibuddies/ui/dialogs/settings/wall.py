@@ -45,6 +45,26 @@ def _cover(path, w=TW, h=TH):
     return pm.copy((pm.width() - w) // 2, (pm.height() - h) // 2, w, h)
 
 
+_TAIL = {"ld", "mmd", "제미니", "gem", "sd"}
+
+
+def _friend_names(app):
+    """고른 친구 이름들 → 배경 제목에서 찾을 말 ("도로시 제미니"·"마리안 LD" → "도로시"·"마리안")"""
+    out = set()
+    for c in list(getattr(app, "team", None) or []):
+        ent = (app.chars or {}).get(c) or {}
+        labs = [ent.get("label") or ""]
+        for of in ((getattr(app, "outfits", None) or {}).get(c) or {}).values():
+            labs.append((of or {}).get("label") or "")
+        for lab in labs:
+            w = [x for x in lab.replace("(", " ").replace(")", " ").split() if x]
+            while len(w) > 1 and w[-1].lower() in _TAIL:
+                w.pop()
+            if w:
+                out.add(" ".join(w))
+    return [n for n in out if len(n) >= 2]
+
+
 class DropList(QListWidget):
     """파일을 끌어다 놓으면 내 배경에 더함"""
 
@@ -245,7 +265,7 @@ class WallpaperTab:
         elif key == "src":
             items.sort(key=lambda it: (it["src"] != "my", it["title"].lower()))
         elif key == "char":
-            names = [app.chars[c]["label"] for c in app.team if c in app.chars] + list(app.team)
+            names = _friend_names(app)
             items.sort(key=lambda it: (not lib.mentions(it, names), it["title"].lower()))
         else:
             items.sort(key=lambda it: it["title"].lower())

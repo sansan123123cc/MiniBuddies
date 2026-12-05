@@ -1,5 +1,8 @@
-// MiniBuddies 개인 배경 저장소 — 내 PC끼리만 배경을 주고받는 곳 (공개 아님)
-// R2 바인딩 WALLS 하나 + 비밀 값 WALL_KEY. 모든 요청은 x-wall-key 헤더가 WALL_KEY 와 같아야 함.
+// MiniBuddies 개인 배경 저장소 — 내 PC끼리 배경을 주고받는 곳
+// R2 바인딩 WALLS 하나 + 비밀 값 WALL_KEY. /pub/ 두 개 말고는 x-wall-key 헤더가 WALL_KEY 와 같아야 함.
+//   (키 없이) GET /pub/list            → {ok, items, titles}  public.json 에 적힌 배경만 (기본 세트)
+//   (키 없이) GET /pub/f/<key>         → 기본 세트 배경 파일만
+//   POST /pub/set  body {id: 제목}     → 기본 세트 목록 바꾸기
 //   GET  /list                         → {ok, items:[{key,size}]}
 //   GET  /f/<key>                      → 파일 (Range 지원)
 //   PUT  /f/<key>                      → 통째로 올리기 (100MB 미만)
@@ -23,43 +26,71 @@ function okKey(k) {
   return k && KEY_OK.test(k) && !k.split("/").some((s) => s === "" || s === "." || s === "..");
 }
 
+async function serve(req, env, key) {
+  const range = req.headers.get("range");
+  const m = range && /^bytes=(\d+)-(\d*)$/.exec(range);
+  const opt = m ? { range: m[2] ? { offset: +m[1], length: +m[2] - +m[1] + 1 } : { offset: +m[1] } } : {};
+  const o = await env.WALLS.get(key, opt);
+  if (!o) return json({ ok: false, error: "none" }, 404);
+  const h = new Headers({ "content-type": "application/octet-stream", "accept-ranges": "bytes" });
+  if (m) {
+    const end = m[2] ? +m[2] : o.size - 1;
+    h.set("content-range", `bytes ${m[1]}-${end}/${o.size}`);
+    h.set("content-length", String(end - +m[1] + 1));
+    return new Response(o.body, { status: 206, headers: h });
+  }
+  h.set("content-length", String(o.size));
+  return new Response(o.body, { headers: h });
+}
+
+async function pubIds(env) {
+  try { const o = await env.WALLS.get("public.json"); return o ? await o.json() : {}; } catch (e) { return {}; }
+}
+
+async function listPrefix(env, prefix) {
+  const items = [];
+  let cursor;
+  do {
+    const r = await env.WALLS.list({ prefix, cursor, limit: 1000 });
+    for (const o of r.objects) items.push({ key: o.key, size: o.size });
+    cursor = r.truncated ? r.cursor : undefined;
+  } while (cursor);
+  return items;
+}
+
 export default {
   async fetch(req, env) {
+    const u0 = new URL(req.url);
+    if (req.method === "GET" && u0.pathname === "/pub/list") {
+      const titles = await pubIds(env);
+      let items = [];
+      for (const id of Object.keys(titles)) if (/^[0-9A-Za-z_.-]{1,64}$/.test(id)) items = items.concat(await listPrefix(env, "walls/" + id + "/"));
+      return json({ ok: true, items, titles });
+    }
+    if (req.method === "GET" && u0.pathname.startsWith("/pub/f/")) {
+      const key = decodeURIComponent(u0.pathname.slice(7));
+      if (!okKey(key)) return json({ ok: false, error: "bad key" }, 400);
+      const titles = await pubIds(env);
+      if (!Object.prototype.hasOwnProperty.call(titles, key.split("/")[1])) return json({ ok: false, error: "key" }, 403);
+      return serve(req, env, key);
+    }
     if (!env.WALL_KEY || !same(req.headers.get("x-wall-key") || "", env.WALL_KEY)) return json({ ok: false, error: "key" }, 403);
     const url = new URL(req.url);
     const p = url.pathname;
     const q = (n) => url.searchParams.get(n) || "";
 
-    if (req.method === "GET" && p === "/list") {
-      const items = [];
-      let cursor;
-      do {
-        const r = await env.WALLS.list({ prefix: "walls/", cursor, limit: 1000 });
-        for (const o of r.objects) items.push({ key: o.key, size: o.size });
-        cursor = r.truncated ? r.cursor : undefined;
-      } while (cursor);
-      return json({ ok: true, items });
+    if (req.method === "GET" && p === "/list") return json({ ok: true, items: await listPrefix(env, "walls/") });
+    if (req.method === "POST" && p === "/pub/set") {
+      const d = await req.json();
+      if (!d || typeof d !== "object" || Array.isArray(d)) return json({ ok: false, error: "bad" }, 400);
+      await env.WALLS.put("public.json", JSON.stringify(d));
+      return json({ ok: true });
     }
 
     if (p.startsWith("/f/")) {
       const key = decodeURIComponent(p.slice(3));
       if (!okKey(key)) return json({ ok: false, error: "bad key" }, 400);
-      if (req.method === "GET") {
-        const range = req.headers.get("range");
-        const m = range && /^bytes=(\d+)-(\d*)$/.exec(range);
-        const opt = m ? { range: m[2] ? { offset: +m[1], length: +m[2] - +m[1] + 1 } : { offset: +m[1] } } : {};
-        const o = await env.WALLS.get(key, opt);
-        if (!o) return json({ ok: false, error: "none" }, 404);
-        const h = new Headers({ "content-type": "application/octet-stream", "accept-ranges": "bytes" });
-        if (m) {
-          const end = m[2] ? +m[2] : o.size - 1;
-          h.set("content-range", `bytes ${m[1]}-${end}/${o.size}`);
-          h.set("content-length", String(end - +m[1] + 1));
-          return new Response(o.body, { status: 206, headers: h });
-        }
-        h.set("content-length", String(o.size));
-        return new Response(o.body, { headers: h });
-      }
+      if (req.method === "GET") return serve(req, env, key);
       if (req.method === "PUT") {
         await env.WALLS.put(key, req.body);
         return json({ ok: true });

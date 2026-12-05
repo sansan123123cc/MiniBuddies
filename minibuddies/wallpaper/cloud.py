@@ -3,6 +3,8 @@
 설정은 배경 폴더의 .cloud.json {"url": "...", "key": "..."} (이 PC에만 있음, 깃허브에 안 올라감)
 올릴 목록: .cloud_push.json ["배경 id", ...] — 펫 켤 때 올리고, 다 올린 id 는 목록에서 빠짐
 받기: 저장소에 있는데 이 PC에 없는 배경은 펫 켤 때 받음 (.remove.json 에 있는 건 안 받음)
+기본 세트: 저장소 안 public.json 에 적힌 배경만 키 없이 받을 수 있음 → 배포판도 펫 켤 때 한 번 받음
+  목록은 키 있는 PC 의 .cloud_public.json {id: "표시 이름"} 을 펫 켤 때 올려서 바꿈
 """
 
 import json
@@ -10,6 +12,7 @@ import os
 import urllib.parse
 import urllib.request
 
+PUBLIC_URL = "https://minibuddies-walls.jhr911.workers.dev"
 PART = 50 * 1024 * 1024        # 큰 파일은 50MB씩 나눠 올림
 SINGLE = 90 * 1024 * 1024      # 이보다 작으면 한 번에
 
@@ -110,6 +113,30 @@ def push(base, ids, have=None, log=print, dirs=()):
     return done
 
 
+def _fetch(base, i, files, get, log):
+    """files 를 base/i 로 받기 (먼저 .i.part 에 받고 다 되면 이름 바꿈) → 성공 여부"""
+    import shutil
+    tmp = os.path.join(base, "." + i + ".part")
+    try:
+        for rel in sorted(files, key=lambda r: r == "project.json"):
+            dst = os.path.join(tmp, *rel.split("/"))
+            if os.path.relpath(dst, tmp).startswith(".."):
+                raise ValueError("bad path " + rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with get("walls/%s/%s" % (i, rel)) as r, open(dst, "wb") as f:
+                while True:
+                    b = r.read(1 << 20)
+                    if not b:
+                        break
+                    f.write(b)
+        os.replace(tmp, os.path.join(base, i))
+        return True
+    except Exception as e:
+        log("cloud pull fail %s: %s" % (i, e))
+        shutil.rmtree(tmp, ignore_errors=True)
+        return False
+
+
 def pull(base, skip=(), log=print):
     """저장소에 있고 이 PC에 없는 배경 받기 → 받은 개수"""
     c = conf(base)
@@ -119,32 +146,86 @@ def pull(base, skip=(), log=print):
     for i, files in remote_list(c).items():
         if i in skip or os.path.isdir(os.path.join(base, i)) or "project.json" not in files:
             continue
-        tmp = os.path.join(base, "." + i + ".part")
-        try:
-            for rel in files:
-                dst = os.path.join(tmp, *rel.split("/"))
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                with _req(c, "GET", "/f/" + urllib.parse.quote("walls/%s/%s" % (i, rel))) as r, open(dst, "wb") as f:
-                    while True:
-                        b = r.read(1 << 20)
-                        if not b:
-                            break
-                        f.write(b)
-            os.replace(tmp, os.path.join(base, i))
+        if _fetch(base, i, files, lambda k: _req(c, "GET", "/f/" + urllib.parse.quote(k)), log):
             n += 1
             log("cloud pull ok %s" % i)
-        except Exception as e:
-            log("cloud pull fail %s: %s" % (i, e))
-            import shutil
-            shutil.rmtree(tmp, ignore_errors=True)
+    return n
+
+
+def _load(p, default):
+    try:
+        return json.load(open(p, encoding="utf-8-sig"))
+    except Exception:
+        return default
+
+
+def pub_set(base, log=print):
+    """키 있는 PC: .cloud_public.json 이 바뀌었으면 기본 세트 목록 올리기"""
+    c = conf(base)
+    want = _load(os.path.join(base, ".cloud_public.json"), None)
+    if not c or not isinstance(want, dict):
+        return
+    sent_p = os.path.join(base, ".cloud_public.sent")
+    body = json.dumps(want, ensure_ascii=False, sort_keys=True)
+    if _load(sent_p, None) == want:
+        return
+    _j(c, "POST", "/pub/set", body.encode("utf-8"), {"content-type": "application/json"})
+    with open(sent_p, "w", encoding="utf-8") as f:
+        f.write(body)
+    log("cloud public set %d" % len(want))
+
+
+def pull_public(base, skip=(), log=print):
+    """기본 세트(키 없이): 한 번도 안 받은 것만 받음 (받은 뒤 지우면 다시 안 받음) → 받은 개수"""
+    def get(path):
+        r = urllib.request.Request(PUBLIC_URL + path, headers={"user-agent": "MiniBuddies"})
+        return urllib.request.urlopen(r, timeout=600)
+    with get("/pub/list") as r:
+        d = json.loads(r.read().decode("utf-8"))
+    titles = d.get("titles") or {}
+    files = {}
+    for o in d.get("items", []):
+        parts = o["key"].split("/", 2)
+        if len(parts) == 3:
+            files.setdefault(parts[1], {})[parts[2]] = o["size"]
+    got_p = os.path.join(base, ".cloud_pub_got.json")
+    got = set(_load(got_p, []))
+    n = 0
+    for i, fl in files.items():
+        if i in got or i in skip or "project.json" not in fl:
+            continue
+        if not os.path.isdir(os.path.join(base, i)):
+            if not _fetch(base, i, fl, lambda k: get("/pub/f/" + urllib.parse.quote(k)), log):
+                continue
+            n += 1
+            log("cloud public pull ok %s" % i)
+        got.add(i)
+    if n or got != set(_load(got_p, [])):
+        json.dump(sorted(got), open(got_p, "w", encoding="utf-8"))
+    tp = os.path.join(base, ".titles.json")       # 표시 이름 (이미 붙인 이름은 안 건드림)
+    tt = _load(tp, {})
+    if isinstance(tt, dict):
+        add = {k: v for k, v in titles.items() if k in files and v and k not in tt}
+        if add:
+            tt.update(add)
+            json.dump(tt, open(tp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return n
 
 
 def sync(base, removed=(), log=print, dirs=()):
-    """펫 켤 때: .cloud_push.json 올리기 + 없는 것 받기 → (올린 수, 받은 수)"""
+    """펫 켤 때: .cloud_push.json 올리기 + 없는 것 받기 → (올린 수, 받은 수, 기본 세트 받은 수)"""
+    pub = 0
+    try:
+        pub = pull_public(base, skip=set(removed), log=log)
+    except Exception as e:
+        log("cloud public: %s" % e)
     c = conf(base)
     if not c:
-        return 0, 0
+        return 0, 0, pub
+    try:
+        pub_set(base, log=log)
+    except Exception as e:
+        log("cloud public set: %s" % e)
     pf = os.path.join(base, ".cloud_push.json")
     try:
         want = [str(x) for x in json.load(open(pf, encoding="utf-8-sig"))]
@@ -159,4 +240,4 @@ def sync(base, removed=(), log=print, dirs=()):
         except OSError:
             pass
     got = pull(base, skip=set(removed), log=log)
-    return up, got
+    return up, got, pub
