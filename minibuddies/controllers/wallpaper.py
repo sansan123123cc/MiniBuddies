@@ -111,12 +111,33 @@ class WallpaperController:
             lib.trash_removed(lib.my_folder(BASE))
         except Exception:
             pass
+        self.wall_cloud_sync()
         if w.get("on") and (w.get("mon") or w.get("span")):
             self.wall_apply_all()
         self.wall_engine_import()
         self.wall_poll_t = QTimer(timeout=self.wall_poll); self.wall_poll_t.start(2000)
         self.wall_rot_t = QTimer(timeout=self.wall_rotate_tick); self.wall_rot_t.start(60 * 1000)
         self.wall_rot_left = int(w.get("rotate_min", 60))
+
+    def wall_cloud_sync(self):
+        """내 배경 저장소(클플 R2, 내 PC끼리만): 올릴 목록 올리고, 없는 것 받기 — 뒤에서 조용히"""
+        from minibuddies.wallpaper import cloud
+        base = lib.my_folder(BASE)
+        if not cloud.conf(base) or getattr(self, "wall_clouding", False):
+            return
+        self.wall_clouding = True
+
+        def work():
+            try:
+                up, got = cloud.sync(base, lib.local_removed(base), log=self.ask_log)
+                msg = " · ".join(x for x in (up and "배경 %d개 내 저장소에 올렸어" % up, got and "내 저장소에서 배경 %d개 받았어" % got) if x)
+                if msg:
+                    self.uiq.put(lambda: (self.usage_note(msg, 8), self.wall_scan(force=True)))
+            except Exception as e:
+                self.ask_log("cloud sync: %s" % e)
+            finally:
+                self.wall_clouding = False
+        threading.Thread(target=work, daemon=True).start()
 
     def wall_engine_import(self, force=False):
         """장면 배경 부품(셰이더·효과·파티클·기본 그림)을 펫 폴더로 한 번 복사 — 그 뒤엔 월페이퍼 엔진을 지워도 됨"""

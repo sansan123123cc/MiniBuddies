@@ -1,6 +1,6 @@
 {
-"build": 29941269,
-"version": "26.12.05.2209",
+"build": 29941278,
+"version": "26.12.05.2218",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -22943,6 +22943,7 @@
 "devkit/refs/dorothy_nostalgia.png": "29972ab7c5ef56c793b03c0d44af83cbabd86991f0dc442d3e7f87a245fb649e",
 "devkit/refs/dorothy_serendipity.png": "24eec47614d62358a04c04316434483f8aac8128776eee4885d011a5e199f036",
 "devkit/stitchg.py": "5f7abcb3bd21364f2294c35e8c4321ff7aae8e4bb4ab0ceb9d5530556df517ac",
+"devkit/walls_worker.js": "e5c29420b5f101d571372db9f9c76f59dc6f3d74d3cca1a8a35a7faba05d1de4",
 "icon.ico": "37d5878bed5748375276c9e318e228bf997620084fec6f10303f57da3a6ef82a",
 "marian/progress.md": "722751f3ffddf2dde6991c21cb49387ef3f9389ca5762ec2feb3237675759767",
 "minibuddies/__init__.py": "67a57ffea56cf16d89d0170b884ed57e69a8bcf32aeb08628e08e3953be3a16e",
@@ -22983,7 +22984,7 @@
 "minibuddies/controllers/roster.py": "008bcf23a4ec2bc2c8d1bb57602a37b0ae02c876323a2cbc095ff91f21c32113",
 "minibuddies/controllers/sprites.py": "343b1fd7f6ab280c6e2b1b866439fb046382de6b6e4c50a15cd0533daa8504f3",
 "minibuddies/controllers/usage.py": "f393e8359273ca9eb5359cd8addeb3bbeca0b3d0d81a7e8824ae1f392602e0b4",
-"minibuddies/controllers/wallpaper.py": "3de4f531ac5c0b0ec5860b1f3ec3831f52058c7cd24f64a948ceded569aa17f5",
+"minibuddies/controllers/wallpaper.py": "f699a213df200a57a68e385f2b58c8b3d451f49e0c92b6c76549e8339dcda80a",
 "minibuddies/controllers/widgets.py": "fd5da3fe991cec5f067739a80d50bdc3ec2b0fc1f8307f37bf4e9c5c1c4eaef0",
 "minibuddies/controllers/windows.py": "6ee12867714489385d7d68c1e068b7e36520b65bbab9d742bc4a58c06f1751f4",
 "minibuddies/desktop.py": "120e09dc42fcea13e8dc89d188bb9a7481bf518b43bc823028467bb6037247c6",
@@ -23047,6 +23048,7 @@
 "minibuddies/ui/window_order.py": "1caeaa35b2dae2384d746f4397627a804a8033a0a8c195af4ee5b333c2f34fdd",
 "minibuddies/updates.py": "cc34b0d6bf1d1bab1100378c9a5f3b1a809814c055b07ee52e59759c2a4c1a15",
 "minibuddies/wallpaper/__init__.py": "bef6e10502acd114c45c79618303b9c340b85b3c7538d8db066ff6f35b3f6846",
+"minibuddies/wallpaper/cloud.py": "0466a78b4ad4e3b336494a29460fd95a669be8f384637fd8e4f1b490850aa8a0",
 "minibuddies/wallpaper/desktop_win.py": "bfb559a2a361e35bc619e135e4c48e1434fba1c871cf785c878f6d56cd1e12d3",
 "minibuddies/wallpaper/library.py": "efb86631e24b2009cde9ec37512b8be1b413a3a1a42c1efb75d7bd7a76062c15",
 "minibuddies/wallpaper/scene_player.html": "bc74eeebb696b81a0a3cf5f38003755dac1f493da418474446fe6c90782a74e7",
