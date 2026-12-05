@@ -1,6 +1,6 @@
 {
-"build": 29941185,
-"version": "26.12.05.2045",
+"build": 29941193,
+"version": "26.12.05.2053",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -7363,7 +7363,7 @@
 "chars/dorothy_gem/929.png": "ac8cdcf471751e52d4b495e50ae1caf7fd875059fdd38302695d9efb1ba7fca8",
 "chars/dorothy_gem/930.png": "a8306d593cb7dba027e2cfae7e6c59ff3db501547299f8187597f07826ba3ea3",
 "chars/dorothy_gem/931.png": "e3d2afecb4cd67720113ac580b7e38810e2885f9829ece13ed0691718b332865",
-"chars/dorothy_gem/meta.json": "f75f20a09890faefbcf82d1bcd4aa8f6a0033d14b51859a89a204138ca8b99b7",
+"chars/dorothy_gem/meta.json": "b96932141c9c1faa1eac551961b760e73f2c33c63d513735684c93270f3411d8",
 "chars/dorothy_gem/name.txt": "51a22a5cfa434bc32fc262ba8b7ed5ecd5f77e093023bb10e23b501354b8d8a6",
 "chars/dorothy_ld/0.png": "1b415e9cbfb0c86bc27e5cdcacfcc81cdd7b4daa43ed9e3cdfbe455ab19fa4e9",
 "chars/dorothy_ld/1.png": "1b415e9cbfb0c86bc27e5cdcacfcc81cdd7b4daa43ed9e3cdfbe455ab19fa4e9",
