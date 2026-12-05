@@ -146,14 +146,20 @@ class WallpaperController:
                     speed=float(w["speed"].get(iid, 1.0)), props=props)
 
     def _we_index(self, mon):
-        names = [m["name"] for m in dw.monitors()]
+        """월페이퍼 엔진 -monitor 번호는 윈도우 디스플레이 번호 순 (DISPLAY1 → 0). 화면 배치 순서가 아님"""
+        import re
+
+        def num(n):
+            m = re.search(r"(\d+)$", n or "")
+            return int(m.group(1)) if m else 999
+        names = sorted((m["name"] for m in dw.monitors()), key=num)
         return names.index(mon) if mon in names else 0
 
     def wall_play(self, mon, item):
         """한 모니터에 틀기 (장면은 엔진이 있으면 엔진에게)"""
         w = self.wcfg()
         exe = lib.engine_exe(getattr(self, "wall_engine", None))
-        bad = item["type"] == "video" and str(item["id"]) in (w.get("bad") or {})
+        bad = item["type"] == "video" and str(item["id"]) in (w.get("nogo") or {})
         if (item["type"] in ("scene", "application") or bad) and exe and w.get("scene") == "we":
             self.wall_send(cmd="off", mon=mon)
             dw.we_control(exe, "openWallpaper", "-file", item["project"], "-monitor", str(self._we_index(mon)))
@@ -186,7 +192,7 @@ class WallpaperController:
         """설정 창·메뉴에서: 모니터(또는 모두)에 배경 틀기"""
         w = self.wcfg()
         w["on"] = True
-        (w.get("bad") or {}).pop(str(iid), None)        # 직접 고르면 펫 재생기로 한 번 더 시도
+        (w.get("nogo") or {}).pop(str(iid), None)        # 직접 고르면 펫 재생기로 한 번 더 시도
         mons = [m[0] for m in self.wall_monitors()]
         if w.get("mode") == "span":
             w["span"] = iid
@@ -207,7 +213,7 @@ class WallpaperController:
     def wall_bad(self, mon, iid, code=None):
         """재생기가 이 동영상을 못 틂 → 월페이퍼 엔진이 있으면 엔진에게, 없으면 미리보기 그림으로 (재생기가 이미 바꿔 둠)"""
         w = self.wcfg()
-        bad = w.setdefault("bad", {})
+        bad = w.setdefault("nogo", {})
         bad[str(iid)] = int(code or 4); self.save_cfg()
         it = self.wall_item(iid)
         exe = lib.engine_exe(getattr(self, "wall_engine", None))

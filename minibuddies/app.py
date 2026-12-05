@@ -266,7 +266,7 @@ class App(
         QTimer.singleShot(120000, self.market_tick)
         QTimer.singleShot(4000, self.market_pending_tick)     # 캐릭터 고르기에서 고른 창작마당 캐릭터 받기
         # 배경화면 (켜 둔 사람만): 켜고 5초 뒤 틀기 + 2초마다 전체화면 확인
-        QTimer.singleShot(5000, lambda: self._safe(self.wall_boot, "배경화면"))
+        QTimer.singleShot(2500, lambda: self._safe(self.wall_boot, "배경화면"))
         self.qapp.aboutToQuit.connect(lambda: self.wall_stop())
         self.mt = QTimer(timeout=self.market_tick); self.mt.start(3 * 3600 * 1000)
 

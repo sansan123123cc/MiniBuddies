@@ -8,6 +8,7 @@
   {"cmd": "mouse", "on": true} · {"cmd": "quit"}
 """
 
+import hashlib
 import html
 import json
 import os
@@ -15,6 +16,7 @@ import queue
 import sys
 import threading
 import time
+import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -39,8 +41,110 @@ def say(obj):
         pass
 
 
+# ── 파일은 file:// 대신 이 PC 안에서만 쓰는 작은 웹 서버로 넘김 ──
+# file:// 로는 이름에 일본어 괄호 같은 글자가 들어간 동영상을 브라우저가 못 여는 경우가 있었고,
+# 웹 배경도 자기 폴더 파일을 자유롭게 읽어야 해서. 127.0.0.1 에만 열고, 틀기로 한 폴더만 내보냄.
+class _Files:
+    def __init__(self):
+        self.dirs = {}           # 키 → 폴더
+        self.port = 0
+        self.lock = threading.Lock()
+
+    def start(self):
+        import http.server
+        import socketserver
+        files = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_HEAD(self):
+                self.serve(head=True)
+
+            def do_GET(self):
+                self.serve()
+
+            def serve(self, head=False):
+                import mimetypes
+                parts = urllib.parse.unquote(self.path.split("?", 1)[0]).lstrip("/").split("/", 2)
+                if len(parts) < 3 or parts[0] != "d" or parts[1] not in files.dirs:
+                    return self.send_error(404)
+                root = os.path.realpath(files.dirs[parts[1]])
+                fp = os.path.realpath(os.path.join(root, parts[2]))
+                if not (fp == root or fp.startswith(root + os.sep)) or not os.path.isfile(fp):
+                    return self.send_error(404)
+                size = os.path.getsize(fp)
+                ctype = mimetypes.guess_type(fp)[0] or "application/octet-stream"
+                start, end = 0, size - 1
+                rng = self.headers.get("Range")
+                if rng and rng.startswith("bytes="):
+                    a, _, b = rng[6:].split(",")[0].partition("-")
+                    try:
+                        if a:
+                            start = int(a); end = int(b) if b else size - 1
+                        else:
+                            start = max(0, size - int(b))
+                    except ValueError:
+                        pass
+                    end = min(end, size - 1)
+                    if start > end:
+                        self.send_response(416); self.send_header("Content-Range", f"bytes */{size}"); self.end_headers(); return
+                    self.send_response(206); self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                else:
+                    self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(end - start + 1))
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                if head:
+                    return
+                try:
+                    with open(fp, "rb") as f:
+                        f.seek(start); left = end - start + 1
+                        while left > 0:
+                            buf = f.read(min(1 << 20, left))
+                            if not buf:
+                                break
+                            self.wfile.write(buf); left -= len(buf)
+                except (ConnectionError, OSError):
+                    pass
+
+        class S(socketserver.ThreadingMixIn, http.server.HTTPServer):
+            daemon_threads = True
+            allow_reuse_address = False
+        srv = None
+        for port in (47811, 47812, 47813, 0):     # 되도록 같은 주소 (웹 배경이 저장해 둔 값이 껐다 켜도 남게)
+            try:
+                srv = S(("127.0.0.1", port), H)
+                break
+            except OSError:
+                continue
+        self.port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        log(f"files http://127.0.0.1:{self.port}")
+
+    def url(self, path):
+        if not self.port:
+            try:
+                self.start()
+            except Exception as e:
+                log(f"files {e}")
+                return Path(path).resolve().as_uri()
+        d, name = os.path.split(os.path.abspath(path))
+        key = hashlib.md5(os.path.normcase(d).encode("utf-8")).hexdigest()[:12]
+        with self.lock:
+            self.dirs[key] = d
+        return f"http://127.0.0.1:{self.port}/d/{key}/" + urllib.parse.quote(name)
+
+
+FILES = _Files()
+
+
 def file_url(p):
-    return Path(p).resolve().as_uri()
+    return FILES.url(p)
 
 
 # 월페이퍼 엔진 웹 배경이 찾는 함수들을 흉내 (설정값 넘기기 · 음악 막대 · 일시정지 알림)
