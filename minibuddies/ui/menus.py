@@ -241,6 +241,16 @@ class AppMenus:
             wpm.addAction("배경 끄기", lambda: self.wall_off())
             wpm.addSeparator()
         wpm.addAction("배경 고르기…", lambda: self.open_settings("배경화면"))
+        wgm = top.addMenu("위젯")                                              # 바탕화면 위젯 (시계·달력·컴퓨터 상태…)
+        from minibuddies.widgets.desk import TYPES as _WT
+        add_m = wgm.addMenu("위젯 더하기")
+        for _k, (_n, _d, _s) in _WT.items():
+            add_m.addAction(_n, lambda k=_k: self.widget_add(k, (QApplication.screenAt(pos) or QApplication.primaryScreen()).name()))
+        _wg = self.wgcfg()
+        if _wg.get("items"):
+            wgm.addAction("모두 잠그기/풀기  (Ctrl+Alt+W)", self.widgets_lock_all)
+            wgm.addAction("위젯 숨기기" if _wg.get("on") else "위젯 보이기", lambda: self.widgets_show(not _wg.get("on")))
+        wgm.addAction("위젯 관리…", lambda: self.open_settings("위젯"))
         top.addAction("사용량 보기 (Claude·NovelAI…)", self.open_usage)     # 여러 서비스라 Claude 아래가 아니라 바로 보이게
         cm_ = top.addMenu("Claude")
         bm = cm_.addMenu("관심사 브리핑")
@@ -255,6 +265,7 @@ class AppMenus:
         # 켜고 끄는 옵션(마중·수다·커서·항상 위·수면·제자리 …)은 환경설정 '화면·움직임' / 'AI 연결' 탭으로 옮김
         top.addAction("캐릭터 고르기 (받기·지우기)…", self.open_char_picker)
         top.addAction("환경설정…", self.open_settings)
+        top.addSeparator()                  # 환경설정 바로 아래 '종료'를 잘못 누르지 않게
         top.addAction("종료", self.qapp.quit)
         def _menus(mn, seen, par=None, act=None):
             if any(mn is s[0] for s in seen):

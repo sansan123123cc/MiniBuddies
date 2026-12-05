@@ -114,7 +114,8 @@ class WindowController:
 
     def pet_windows(self):
         return [w for w in QApplication.topLevelWidgets()
-                if w.isVisible() and not isinstance(w, (QDialog, QMenu)) and w.windowFlags() & Qt.Tool]
+                if w.isVisible() and not isinstance(w, (QDialog, QMenu)) and w.windowFlags() & Qt.Tool
+                and not getattr(w, "desk_widget", False)]                 # 바탕화면 위젯은 자기 층을 따로 정함
 
     def keep_on_top(self, force=False):
         # 켜져 있으면 매번 다시 맨 위로: 메신저처럼 스스로 '맨 위'인 창이 활성화되면 먼저 뜬 펫 창이 그 뒤로 밀리기 때문

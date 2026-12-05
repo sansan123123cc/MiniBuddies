@@ -35,6 +35,7 @@ from minibuddies.controllers.roster import RosterController
 from minibuddies.controllers.sprites import SpriteCache
 from minibuddies.controllers.usage import UsageController
 from minibuddies.controllers.wallpaper import WallpaperController
+from minibuddies.controllers.widgets import WidgetController
 from minibuddies.controllers.windows import WindowController
 from minibuddies.desktop import CHAR_SCREEN, SCREEN
 from minibuddies.features import install_builtin
@@ -53,6 +54,7 @@ class App(
     DistributionController,
     UsageController,
     WallpaperController,
+    WidgetController,
     WindowController,
     MusicController,
     ActivityController,
@@ -267,6 +269,7 @@ class App(
         QTimer.singleShot(4000, self.market_pending_tick)     # 캐릭터 고르기에서 고른 창작마당 캐릭터 받기
         # 배경화면 (켜 둔 사람만): 켜고 5초 뒤 틀기 + 2초마다 전체화면 확인
         QTimer.singleShot(2500, lambda: self._safe(self.wall_boot, "배경화면"))
+        QTimer.singleShot(1500, lambda: self._safe(self.widgets_boot, "위젯"))
         self.qapp.aboutToQuit.connect(lambda: self.wall_stop())
         self.mt = QTimer(timeout=self.market_tick); self.mt.start(3 * 3600 * 1000)
 
