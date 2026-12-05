@@ -28,26 +28,46 @@ LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wallpaper_host.l
 
 def _sweep_others(script_name, keep=()):
     """같은 스크립트로 떠 있는 다른 파이썬(예전 펫이 남긴 것)을 자식(WebView2)째 끔 — 재시작마다 쌓이지 않게"""
-    if sys.platform != "win32":
+    if sys.platform != "win32" and os.name != "nt":
         return 0
     import subprocess
-    me = {os.getpid()} | set(int(k) for k in keep if k)
-    ps = ("Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | "
-          "Where-Object { $_.CommandLine -like '*%s*' } | ForEach-Object { $_.ProcessId }" % script_name)
+    ps = ("Get-CimInstance Win32_Process | ForEach-Object { '{0}|{1}|{2}' -f $_.ProcessId, $_.ParentProcessId, "
+          "[int](($_.Name -like 'python*') -and ($_.CommandLine -like '*%s*')) }" % script_name)
     try:
-        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=20,
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=30,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     except Exception:
         return 0
+    parent, match = {}, set()
+    for line in out.splitlines():
+        p = line.strip().split("|")
+        if len(p) == 3 and p[0].isdigit() and p[1].isdigit():
+            parent[int(p[0])] = int(p[1])
+            if p[2] == "1":
+                match.add(int(p[0]))
+    keep_ids = {int(k) for k in (keep() if callable(keep) else keep) if k} | {os.getpid()}
+    safe = set()
+    for k in keep_ids:                       # 지킬 것: 나·지금 것 + 그 윗대(파이썬 실행기)와 아랫대(WebView2 등)
+        x, seen = k, set()
+        while x and x not in seen:
+            seen.add(x); safe.add(x); x = parent.get(x)
+    kids = {}
+    for c, p in parent.items():
+        kids.setdefault(p, []).append(c)
+    stack = list(keep_ids)
+    while stack:
+        x = stack.pop()
+        for c in kids.get(x, []):
+            if c not in safe:
+                safe.add(c); stack.append(c)
     n = 0
-    for s in out.split():
-        if s.isdigit() and int(s) not in me:
-            try:
-                subprocess.run(["taskkill", "/PID", s, "/T", "/F"], capture_output=True, timeout=10,
-                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                n += 1
-            except Exception:
-                pass
+    for pid in sorted(match - safe):
+        try:
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=10,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            n += 1
+        except Exception:
+            pass
     return n
 
 
