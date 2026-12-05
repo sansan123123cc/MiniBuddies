@@ -46,6 +46,58 @@ def local_titles(base):
     return d
 
 
+def local_removed(base):
+    """base/.remove.json — 지우기로 한 배경 id 목록 (목록에 있으면 안 보이고, 펫 켤 때 휴지통으로)"""
+    try:
+        d = json.load(open(os.path.join(base or "", ".remove.json"), encoding="utf-8-sig"))
+        return {str(x) for x in d} if isinstance(d, list) else set()
+    except Exception:
+        return set()
+
+
+def _to_recycle(path):
+    """윈도 휴지통으로 (되살릴 수 있게). 성공 True"""
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    class SHFILEOPSTRUCTW(ctypes.Structure):
+        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR),
+                    ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wintypes.BOOL),
+                    ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
+    op = SHFILEOPSTRUCTW()
+    op.wFunc = 3                                  # FO_DELETE
+    op.pFrom = os.path.abspath(path) + "\0\0"
+    op.fFlags = 0x40 | 0x10 | 0x04 | 0x400        # ALLOWUNDO | NOCONFIRMATION | SILENT | NOERRORUI
+    try:
+        r = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+    except Exception:
+        return False
+    return r == 0 and not op.fAnyOperationsAborted and not os.path.exists(path)
+
+
+def trash_removed(base):
+    """.remove.json 에 적힌 배경 폴더를 휴지통으로. 못 지운 건 목록에 남겨 다음에 다시. → 지운 개수"""
+    ids = local_removed(base)
+    if not ids:
+        return 0
+    left, n = [], 0
+    for i in sorted(ids):
+        p = os.path.join(base, i)
+        if not os.path.isdir(p):
+            continue
+        if _to_recycle(p):
+            n += 1
+        else:
+            left.append(i)
+    try:
+        json.dump(left, open(os.path.join(base, ".remove.json"), "w", encoding="utf-8"))
+    except OSError:
+        pass
+    return n
+
+
 def read_project(folder):
     """월페이퍼 엔진 project.json → 항목 (못 읽으면 None)"""
     pj = os.path.join(folder, "project.json")
@@ -104,8 +156,9 @@ def scan_folder(folder, src="my", depth=2):
         names = sorted(os.listdir(folder))
     except OSError:
         return out
+    gone = local_removed(folder)
     for n in names:
-        if n.startswith("."):                     # .engine_assets 같은 숨은 폴더는 배경이 아님
+        if n.startswith(".") or n in gone:        # .engine_assets 같은 숨은 폴더·지우기로 한 배경은 빼고
             continue
         p = os.path.join(folder, n)
         if os.path.isdir(p):

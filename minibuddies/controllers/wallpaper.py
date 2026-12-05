@@ -107,6 +107,10 @@ class WallpaperController:
 
     def _wall_boot2(self):
         w = self.wcfg()
+        try:                                       # 지우기로 한 배경 → 휴지통 (배경 틀기 전에)
+            lib.trash_removed(lib.my_folder(BASE))
+        except Exception:
+            pass
         if w.get("on") and (w.get("mon") or w.get("span")):
             self.wall_apply_all()
         self.wall_engine_import()
