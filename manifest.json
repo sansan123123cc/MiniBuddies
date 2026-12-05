@@ -1,6 +1,6 @@
 {
-"build": 29941538,
-"version": "26.12.06.0238",
+"build": 29941579,
+"version": "26.12.06.0319",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -23754,7 +23754,7 @@
 "minibuddies/pets/animation.py": "cd11c37383da01fbff54b38e8e62cd15aeddf0c4efcbecf7402ec3e5b4a24a8b",
 "minibuddies/pets/buddy.py": "ba85862b339ff4308b5ea3c123c470525afc356e81ab7a9f1ff7ca769cbdb777",
 "minibuddies/pets/input.py": "3a2f746be44283fcdf366c32f74b161c2562c26dc498b5eda07ff51a208f3564",
-"minibuddies/pets/movement.py": "2877701f4a4db97e9a9345444683896e3150e4e6fafa8c240ed13aa09b307312",
+"minibuddies/pets/movement.py": "91da8b1533b382f41257a913ddf06aa247f9fbc01851a4756fc769755aa0eec9",
 "minibuddies/plugins/__init__.py": "f0d15a5ebc59a11d7aeca815b17daf4380c83a10ecbc585d1b0477afa110d206",
 "minibuddies/plugins/actions.py": "bf814317faff3f4d2513d249b8417b11c14e0e6d6a8353a5e935a430a65eb2cc",
 "minibuddies/plugins/interactions.py": "306191619302cfcf7dfedb4c995379b542648756cc6dd33b0a7ee8cfb5ab9d11",
