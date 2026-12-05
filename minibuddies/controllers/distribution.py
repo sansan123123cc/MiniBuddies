@@ -80,15 +80,38 @@ class DistributionController:
                     self.force_say(random.choice(self.buddies), text, None if sticky else 6)
             self.uiq.put(f)
 
+        box = {}                                       # 진행 창 (UI 스레드에서만 만들고 고침)
+
+        def ui(fn):
+            self.uiq.put(fn)
+
+        def win():
+            if "w" not in box:
+                from minibuddies.ui.update_progress import UpdateProgress
+                box["w"] = UpdateProgress()
+                self.upd_win = box["w"]
+            return box["w"]
+
+        if not quiet:
+            ui(lambda: win().set_stage("check"))
+
+        def progress(done, total):
+            ui(lambda: win().set_progress(done, total))
+
         def work():
             ok = False
             try:
                 remote, msg = upd_check()
                 if remote:
-                    say("새 버전이 나왔어! 받는 중이야~ (v%s)" % remote.get("version", remote.get("build")))
-                    n = upd_apply(remote)
-                    msg = "업데이트 완료! v%s (파일 %d개)" % (remote.get("version", remote.get("build")), n)
+                    ver = remote.get("version", remote.get("build"))
+                    say("새 버전이 나왔어! 받는 중이야~ (v%s)" % ver)
+                    ui(lambda: (win().set_version(ver), win().set_stage("download", "받는 동안에도 펫은 놀아요 · 다 받으면 잠깐 껐다 켜져요")))
+                    n = upd_apply(remote, progress=progress)
+                    msg = "업데이트 완료! v%s (파일 %d개)" % (ver, n)
+                    ui(lambda: win().set_stage("restart", "파일 %d개를 바꿨어요" % n))
                     ok = True
+                elif not quiet:
+                    ui(lambda m=msg: (win().set_stage("done", m), QTimer.singleShot(4000, win().close)))
                 self.upd_msg = msg
                 self.ask_log("update: " + msg)
                 if ok:
@@ -101,6 +124,7 @@ class DistributionController:
                     say(msg)
             except Exception as e:
                 self.upd_msg = f"업데이트 실패: {e}"
+                ui(lambda m=str(e): win().set_stage("fail", m + " — 다음에 하면 받던 데서 이어 받아요"))
                 self.ask_log("update error: %s" % e)
                 if not quiet:
                     say(self.upd_msg)
