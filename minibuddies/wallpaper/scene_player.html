@@ -463,7 +463,7 @@ function stepParticles(sys, dt) {
   const ops = pj.operator || [];
   for (const p of sys.ps) {
     p.age += dt; const f = Math.min(1, p.age / p.life);
-    p.a = p.a0; p.size = p.size0;
+    p.a = p.a0; p.size = p.size0; p.cm = null;
     for (const op of ops) {
       switch (op.name) {
         case "movement": { const g = v3(op.gravity, [0, 0, 0]); const dr = +op.drag || 0;
@@ -483,6 +483,8 @@ function stepParticles(sys, dt) {
         case "turbulence": { const sp = ((op.speedmin ?? 100) + (op.speedmax ?? 200)) / 2, sc = op.scale ?? 0.005, m = v3(op.mask, [1, 1, 0]);
           const n1 = Math.sin(p.x * sc * 7 + p.age * 1.3 + p.ph), n2 = Math.cos(p.y * sc * 7 + p.age * 1.1 + p.ph);
           p.vx += n1 * sp * dt * m[0]; p.vy += n2 * sp * dt * m[1]; break; }
+        case "colorchange": { const st = op.starttime ?? 0, et = op.endtime ?? 1, sv = v3(op.startvalue, [1, 1, 1]), ev = v3(op.endvalue, [1, 1, 1]);
+          const k = Math.min(1, Math.max(0, (f - st) / Math.max(1e-3, et - st))); p.cm = [0, 1, 2].map(i => sv[i] + (ev[i] - sv[i]) * k); break; }
         case "angularmovement": { p.av += (v3(op.force, [0, 0, 0])[2]) * dt; break; }
       }
     }
@@ -503,7 +505,10 @@ function drawParticles(sys) {
       const x = sys.origin[0] + lx * cs - ly * sn, y = sys.origin[1] + lx * sn + ly * cs;
       let hw = p.size / 2 * Math.abs(sys.scale[0]), hh = hw;
       let ax = Math.cos(p.rot), ay = Math.sin(p.rot);
-      if (trail) {                                            // 꼬리: 속도 방향으로 늘림
+      if (trail && rend.name === "ropetrail") {             // 줄 꼬리: 지나온 자리만큼만 보이는 가는 줄 (거의 안 움직이면 거의 안 보임 — 엔진과 같게)
+        const sp = Math.hypot(p.vx, p.vy); if (sp > 1e-3) { ax = p.vx / sp; ay = p.vy / sp; }
+        const half = hw; hw = Math.max(1, Math.min(sp * 0.3, half)); hh = half * 0.15;
+      } else if (trail) {                                     // 꼬리: 속도 방향으로 늘림
         const sp = Math.hypot(p.vx, p.vy); if (sp > 1e-3) { ax = p.vx / sp; ay = p.vy / sp; }
         hw = Math.max(hw, Math.min(sp * (rend.length ?? 0.05) * 0.5, (rend.maxlength ?? 1e9) * hw));
       }
@@ -514,7 +519,8 @@ function drawParticles(sys) {
         hh = hw * (F.h / Math.max(1, F.w));
       }
       const ob = sys.over || 1;
-      const c = [p.col[0] * sys.colorn[0] * ob, p.col[1] * sys.colorn[1] * ob, p.col[2] * sys.colorn[2] * ob, Math.max(0, Math.min(1, p.a))];
+      const cm = p.cm || [1, 1, 1];
+      const c = [p.col[0] * sys.colorn[0] * ob * cm[0], p.col[1] * sys.colorn[1] * ob * cm[1], p.col[2] * sys.colorn[2] * ob * cm[2], Math.max(0, Math.min(1, p.a))];
       const bx = ax * hw, by = ay * hw, px = -ay * hh, py = ax * hh;
       const P = [[x - bx + px, y - by + py, u0, v0], [x + bx + px, y + by + py, u1, v0], [x - bx - px, y - by - py, u0, v1],
                  [x + bx + px, y + by + py, u1, v0], [x + bx - px, y + by - py, u1, v1], [x - bx - px, y - by - py, u0, v1]];
