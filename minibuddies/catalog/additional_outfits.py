@@ -162,11 +162,11 @@ OUTFIT_LINES["marian@lastaffection"] = OUTFIT_LINES.get("marian@lastaffection", 
 SHOOT_LINES["marian@lastaffection"] = ("드레스 차림이라도 지켜 드릴게요.", "기도하는 동안… 잠깐만 기다려 주세요.", "이 행복, 아무도 못 빼앗아요!", "다친 데 없죠, 지휘관?")
 
 # ── LD 모음(테스트): 원화 비율 그대로 만든 큰 캐릭터 (SD 꼬마와 별개 캐릭터, chars/<이름>_ld) ──
-SQUADS["ldtest"] = ["marian_ld", "dorothy_ld"]
+SQUADS["ldtest"] = ["marian_ld", "dorothy_ld", "dorothy_gem"]
 SQUAD_NAME["ldtest"] = "LD 모음(테스트)"
 FRANCHISE.insert(0, ("LD 모음(테스트)", ["ldtest"]))                 # LD 그룹은 맨 위
 _ld_rest = {k: v for k, v in SQUADS.items() if k != "ldtest"}
-SQUADS.clear(); SQUADS["ldtest"] = ["marian_ld", "dorothy_ld"]; SQUADS.update(_ld_rest)
+SQUADS.clear(); SQUADS["ldtest"] = ["marian_ld", "dorothy_ld", "dorothy_gem"]; SQUADS.update(_ld_rest)
 DEFAULT_CALL["ldtest"] = "지휘관"
 CHAR_CALL["marian_ld"] = CHAR_CALL.get("marian", "지휘관")
 CHAR_BIO["marian_ld"] = ("마리안 : 퀸의 웨딩 코스튬 '라스트 어펙션'을 원화 비율 그대로 옮긴 LD 테스트 캐릭터. "
@@ -176,10 +176,14 @@ CHAR_CALL["dorothy_ld"] = CHAR_CALL.get("dorothy", "귀하")
 CHAR_BIO["dorothy_ld"] = ("필그림 도로시를 게임 원본 스파인 그대로 옮긴 LD 테스트 캐릭터. 분홍 긴 머리에 흰 드레스 차림으로 제자리에서 대기하고, "
                           "누르면 흰 기계 날개와 갑옷을 펼쳐 무장했다가 빛과 함께 다시 드레스로 돌아옴. 말투와 성격은 도로시 그대로(귀하, 우아한 존댓말 속 냉소).")
 TOUCH_LINES["dorothy_ld"] = TOUCH_LINES.get("dorothy")
-LD_ALIAS = {"marian_ld": ("marian@lastaffection", "marian"), "dorothy_ld": ("dorothy@basic", "dorothy")}     # 대사는 원래 캐릭터 것을 빌려 씀 (모습별 → 캐릭터 순)
+CHAR_CALL["dorothy_gem"] = CHAR_CALL.get("dorothy", "귀하")
+CHAR_BIO["dorothy_gem"] = ("필그림 도로시 LD 원화를 제미니 영상으로 움직여 만든 테스트 캐릭터. 분홍 긴 머리에 흰 드레스 차림으로 숨 쉬고 눈 깜빡이며 대기하고, "
+                           "가끔 옆으로 걸어 다님. 말투와 성격은 도로시 그대로(귀하, 우아한 존댓말 속 냉소).")
+TOUCH_LINES["dorothy_gem"] = TOUCH_LINES.get("dorothy")
+LD_ALIAS = {"marian_ld": ("marian@lastaffection", "marian"), "dorothy_ld": ("dorothy@basic", "dorothy"), "dorothy_gem": ("dorothy@basic", "dorothy")}     # 대사는 원래 캐릭터 것을 빌려 씀 (모습별 → 캐릭터 순)
 
 # ── MMD 모음(테스트): MMD 3D 모델을 툰 렌더로 뽑은 큰 캐릭터 (chars/<이름>_mmd). LD 그룹보다 위 ──
-MMD_TEST = ["rapi_mmd", "anis_mmd", "marian_mmd", "alice_mmd", "diesel_mmd", "xiaoyu_mmd"]
+MMD_TEST = ["rapi_mmd", "anis_mmd", "marian_mmd", "alice_mmd", "diesel_mmd", "xiaoyu_mmd", "cyrene_mmd"]
 SQUAD_NAME["mmdtest"] = "MMD 모음(테스트)"
 FRANCHISE.insert(0, ("MMD 모음(테스트)", ["mmdtest"]))               # MMD 그룹이 맨 위, 그 아래 LD
 _mmd_rest = {k: v for k, v in SQUADS.items() if k != "mmdtest"}
@@ -211,6 +215,9 @@ CHAR_BIO["xiaoyu_mmd"] = ("도산소옥(아주르 프로밀리아). 청화향에
                           "발랄하고 다정한 반말('난 도산소옥이라고 해!', '~야', '~지!'). 여우 귀와 큰 흰 꼬리, 부채. MMD 3D 모델 테스트 캐릭터. 누르면 볼에 손을 대고 꼬리를 살랑거림.")
 THINK_LINES["xiaoyu_mmd"] = ["음~ 인연의 실을 따라가 보는 중이야!", "잠깐만, 여우선인한테 맡겨 둬!"]
 ASK_HELLO["xiaoyu_mmd"] = ["불렀어? 이것도 분명 운명적인 인연이야!", "헤헤, 무슨 고민 있어? 소옥이가 들어 줄게!"]
+CHAR_CALL["cyrene_mmd"] = "개척자"
+CHAR_BIO["cyrene_mmd"] = ("키레네(붕괴: 스타레일). 분홍 긴 머리에 흰 드레스, 별빛이 반짝이는 보랏빛 치마 차림. MMD 3D 모델 테스트 캐릭터. "
+                          "제자리에서 숨 쉬며 대기하고 가끔 옆으로 걸어 다님. 상냥하고 차분한 존댓말.")
 CRY_LINES.update({"alice_mmd": ["토끼 씨… 저 혼자 두고 가시면 싫어요…", "(훌쩍) 행복의 세계가 멀어졌어요…"],
                   "diesel_mmd": ["후후… 딸기 사탕으로도 안 되는 날이 있네요.", "(훌쩍)… 괜찮아요, 금방 웃을게요."],
                   "xiaoyu_mmd": ["흐잉… 꼬리까지 축 처졌어.", "(훌쩍) 인연에도 끝은 있는 법이랬는데…"]})
