@@ -15,7 +15,7 @@ from PyQt5.QtCore import QObject, QSize, Qt, pyqtSignal
 from PyQt5.QtGui import QIcon, QPixmap
 from PyQt5.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-    QMessageBox, QPushButton, QSizePolicy, QVBoxLayout,
+    QMessageBox, QPushButton, QStyledItemDelegate, QVBoxLayout,
 )
 
 from minibuddies.authoring.archive import inspect_archive, load_archive
@@ -229,103 +229,229 @@ class _Relay(QObject):
     done = pyqtSignal(object, object, object)
 
 
+class _CardDelegate(QStyledItemDelegate):
+    """창작마당 격자 칸: 큰 그림 + 이름 + 만든 사람·받기 수 + 상태 배지 (월페이퍼 엔진 창작마당처럼)"""
+    W, H = 150, 196
+
+    def __init__(self, panel):
+        super().__init__(panel)
+        self.panel = panel
+
+    def sizeHint(self, option, index):
+        return QSize(self.W, self.H)
+
+    def paint(self, p, option, index):
+        from PyQt5.QtGui import QColor, QFont, QPainterPath, QPen
+        from PyQt5.QtCore import QRectF
+        from PyQt5.QtWidgets import QStyle
+        pack = index.data(Qt.UserRole) or {}
+        badge = index.data(Qt.UserRole + 1) or ""
+        sub = index.data(Qt.UserRole + 2) or ""
+        r = QRectF(option.rect).adjusted(4, 4, -4, -4)
+        p.save(); p.setRenderHint(p.Antialiasing)
+        sel = bool(option.state & QStyle.State_Selected)
+        hov = bool(option.state & QStyle.State_MouseOver)
+        path = QPainterPath(); path.addRoundedRect(r, 10, 10)
+        p.fillPath(path, QColor("#fff3f8" if sel else "white"))
+        p.setPen(QPen(QColor("#e86a9b" if sel or hov else "#f3d3e1"), 2 if sel else 1.2)); p.drawPath(path)
+        img = QRectF(r.left() + 6, r.top() + 6, r.width() - 12, r.width() - 12)
+        big = self.panel.big.get(pack.get("id"))
+        clip = QPainterPath(); clip.addRoundedRect(img, 8, 8)
+        p.setClipPath(clip)
+        p.fillRect(img, QColor("#fbe3ee"))
+        if big is not None and not big.isNull():
+            sc = big.scaled(int(img.width()), int(img.height()), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            p.drawPixmap(int(img.left() - (sc.width() - img.width()) / 2), int(img.top() - (sc.height() - img.height()) / 2), sc)
+        else:
+            p.setPen(QColor("#d99ab8")); f = QFont(option.font); f.setPointSize(22); p.setFont(f)
+            p.drawText(img, Qt.AlignCenter, {"character": "🧸", "skin": "👗", "plugin": "🧩"}.get(pack.get("kind"), "📦"))
+        p.setClipping(False)
+        if badge:
+            f = QFont(option.font); f.setPointSize(8); f.setBold(True); p.setFont(f)
+            bw = p.fontMetrics().horizontalAdvance(badge) + 12
+            br = QRectF(img.right() - bw - 4, img.top() + 4, bw, 18)
+            bp = QPainterPath(); bp.addRoundedRect(br, 9, 9)
+            p.fillPath(bp, QColor({"업데이트": "#f08a24", "내 팩": "#5b7fd6"}.get(badge, "#e86a9b")))
+            p.setPen(QColor("white")); p.drawText(br, Qt.AlignCenter, badge)
+        f = QFont(option.font); f.setBold(True); p.setFont(f); p.setPen(QColor("#4a3a44"))
+        tr = QRectF(r.left() + 8, img.bottom() + 4, r.width() - 16, 18)
+        p.drawText(tr, Qt.AlignLeft | Qt.AlignVCenter, p.fontMetrics().elidedText(pack.get("name", pack.get("id", "")), Qt.ElideRight, int(tr.width())))
+        f = QFont(option.font); f.setPointSize(8); p.setFont(f); p.setPen(QColor("#a08494"))
+        sr = QRectF(r.left() + 8, tr.bottom(), r.width() - 16, 16)
+        p.drawText(sr, Qt.AlignLeft | Qt.AlignVCenter, p.fontMetrics().elidedText(sub, Qt.ElideRight, int(sr.width())))
+        p.restore()
+
+
+MARKET_QSS = """
+QPushButton#mtab{border:none;border-bottom:3px solid transparent;background:transparent;color:#8a6a7a;font-weight:bold;
+  padding:6px 14px;min-height:0;font-size:10.5pt;}
+QPushButton#mtab:checked{color:#c8467e;border-bottom-color:#e86a9b;}
+QFrame#mside{background:white;border:1px solid #f3d3e1;border-radius:10px;}
+QFrame#mdet{background:white;border:1px solid #f3d3e1;border-radius:10px;}
+QLabel#mname{font-size:12pt;font-weight:bold;color:#4a3a44;}
+QLabel#mmeta{color:#a08494;}
+QLabel#mhead{color:#c8467e;font-weight:bold;}
+QListWidget#mgrid{background:transparent;border:none;outline:0;}
+"""
+
+
 class MarketPanel(QGroupBox):
     installed = pyqtSignal()
 
     def __init__(self, app, parent=None):
         super().__init__("창작마당", parent)
+        from PyQt5.QtWidgets import QButtonGroup, QFrame, QGridLayout, QRadioButton
         self.app = app
         self.base = Path(app.content_root).parent
         self.packs = []
         self.icons = {}
+        self.big = {}                             # 팩 → 큰 미리보기 그림 (격자·자세히)
         self.loaded = False
         self.busy = False
+        self.view = "browse"                      # browse 둘러보기 | have 받은 팩 | mine 내가 올린 팩
         self.relay = _Relay(self)
         self.relay.done.connect(self.finished)
-        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        self.setStyleSheet(MARKET_QSS)
 
-        intro = QLabel("다른 사람이 만든 팩을 받아 쓰거나, 에디터에서 내보낸 내 팩(.mbpack)을 올려 함께 나눠요. "
-                       "올리면 바로 목록에 올라가요.")
-        intro.setWordWrap(True)
+        # ── 위: 탭 (받은 팩 · 둘러보기 · 내가 올린 팩) + 찾기 ──
+        tabs = QHBoxLayout(); tabs.setSpacing(2)
+        self.view_group = QButtonGroup(self)
+        self.view_btns = {}
+        for key, label in (("browse", "둘러보기"), ("have", "받은 팩"), ("mine", "내가 올린 팩")):
+            b = QPushButton(label); b.setObjectName("mtab"); b.setCheckable(True); b.setChecked(key == "browse"); b.setAutoDefault(False)
+            b.clicked.connect(lambda _=False, k=key: self.set_view(k))
+            self.view_group.addButton(b); self.view_btns[key] = b; tabs.addWidget(b)
+        tabs.addStretch(1)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("이름·만든 사람 검색")
+        self.search.setPlaceholderText("🔍 이름·만든 사람 검색")
+        self.search.setFixedWidth(260)
         self.search.textChanged.connect(self.fill)
-        self.kind = QComboBox()
+        tabs.addWidget(self.search)
+        self.refresh_button = QPushButton("↻ 새로고침")
+        self.refresh_button.setAutoDefault(False)
+        self.refresh_button.clicked.connect(lambda: self.load())
+        tabs.addWidget(self.refresh_button)
+
+        # ── 왼쪽: 거르기 (월페이퍼 엔진 창작마당 왼쪽 칸처럼) ──
+        side = QFrame(); side.setObjectName("mside"); side.setFixedWidth(190)
+        sv = QVBoxLayout(side); sv.setContentsMargins(10, 10, 10, 10); sv.setSpacing(6)
+        self.kind = QComboBox()                   # 예전 콤보 (테스트·다른 코드가 씀) — 화면엔 라디오로
         for key, label in KIND_FILTER:
             self.kind.addItem(label, key)
         self.kind.currentIndexChanged.connect(self.fill)
+        self.kind.hide()
+        sv.addWidget(QLabel("<b style='color:#c8467e'>종류</b>"))
+        self.kind_radios = []
+        for i, (key, label) in enumerate(KIND_FILTER):
+            rb = QRadioButton(label); rb.setChecked(i == 0)
+            rb.toggled.connect(lambda on, i=i: on and self.kind.setCurrentIndex(i))
+            sv.addWidget(rb); self.kind_radios.append(rb)
+        sv.addSpacing(6)
+        sv.addWidget(QLabel("<b style='color:#c8467e'>정렬</b>"))
+        self.sort = QComboBox()
+        for key, label in SORTS:
+            self.sort.addItem(label, key)
+        self.sort.currentIndexChanged.connect(self.fill)
+        sv.addWidget(self.sort)
+        sv.addWidget(QLabel("<b style='color:#c8467e'>숫자 볼 기간</b>"))
         self.period = QComboBox()                 # 조회·받기 숫자를 볼 기간
         for key, label in PERIODS:
             self.period.addItem(label, key)
         self.period.setToolTip("목록에 보이는 조회·받기 숫자의 기간")
         self.period.currentIndexChanged.connect(self.fill)
-        self.sort = QComboBox()
-        for key, label in SORTS:
-            self.sort.addItem(label, key)
-        self.sort.currentIndexChanged.connect(self.fill)
-        self.refresh_button = QPushButton("새로고침")
-        self.refresh_button.setAutoDefault(False)
-        self.refresh_button.clicked.connect(lambda: self.load())
-        top = QHBoxLayout()
-        top.addWidget(self.search, 1)
-        top.addWidget(self.kind)
-        top.addWidget(self.period)
-        top.addWidget(self.sort)
-        top.addWidget(self.refresh_button)
+        sv.addWidget(self.period)
+        sv.addStretch(1)
+        self.upload_button = QPushButton("⬆ 내 팩 올리기…")
+        self.upload_button.clicked.connect(self.upload_pack)
+        self.upload_button.setAutoDefault(False)
+        sv.addWidget(self.upload_button)
+        hint = QLabel("에디터에서 내보낸 .mbpack 을 올리면 바로 목록에 올라가요.")
+        hint.setWordWrap(True); hint.setStyleSheet("color:#a08494;font-size:8.5pt;")
+        sv.addWidget(hint)
 
-        self.list = QListWidget()
-        self.list.setIconSize(QSize(56, 56))
-        self.list.setMinimumHeight(200)
-        self.list.setMaximumHeight(320)
-        self.list.setAlternatingRowColors(True)
-        self.list.setStyleSheet(
-            "QListWidget{background:white;alternate-background-color:#fff8fb;border:1px solid #f0c3d6;border-radius:8px;}"
-            "QListWidget::item{padding:4px 6px;}"
-            "QListWidget::item:selected{background:#ffd6ea;color:#7a2350;}")
+        # ── 가운데: 큰 그림 격자 ──
+        self.list = QListWidget(); self.list.setObjectName("mgrid")
+        self.list.setViewMode(QListWidget.IconMode); self.list.setResizeMode(QListWidget.Adjust)
+        self.list.setMovement(QListWidget.Static); self.list.setUniformItemSizes(True); self.list.setSpacing(2)
+        self.list.setMouseTracking(True)
+        self.list.setItemDelegate(_CardDelegate(self))
+        self.list.setMinimumHeight(420)
         self.list.currentItemChanged.connect(self.selection_changed)
         self.list.itemDoubleClicked.connect(lambda _item: self.install_selected())
         self.list.itemClicked.connect(self.count_view)
+        self.empty = QLabel("아직 올라온 팩이 없어요. 첫 번째로 올려 보세요!")
+        self.empty.setAlignment(Qt.AlignCenter); self.empty.setStyleSheet("color:#a07890;padding:20px;")
+        self.empty.hide()
+
+        # ── 오른쪽: 자세히 ──
+        det = QFrame(); det.setObjectName("mdet"); det.setFixedWidth(300)
+        dv = QVBoxLayout(det); dv.setContentsMargins(12, 12, 12, 12); dv.setSpacing(6)
+        self.det_pic = QLabel(); self.det_pic.setFixedSize(276, 200); self.det_pic.setAlignment(Qt.AlignCenter)
+        self.det_pic.setStyleSheet("background:#fbe3ee;border-radius:8px;")
+        dv.addWidget(self.det_pic)
+        self.det_name = QLabel(); self.det_name.setObjectName("mname"); self.det_name.setWordWrap(True); dv.addWidget(self.det_name)
+        self.det_meta = QLabel(); self.det_meta.setObjectName("mmeta"); self.det_meta.setWordWrap(True); dv.addWidget(self.det_meta)
+        self.install_button = QPushButton("받아서 설치")
+        self.install_button.clicked.connect(self.install_selected)
+        self.install_button.setDefault(False); self.install_button.setAutoDefault(False)
+        self.install_button.setStyleSheet("QPushButton{background:#e86a9b;color:white;border:none;border-radius:8px;padding:7px;font-weight:bold;}"
+                                          "QPushButton:disabled{background:#f3c6d8;}")
+        dv.addWidget(self.install_button)
+        self.stats = QGridLayout(); self.stats.setSpacing(2)
+        self.stat_labels = {}
+        for c, head in enumerate(("", "조회", "받기")):
+            lb = QLabel(f"<span style='color:#a08494'>{head}</span>"); self.stats.addWidget(lb, 0, c)
+        for r, (key, label) in enumerate((("1", "오늘"), ("7", "7일"), ("30", "30일"), ("all", "전체")), 1):
+            self.stats.addWidget(QLabel(f"<span style='color:#a08494'>{label}</span>"), r, 0)
+            a, b = QLabel(), QLabel(); self.stats.addWidget(a, r, 1); self.stats.addWidget(b, r, 2)
+            self.stat_labels[key] = (a, b)
+        dv.addLayout(self.stats)
+        dh = QLabel("설명"); dh.setObjectName("mhead"); dv.addWidget(dh)
         self.detail = QLabel()
         self.detail.setWordWrap(True)
         self.detail.setTextFormat(Qt.PlainText)
         self.detail.setStyleSheet("color:#6b4a5a;")
-        self.empty = QLabel("아직 올라온 팩이 없어요. 첫 번째로 올려 보세요!")
-        self.empty.hide()
-
-        self.install_button = QPushButton("받아서 설치")
-        self.install_button.clicked.connect(self.install_selected)
+        self.detail.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        dv.addWidget(self.detail, 1)
+        row = QHBoxLayout()
         self.report_button = QPushButton("신고…")
         self.report_button.clicked.connect(self.report_selected)
         self.remove_button = QPushButton("내 팩 내리기…")
         self.remove_button.clicked.connect(self.remove_selected)
+        for button in (self.report_button, self.remove_button):
+            button.setAutoDefault(False); row.addWidget(button)
+        dv.addLayout(row)
+
+        body = QHBoxLayout()
+        body.addWidget(side)
+        mid = QVBoxLayout(); mid.addWidget(self.list, 1); mid.addWidget(self.empty)
+        body.addLayout(mid, 1)
+        body.addWidget(det)
+
+        # ── 아래: 업데이트 ──
         self.update_all_button = QPushButton("모두 업데이트")
         self.update_all_button.clicked.connect(self.update_all)
+        self.update_all_button.setAutoDefault(False)
         self.auto_update = QCheckBox("받은 팩 새 판 나오면 알아서 업데이트")
         self.auto_update.setChecked(auto_enabled(app.cfg))
         self.auto_update.toggled.connect(self.set_auto_update)
-        self.upload_button = QPushButton("내 팩 올리기…")
-        self.upload_button.clicked.connect(self.upload_pack)
-        buttons = QHBoxLayout()
-        for button in (self.install_button, self.update_all_button, self.report_button, self.remove_button):
-            button.setAutoDefault(False)
-            buttons.addWidget(button)
-        buttons.addStretch(1)
-        self.upload_button.setAutoDefault(False)
-        buttons.addWidget(self.upload_button)
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.PlainText)
+        bottom = QHBoxLayout()
+        bottom.addWidget(self.status, 1); bottom.addWidget(self.auto_update); bottom.addWidget(self.update_all_button)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(intro)
-        layout.addLayout(top)
-        layout.addWidget(self.list)
-        layout.addWidget(self.empty)
-        layout.addWidget(self.detail)
-        layout.addLayout(buttons)
-        layout.addWidget(self.auto_update)
-        layout.addWidget(self.status)
+        layout.addLayout(tabs)
+        layout.addLayout(body, 1)
+        layout.addLayout(bottom)
         self.selection_changed()
+
+    def set_view(self, key):
+        self.view = key
+        for k, b in self.view_btns.items():
+            b.setChecked(k == key)
+        self.fill()
 
     # ── 공통 ──
     def show_status(self, text):
@@ -392,19 +518,27 @@ class MarketPanel(QGroupBox):
         self.upload_button.setEnabled(not self.busy)
         self.refresh_button.setEnabled(not self.busy)
         if pack:
-            lines = [pack.get("description") or "설명 없음"]
-            extra = [f"팩 ID {pack['id']}", f"{pack.get('size', 0) / 1024 / 1024:.1f}MB"]
+            extra = [PACK_KINDS.get(pack.get("kind"), pack.get("kind", "")), pack.get("author") or "만든 사람 없음",
+                     f"{pack.get('size', 0) / 1024 / 1024:.1f}MB"]
             if pack.get("kind") == "skin" and pack.get("target"):
                 extra.append(f"대상 {pack['target']}")
             if pack.get("version", 1) > 1:
                 extra.append(f"{pack['version']}번째 판")
-            lines.append(" · ".join(extra))
-            counts = [f"{label} 조회 {pack_stats(pack, key)[0]} · 받기 {pack_stats(pack, key)[1]}"
-                      for key, label in (("1", "오늘"), ("7", "7일"), ("30", "30일"), ("all", "전체"))]
-            lines.append("  |  ".join(counts))
-            self.detail.setText("\n".join(lines))
+            self.det_name.setText(pack.get("name", pack["id"]))
+            self.det_meta.setText(" · ".join(extra) + f"\n팩 ID {pack['id']}")
+            self.detail.setText(pack.get("description") or "설명 없음")
+            for key, (a, b) in self.stat_labels.items():
+                v, d = pack_stats(pack, key); a.setText(str(v)); b.setText(str(d))
+            big = self.big.get(pack["id"])
+            if big is not None and not big.isNull():
+                self.det_pic.setPixmap(big.scaled(276, 200, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            else:
+                self.det_pic.setPixmap(QPixmap()); self.det_pic.setText({"character": "🧸", "skin": "👗", "plugin": "🧩"}.get(pack.get("kind"), "📦"))
         else:
-            self.detail.setText("")
+            self.det_name.setText("팩을 골라 보세요"); self.det_meta.setText(""); self.detail.setText("")
+            self.det_pic.setPixmap(QPixmap()); self.det_pic.setText("")
+            for a, b in self.stat_labels.values():
+                a.setText(""); b.setText("")
 
     # ── 목록 ──
     def ensure_loaded(self):
@@ -448,6 +582,7 @@ class MarketPanel(QGroupBox):
             pixmap = QPixmap()
             if pixmap.loadFromData(data):
                 self.icons[key] = (stamp, QIcon(pixmap.scaled(56, 56, Qt.KeepAspectRatio, Qt.SmoothTransformation)))
+                self.big[key] = pixmap
         self.fill()
 
     def fill(self, *_):
@@ -469,6 +604,10 @@ class MarketPanel(QGroupBox):
         for pack in packs:
             if kind and pack.get("kind") != kind:
                 continue
+            if self.view == "have" and pack["id"] not in have:
+                continue
+            if self.view == "mine" and pack.get("by") != mine:
+                continue
             if words and words not in f"{pack.get('name', '')} {pack.get('author', '')} {pack['id']}".casefold():
                 continue
             views, downs = pack_stats(pack, period)
@@ -482,6 +621,10 @@ class MarketPanel(QGroupBox):
                 tags.append("내 팩")
             item = QListWidgetItem(f"{pack.get('name', pack['id'])}\n" + " · ".join(tags))
             item.setData(Qt.UserRole, pack)
+            item.setData(Qt.UserRole + 1, "업데이트" if pack["id"] in updates else ("내 팩" if pack.get("by") == mine else
+                                                                                ("설치됨" if pack["id"] in have else "")))
+            item.setData(Qt.UserRole + 2, f"{pack.get('author') or '만든 사람 없음'} · 받기 {downs}")
+            item.setToolTip(pack.get("name", pack["id"]) + "\n" + " · ".join(tags))
             if pack["id"] in self.icons:
                 item.setIcon(self.icons[pack["id"]][1])
             self.list.addItem(item)
@@ -489,7 +632,9 @@ class MarketPanel(QGroupBox):
                 self.list.setCurrentItem(item)
         if self.list.currentItem() is None and self.list.count():
             self.list.setCurrentRow(0)
-        self.empty.setVisible(self.loaded and not self.packs)
+        self.empty.setText({"have": "받은 팩이 아직 없어요. 둘러보기에서 골라 받아 보세요.",
+                            "mine": "내가 올린 팩이 없어요. 왼쪽 아래 '내 팩 올리기'로 올려 보세요."}.get(self.view, "아직 올라온 팩이 없어요. 첫 번째로 올려 보세요!"))
+        self.empty.setVisible(self.loaded and self.list.count() == 0)
         self.selection_changed()
 
     # ── 받아서 설치 ──

@@ -181,9 +181,11 @@ class SettingsDialog(CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, Ac
         self.market.installed.connect(self.refresh_packs_after_removal)
         self.installed_packs.removed.connect(self.market.fill)
         self.installed_packs.installed.connect(self.market.fill)
-        editor_layout.addWidget(self.market)
         editor_layout.addStretch()
         tabs.addTab(editor_page, "만들기")
+        market_page = QWidget(); market_layout = QVBoxLayout(market_page)
+        market_layout.addWidget(self.market, 1)
+        tabs.addTab(market_page, "창작마당")
         tabs.addTab(self._stack([("", self.tab_update()),
                                  ("", QLabel("설정은 프로그램 폴더의 settings.json 에 저장돼요."))]), "업데이트")
         # 탭 내용이 길어도 창이 모니터 밖으로 넘치지 않게 — 탭마다 스크롤 영역으로 감싸기
@@ -200,7 +202,7 @@ class SettingsDialog(CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, Ac
             tabs.insertTab(_i, _sa, _t)
         tabs.setCurrentIndex(0)
         tabs.currentChanged.connect(
-            lambda index: (self.installed_packs.refresh(), self.market.ensure_loaded()) if tabs.tabText(index) == "만들기" else None)
+            lambda index: (self.installed_packs.refresh(), self.market.ensure_loaded()) if tabs.tabText(index) in ("만들기", "창작마당") else None)
         ok, cancel, apply_ = QPushButton("확인"), QPushButton("취소"), QPushButton("적용")
         ok.setDefault(True)
         ok.clicked.connect(lambda: (self.apply(), self.close()))
