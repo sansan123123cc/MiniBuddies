@@ -47,6 +47,7 @@ def say(obj):
 class _Files:
     def __init__(self):
         self.dirs = {}           # 키 → 폴더
+        self.status = {}         # 모니터 키 → (받은 시각, {rs, e, t, vw, diag})
         self.port = 0
         self.lock = threading.Lock()
 
@@ -67,6 +68,14 @@ class _Files:
 
             def serve(self, head=False):
                 import mimetypes
+                if self.path.startswith("/st?"):            # 배경 페이지가 보내는 상태 (동영상 재생 중인지)
+                    q = urllib.parse.parse_qs(self.path[4:])
+                    try:
+                        files.status[q.get("k", [""])[0]] = (time.time(), json.loads(q.get("s", ["{}"])[0]))
+                    except Exception:
+                        pass
+                    self.send_response(204); self.end_headers()
+                    return
                 parts = urllib.parse.unquote(self.path.split("?", 1)[0]).lstrip("/").split("/", 2)
                 if len(parts) < 3 or parts[0] != "d" or parts[1] not in files.dirs:
                     return self.send_error(404)
@@ -169,7 +178,7 @@ WE_SHIM = r"""
 """
 
 
-def media_page(item, fit, volume, speed, scheme="http"):
+def media_page(item, fit, volume, speed, scheme="http", key=""):
     """동영상·그림·GIF 를 꽉 채워 보여 주는 작은 페이지 (임시 파일).
     scheme: "http" = 펫 안 작은 웹 서버로 (기본), "file" = file:// 로 (http 가 안 될 때 한 번 더 시도)"""
     t = item.get("type")
@@ -188,31 +197,43 @@ def media_page(item, fit, volume, speed, scheme="http"):
                 'fetch(v.currentSrc||v.src,{headers:{Range:"bytes=0-15"}}).then(function(r){window.__diag+=" fetch "+r.status+" "+r.headers.get("content-type")})'
                 '.catch(function(e){window.__diag+=" fetch-fail "+e})}catch(e){};'
                 'if(document.getElementById("p").src){v.style.display="none";document.getElementById("p").style.display="block"}});'
-                'v.play().catch(function(){v.muted=true;v.play().catch(function(){})});</script>')
+                'v.play().catch(function(){v.muted=true;v.play().catch(function(){})});'
+                # 1.5초마다 재생기에게 상태 알림 (evaluate_js 로 묻지 않음 — 그게 가끔 영영 안 돌아와서 재생기가 굳었음)
+                f'setInterval(function(){{try{{(new Image()).src="http://127.0.0.1:{FILES.port}/st?k={urllib.parse.quote(key)}&s="'
+                '+encodeURIComponent(JSON.stringify({rs:v.readyState,e:v.error&&v.error.code,t:v.currentTime,vw:v.videoWidth,'
+                'p:v.paused,diag:window.__diag||""}))+"&r="+Math.random()}catch(e){}},1500);</script>')
     else:
         body = f'<img src="{src}">'
     doc = ("<!DOCTYPE html><html><head><meta charset='utf-8'><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}"
             f"video,img{{width:100%;height:100%;object-fit:{fitcss};display:block}}</style></head><body>{body}</body></html>")
     d = os.path.join(os.environ.get("TEMP") or "/tmp", "minibuddies_wall")
     os.makedirs(d, exist_ok=True)
-    p = os.path.join(d, f"page_{abs(hash((item.get('id'), fit, volume, speed))) % 10**9}.html")
+    p = os.path.join(d, f"page_{abs(hash((item.get('id'), fit, volume, speed, scheme, key))) % 10**9}.html")
     open(p, "w", encoding="utf-8").write(doc)
     return file_url(p)
 
 
-def js_call(w, code, timeout=2.0):
-    """evaluate_js 가 창이 죽었을 때 영영 안 돌아오는 일이 있어서, 기다리는 시간을 정해 둠"""
-    box = {}
-
-    def run():
+def js_fire(w, code):
+    """기다리지 않고 페이지에 JS 보내기. 창마다 줄 하나 — 하나가 굳어도 재생기 전체는 안 굳음"""
+    if hasattr(w, "run_js"):
         try:
-            box["v"] = w.evaluate_js(code)
-        except Exception as e:
-            box["e"] = e
-    t = threading.Thread(target=run, daemon=True); t.start(); t.join(timeout)
-    if "e" in box:
-        raise box["e"]
-    return box.get("v")
+            return w.run_js(code)
+        except Exception:
+            pass
+    q = getattr(w, "_mb_q", None)
+    if q is None:
+        q = w._mb_q = queue.Queue()
+
+        def run():
+            while True:
+                c = q.get()
+                try:
+                    w.evaluate_js(c)
+                except Exception:
+                    pass
+        threading.Thread(target=run, daemon=True).start()
+    if q.qsize() < 30:                    # 굳어 있으면 쌓지 않음
+        q.put(code)
 
 
 class Host:
@@ -223,6 +244,7 @@ class Host:
         self.q = queue.Queue()
         self.pending = {}        # 모니터 → 마지막 set 명령 (빨리 여러 번 눌러도 마지막 것만 틂)
         self.plock = threading.Lock()
+        self.reloads = {}        # 모니터 → 소식 없어서 다시 불러온 횟수 (새로 고르면 0)
 
     def rect_of(self, mon):
         ms = dw.monitors()
@@ -300,11 +322,11 @@ class Host:
         it = slot["item"]
         if it.get("type") == "web":
             try:
-                js_call(w, WE_SHIM)
+                js_fire(w, WE_SHIM)
                 props = {k: {"value": v} for k, v in (slot.get("props") or {}).items()}
                 if props:
-                    js_call(w, "window.__mbProps(%s)" % json.dumps(props))
-                js_call(w, "window.__mbVolume(%d)" % int(slot.get("volume", 0)))
+                    js_fire(w, "window.__mbProps(%s)" % json.dumps(props))
+                js_fire(w, "window.__mbVolume(%d)" % int(slot.get("volume", 0)))
             except Exception as e:
                 log(f"after_load {e}")
         slot["checked"] = time.time()
@@ -328,17 +350,17 @@ class Host:
                 return self.set(c, retry=False)
             return say({"ok": False, "mon": mon, "why": "창이 안 떠요"})
         slot.update(item=item, props=c.get("props") or {}, volume=int(c.get("volume", 0)), cmd=c, bad=False,
-                    checked=0, loaded_at=time.time(), scheme="http", logged=False)
+                    checked=0, loaded_at=time.time(), scheme="http", logged=False, silent=False)
         t = item.get("type")
         try:
             if t == "web" and item.get("path"):
                 url = file_url(item["path"])
             elif t in ("video", "image", "gif"):
-                url = media_page(item, c.get("fit", "cover"), int(c.get("volume", 0)), float(c.get("speed", 1)))
+                url = media_page(item, c.get("fit", "cover"), int(c.get("volume", 0)), float(c.get("speed", 1)), key=mon)
             else:                               # 장면·앱: 미리보기 그림으로 대신
                 prev = dict(item, type="gif" if item.get("preview", "").lower().endswith(".gif") else "image",
                             path=item.get("preview") or "")
-                url = media_page(prev, c.get("fit", "cover"), 0, 1)
+                url = media_page(prev, c.get("fit", "cover"), 0, 1, key=mon)
             slot["w"].load_url(url)
             if slot.get("hwnd") and dw.parent_of(slot["hwnd"]) != dw.worker_w():
                 dw.attach(slot["hwnd"], rect)
@@ -361,7 +383,7 @@ class Host:
         for k, slot in list(self.wins.items()):
             if mon in (None, k) and slot.get("w") is not None and self.alive(slot):
                 try:
-                    js_call(slot["w"], code, 1.5)
+                    js_fire(slot["w"], code)
                 except Exception:
                     pass
 
@@ -401,35 +423,38 @@ class Host:
                         log(f"watch {mon} 다른 배경 창보다 앞으로")
                 it = slot["item"]
                 if it.get("type") == "video" and not slot.get("bad") and time.time() - slot.get("loaded_at", 0) > 3:
-                    try:
-                        info = js_call(slot["w"], "(function(v){return v?JSON.stringify({rs:v.readyState,e:v.error&&v.error.code,"
-                                                  "t:v.currentTime,vw:v.videoWidth}):null})(document.querySelector('video'))", 1.5)
-                        v = json.loads(info) if info else None
-                    except Exception:
-                        v = None
-                    if v and v.get("e"):
-                        time.sleep(1)
-                        try:
-                            diag = js_call(slot["w"], "window.__diag||''", 1.5)
-                        except Exception:
-                            diag = ""
+                    got, v = FILES.status.get(mon, (0, None))
+                    if got < slot.get("loaded_at", 0):
+                        v = None                      # 아직 새 페이지 소식 없음
+                    if v is None:
+                        n = self.reloads.get(mon, 0)
+                        if time.time() - slot.get("loaded_at", 0) > 15 and not slot.get("silent") and n < 2:
+                            slot["silent"] = True     # 15초 동안 소식이 없으면 페이지를 다시 불러 봄 (두 번까지)
+                            self.reloads[mon] = n + 1
+                            log(f"watch {mon} 페이지 소식 없음 → 다시 불러옴")
+                            self.drop(mon)
+                            self.queue_set(slot["cmd"])
+                        continue
+                    if v.get("e"):
                         c = slot.get("cmd") or {}
-                        log(f"bad {mon} {slot.get('scheme', 'http')} {it.get('title')} {v} {diag} path={it.get('path')!r}")
+                        log(f"bad {mon} {slot.get('scheme', 'http')} {it.get('title')} {v} path={it.get('path')!r}")
                         if slot.get("scheme", "http") == "http" and it.get("path"):
                             slot["scheme"] = "file"; slot["loaded_at"] = time.time()     # 다른 방법으로 한 번 더
                             try:
                                 slot["w"].load_url(media_page(it, c.get("fit", "cover"), int(c.get("volume", 0)),
-                                                              float(c.get("speed", 1)), scheme="file"))
+                                                              float(c.get("speed", 1)), scheme="file", key=mon))
                             except Exception as e:
                                 log(f"retry {e}")
                             continue
                         slot["bad"] = True
                         say({"bad": it.get("id"), "mon": mon, "code": v.get("e")})
-                    elif v and not slot.get("logged"):
+                    elif not slot.get("logged"):
                         slot["logged"] = True
                         log(f"page {mon} {it.get('title')} {v}")
 
-    def queue_set(self, c):
+    def queue_set(self, c, user=False):
+        if user:
+            self.reloads.pop(c["mon"], None)
         with self.plock:
             self.pending[c["mon"]] = c
         self.q.put(("set", c["mon"]))
@@ -467,7 +492,7 @@ class Host:
                     calls += [("mouseup", x, y), ("click", x, y)]
                 for ty, xx, yy in calls:
                     try:
-                        js_call(slot["w"], "window.__mbMouse&&window.__mbMouse('%s',%d,%d,0)" % (ty, xx, yy), 0.5)
+                        js_fire(slot["w"], "window.__mbMouse&&window.__mbMouse('%s',%d,%d,0)" % (ty, xx, yy))
                     except Exception:
                         pass
                 last, down = (x, y), pressed
@@ -484,7 +509,7 @@ class Host:
                 continue
             cmd = c.get("cmd")
             if cmd == "set":
-                self.queue_set(c)
+                self.queue_set(c, user=True)
             elif cmd == "mouse":
                 self.mouse = bool(c.get("on"))
             elif cmd == "quit":
@@ -518,6 +543,10 @@ class Host:
         os._exit(0)
 
     def loop(self):
+        try:
+            FILES.start()
+        except Exception as e:
+            log(f"files {e}")
         threading.Thread(target=self.mouse_loop, daemon=True).start()
         threading.Thread(target=self.read_loop, daemon=True).start()
         threading.Thread(target=self.watch, daemon=True).start()
