@@ -120,6 +120,18 @@ async function makeTex(b) {
   let data = b.subarray(o, o + n);
   if (lz) data = lz4(data, dsz);
   iw = iw || w; ih = ih || h;
+  let frames = null;                                        // 스프라이트 시트 (TEXS) — 파티클 애니메이션
+  const si = (() => { for (let q = o + n; q < Math.min(b.length - 8, o + n + 4096); q++) if (b[q] === 84 && b[q + 1] === 69 && b[q + 2] === 88 && b[q + 3] === 83) return q; return -1; })();
+  if (si >= 0) {
+    try {
+      const ver = str(si, 8); let q = si + 9; const fc = dv.getInt32(q, true); q += 4;
+      if (ver === "TEXS0003") q += 8;
+      frames = [];
+      for (let k = 0; k < fc && q + 32 <= b.length; k++, q += 32)
+        frames.push({t: dv.getFloat32(q + 4, true), x: dv.getFloat32(q + 8, true), y: dv.getFloat32(q + 12, true), w: dv.getFloat32(q + 16, true), h: dv.getFloat32(q + 28, true)});
+      if (!frames.length) frames = null;
+    } catch (e) { frames = null; }
+  }
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   let W = w, H = h;
@@ -144,7 +156,7 @@ async function makeTex(b) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   const pow2 = (W & (W - 1)) === 0 && (H & (H - 1)) === 0;
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, pow2 ? clamp : gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, pow2 ? clamp : gl.CLAMP_TO_EDGE);
-  return {tex: t, tw: W, th: H, iw: Math.min(iw, W), ih: Math.min(ih, H), fmt: fif !== -1 ? 0 : fmt};
+  return {tex: t, tw: W, th: H, iw: Math.min(iw, W), ih: Math.min(ih, H), fmt: fif !== -1 ? 0 : fmt, frames};
 }
 
 // ── 셰이더: 월페이퍼 엔진 셰이더(GLSL+HLSL 흉내 매크로) → WebGL2 ──
@@ -280,6 +292,165 @@ function fbo(w, h) {
 const FLIPY = new Float32Array([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);   // 틀(FBO)에 그릴 땐 위아래를 뒤집어 v=0 이 위로 유지
 const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
+// ── 파티클 (반딧불·별·불씨·나비 같은 것) — 우리 식 간단 구현 ──
+const PART_V = `in vec2 a_P; in vec2 a_T; in vec4 a_C; uniform vec2 u_S; uniform vec2 u_O; out vec2 v; out vec4 c;
+void main(){ gl_Position = vec4((a_P - u_O) / u_S * 2.0 - 1.0, 0.0, 1.0); v = a_T; c = a_C; }`;
+const PART_F = `in vec2 v; in vec4 c; uniform sampler2D t; out vec4 o;
+void main(){ vec4 x = texture(t, v); o = vec4(x.rgb * c.rgb, x.a * c.a); }`;
+let partProg = null, partBuf = null, partVao = null;
+function partSetup() {
+  if (partProg) return;
+  const mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, "#version 300 es\nprecision highp float;\n" + src); gl.compileShader(s); return s; };
+  const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, PART_V)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, PART_F));
+  gl.bindAttribLocation(p, 0, "a_P"); gl.bindAttribLocation(p, 1, "a_T"); gl.bindAttribLocation(p, 2, "a_C"); gl.linkProgram(p);
+  partProg = {p, S: gl.getUniformLocation(p, "u_S"), O: gl.getUniformLocation(p, "u_O"), t: gl.getUniformLocation(p, "t")};
+  partVao = gl.createVertexArray(); gl.bindVertexArray(partVao);
+  partBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, partBuf);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 32, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 32, 8);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
+  gl.bindVertexArray(null);
+}
+const rnd = (a, b) => a + Math.random() * (b - a);
+function rv(min, max, d) { const a = v3(min, null), b = v3(max, null); const lo = a || b || d, hi = b || a || d; return [rnd(lo[0], hi[0]), rnd(lo[1], hi[1]), rnd(lo[2], hi[2])]; }
+function rn(min, max, d) { const lo = min ?? max ?? d, hi = max ?? min ?? d; return rnd(+lo, +hi); }
+
+async function loadParticles(ob, path, depth) {
+  const pj = await vjson(path, []);
+  if (!pj) { log("no particle " + path); return null; }
+  const mat = await vjson(pj.material || "", []);
+  const mp = (mat && mat.passes || [])[0] || {};
+  const tname = (mp.textures || [])[0];
+  const t = tname ? await loadTex(tname, []) : null;
+  if (!t) { log("particle tex " + tname); }
+  const io = ob.instanceoverride || {};
+  const sys = {pj, t, blend: mp.blending || "translucent", ps: [], acc: 0, origin: v3(ob.origin, [0, 0, 0]), scale: v3(ob.scale, [1, 1, 1]),
+               ang: v3(ob.angles, [0, 0, 0])[2], io, max: Math.max(1, Math.round((pj.maxcount || 100) * (io.count ?? 1))),
+               colorn: v3(io.colorn, null) || (io.color ? v3(io.color, [255, 255, 255]).map(x => x / 255) : [1, 1, 1]), kids: []};
+  for (const ch of pj.children || []) {
+    if (depth > 1 || (ch.type && ch.type !== "static")) continue;     // 따라다니는 아이(eventfollow)는 아직
+    const k = await loadParticles({origin: ob.origin, scale: ob.scale, angles: ob.angles, instanceoverride: io}, ch.name, depth + 1);
+    if (k) sys.kids.push(k);
+  }
+  const pre = Math.min(+pj.starttime || 0, 10);                    // 시작 시간만큼 미리 돌려 둠
+  for (let tt = 0; tt < pre; tt += 1 / 15) stepParticles(sys, 1 / 15);
+  return sys;
+}
+function emit(sys) {
+  const pj = sys.pj, io = sys.io;
+  for (const em of pj.emitter || []) {
+    const p = {age: 0, a: 1, rot: 0, av: 0, frame: 0};
+    const org = v3(em.origin, [0, 0, 0]), dir = v3(em.directions, [1, 1, 0]);
+    if (em.name === "sphererandom") {
+      const dmin = nums(em.distancemin)?.[0] ?? 0, dmax = nums(em.distancemax)?.[0] ?? 0;
+      const th = Math.random() * Math.PI * 2, r = rnd(dmin, dmax);
+      p.x = org[0] + Math.cos(th) * r * dir[0]; p.y = org[1] + Math.sin(th) * r * dir[1];
+      const sp = rnd(em.speedmin ?? 0, em.speedmax ?? 0); p.vx = Math.cos(th) * sp * dir[0]; p.vy = Math.sin(th) * sp * dir[1];
+    } else {
+      const dmax = v3(em.distancemax, [0, 0, 0]), dmin = v3(em.distancemin, [0, 0, 0]);
+      const pick = i => { const s = Math.random() < 0.5 ? -1 : 1; return s * rnd(dmin[i], dmax[i]); };
+      p.x = org[0] + pick(0) * dir[0]; p.y = org[1] + pick(1) * dir[1];
+      const sp = rnd(em.speedmin ?? 0, em.speedmax ?? 0); const th = Math.random() * Math.PI * 2; p.vx = Math.cos(th) * sp; p.vy = Math.sin(th) * sp;
+    }
+    p.life = 1; p.size = 20; p.col = [1, 1, 1];
+    for (const ini of pj.initializer || []) {
+      switch (ini.name) {
+        case "lifetimerandom": p.life = rn(ini.min, ini.max, 1); break;
+        case "sizerandom": p.size = rn(ini.min, ini.max, 20); break;
+        case "velocityrandom": { const v = rv(ini.min, ini.max, [0, 0, 0]); p.vx += v[0]; p.vy += v[1]; break; }
+        case "colorrandom": { const c = rv(ini.min, ini.max, [255, 255, 255]); p.col = c.map(x => x / 255); break; }
+        case "alpharandom": p.a = rn(ini.min, ini.max, 1); break;
+        case "rotationrandom": p.rot = rv(ini.min, ini.max, [0, 0, 0])[2]; break;
+        case "angularvelocityrandom": p.av = rv(ini.min, ini.max, [0, 0, 0])[2]; break;
+        case "turbulentvelocityrandom": { const sp = rnd(ini.speedmin ?? 100, ini.speedmax ?? 250); const th = Math.random() * Math.PI * 2; p.vx += Math.cos(th) * sp * 0.3; p.vy += Math.sin(th) * sp * 0.3; break; }
+        case "positionoffsetrandom": { const d = nums(ini.distance)?.[0] ?? 0; p.x += rnd(-d, d); p.y += rnd(-d, d); break; }
+      }
+    }
+    p.life *= io.lifetime ?? 1; p.size *= io.size ?? 1; p.vx *= io.speed ?? 1; p.vy *= io.speed ?? 1; p.a *= io.alpha ?? 1;
+    p.a0 = p.a; p.size0 = p.size; p.ph = Math.random() * 6.28; p.fq = 0;
+    sys.ps.push(p);
+  }
+}
+function stepParticles(sys, dt) {
+  const pj = sys.pj, io = sys.io;
+  const rate = (pj.emitter || []).reduce((n, e) => n + (e.rate ?? 5), 0) / Math.max(1, (pj.emitter || []).length) * (io.rate ?? 1);
+  sys.acc += rate * dt;
+  while (sys.acc >= 1) { sys.acc -= 1; if (sys.ps.length < sys.max) emit(sys); else break; }
+  if (sys.acc > 5) sys.acc = 0;
+  const ops = pj.operator || [];
+  for (const p of sys.ps) {
+    p.age += dt; const f = Math.min(1, p.age / p.life);
+    p.a = p.a0; p.size = p.size0;
+    for (const op of ops) {
+      switch (op.name) {
+        case "movement": { const g = v3(op.gravity, [0, 0, 0]); const dr = +op.drag || 0;
+          p.vx += g[0] * dt; p.vy += g[1] * dt; p.vx *= Math.max(0, 1 - dr * dt); p.vy *= Math.max(0, 1 - dr * dt); break; }
+        case "alphafade": { const fi = op.fadeintime ?? 0.5, fo = op.fadeouttime ?? 0.5;
+          if (f < fi) p.a *= f / Math.max(1e-3, fi); if (f > fo) p.a *= (1 - f) / Math.max(1e-3, 1 - fo); break; }
+        case "sizechange": { const st = op.starttime ?? 0, et = op.endtime ?? 1, sv = op.startvalue ?? 1, ev = op.endvalue ?? 0;
+          const k = Math.min(1, Math.max(0, (f - st) / Math.max(1e-3, et - st))); p.size *= sv + (ev - sv) * k; break; }
+        case "alphachange": { const st = op.starttime ?? 0, et = op.endtime ?? 1, sv = op.startvalue ?? 1, ev = op.endvalue ?? 0;
+          const k = Math.min(1, Math.max(0, (f - st) / Math.max(1e-3, et - st))); p.a *= sv + (ev - sv) * k; break; }
+        case "oscillatealpha": { if (!p.fq) p.fq = rnd(op.frequencymin ?? 0, op.frequencymax ?? 10);
+          const lo = op.scalemin ?? 0, hi = op.scalemax ?? 1; p.a *= lo + (hi - lo) * (0.5 + 0.5 * Math.sin(p.age * p.fq + p.ph)); break; }
+        case "oscillatesize": { if (!p.fq) p.fq = rnd(op.frequencymin ?? 0, op.frequencymax ?? 10);
+          const lo = op.scalemin ?? 0.8, hi = op.scalemax ?? 1.2; p.size *= lo + (hi - lo) * (0.5 + 0.5 * Math.sin(p.age * p.fq + p.ph)); break; }
+        case "oscillateposition": { const fq = rnd(op.frequencymin ?? 0, op.frequencymax ?? 5); const sc = op.scalemax ?? 10;
+          p.x += Math.sin(p.age * fq + p.ph) * sc * dt; break; }
+        case "turbulence": { const sp = ((op.speedmin ?? 100) + (op.speedmax ?? 200)) / 2, sc = op.scale ?? 0.005, m = v3(op.mask, [1, 1, 0]);
+          const n1 = Math.sin(p.x * sc * 7 + p.age * 1.3 + p.ph), n2 = Math.cos(p.y * sc * 7 + p.age * 1.1 + p.ph);
+          p.vx += n1 * sp * dt * m[0]; p.vy += n2 * sp * dt * m[1]; break; }
+        case "angularmovement": { p.av += (v3(op.force, [0, 0, 0])[2]) * dt; break; }
+      }
+    }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.av * dt;
+  }
+  sys.ps = sys.ps.filter(p => p.age < p.life);
+  for (const k of sys.kids) stepParticles(k, dt);
+}
+function drawParticles(sys) {
+  const verts = []; const t = sys.t;
+  if (t) {
+    const rend = (sys.pj.renderer || [])[0] || {}; const trail = /trail/.test(rend.name || "");
+    const fr = t.frames, seqm = sys.pj.sequencemultiplier ?? 1;
+    const cs = Math.cos(sys.ang), sn = Math.sin(sys.ang);
+    for (const p of sys.ps) {
+      // 물체(파티클 시스템)의 위치·크기·회전 적용
+      const lx = p.x * sys.scale[0], ly = p.y * sys.scale[1];
+      const x = sys.origin[0] + lx * cs - ly * sn, y = sys.origin[1] + lx * sn + ly * cs;
+      let hw = p.size / 2 * Math.abs(sys.scale[0]), hh = hw;
+      let ax = Math.cos(p.rot), ay = Math.sin(p.rot);
+      if (trail) {                                            // 꼬리: 속도 방향으로 늘림
+        const sp = Math.hypot(p.vx, p.vy); if (sp > 1e-3) { ax = p.vx / sp; ay = p.vy / sp; }
+        hw = Math.max(hw, Math.min(sp * (rend.length ?? 0.05) * 0.5, (rend.maxlength ?? 1e9) * hw));
+      }
+      let u0 = 0, v0 = 0, u1 = t.iw / t.tw, v1 = t.ih / t.th;
+      if (fr) {
+        const i = Math.floor(sys.pj.animationmode === "randomframe" ? (p.ph * 100) % fr.length : (p.age * seqm / Math.max(0.01, fr[0].t)) % fr.length) | 0;
+        const F = fr[i]; u0 = F.x / t.tw; v0 = F.y / t.th; u1 = (F.x + F.w) / t.tw; v1 = (F.y + F.h) / t.th;
+        hh = hw * (F.h / Math.max(1, F.w));
+      }
+      const c = [p.col[0] * sys.colorn[0], p.col[1] * sys.colorn[1], p.col[2] * sys.colorn[2], Math.max(0, Math.min(1, p.a))];
+      const bx = ax * hw, by = ay * hw, px = -ay * hh, py = ax * hh;
+      const P = [[x - bx + px, y - by + py, u0, v0], [x + bx + px, y + by + py, u1, v0], [x - bx - px, y - by - py, u0, v1],
+                 [x + bx + px, y + by + py, u1, v0], [x + bx - px, y + by - py, u1, v1], [x - bx - px, y - by - py, u0, v1]];
+      for (const q of P) verts.push(q[0], q[1], q[2], q[3], c[0], c[1], c[2], c[3]);
+    }
+  }
+  if (verts.length) {
+    gl.useProgram(partProg.p); gl.bindVertexArray(partVao); gl.bindBuffer(gl.ARRAY_BUFFER, partBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW);
+    gl.uniform2f(partProg.S, W, H); gl.uniform2f(partProg.O, cam[0], cam[1]);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.uniform1i(partProg.t, 0);
+    gl.enable(gl.BLEND);
+    if (sys.blend === "additive") gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
+    else gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLES, 0, verts.length / 8);
+    gl.bindVertexArray(quad);
+  }
+  for (const k of sys.kids) drawParticles(k);
+}
+
 // ── 장면 읽기 ──
 let W = 1920, H = 1080, cam = [0, 0], par = {on: false, amt: 0.5, inf: 0.5}, mouse = [0.5, 0.5], sm = [0.5, 0.5];
 const layers = []; const t0 = performance.now(); let paused = false;
@@ -330,8 +501,13 @@ async function load() {
   W = op.width || 1920; H = op.height || 1080;
   const cc = v3((scene.camera || {}).center, [0, 0, 0]); cam = [cc[0], cc[1]];
   par = {on: !!g.cameraparallax, amt: g.cameraparallaxamount ?? 0.5, inf: g.cameraparallaxmouseinfluence ?? 0.5};
+  partSetup();
   for (const ob of scene.objects || []) {
-    if (!ob.image || !visible(ob) || ob.particle) continue;
+    if (ob.particle && visible(ob)) {
+      try { const ps = await loadParticles(ob, ob.particle, 0); if (ps) layers.push({part: ps}); } catch (e) { log("particle " + ob.name + " " + e.message); }
+      continue;
+    }
+    if (!ob.image || !visible(ob)) continue;
     try {
       const model = await vjson(ob.image, []);
       if (!model || !model.material) continue;
@@ -358,9 +534,9 @@ async function load() {
       layers.push(L);
     } catch (e) { log("layer " + ob.name + " " + e.message); }
   }
-  if (!layers.length) return fallback("no layers");
+  if (!layers.some(l => !l.part)) return fallback("no layers");
   resize(); requestAnimationFrame(frame);
-  log("layers " + layers.length + " effects " + layers.reduce((n, l) => n + l.effects.length, 0));
+  log("layers " + layers.length + " effects " + layers.reduce((n, l) => n + (l.effects ? l.effects.length : 0), 0) + " particles " + layers.filter(l => l.part).length);
 }
 
 // ── 그리기 ──
@@ -448,8 +624,10 @@ function frame() {
   if (paused || now - (frame.last || 0) < 1000 / 30) return;      // 1초에 30장 (전기 아낌)
   frame.last = now;
   if (par.on) { sm = [sm[0] + (mouse[0] - sm[0]) * 0.08, sm[1] + (mouse[1] - sm[1]) * 0.08]; }
+  const dt = Math.min(0.1, (now - (frame.prev || now)) / 1000); frame.prev = now;
+  for (const L of layers) if (L.part) stepParticles(L.part, dt);
   gl.bindVertexArray(quad);
-  const outs = layers.map(L => L.effects.length ? (() => { try { return runEffects(L); } catch (e) { log("run " + e.message); L.effects = []; return null; } })() : null);
+  const outs = layers.map(L => L.effects && L.effects.length ? (() => { try { return runEffects(L); } catch (e) { log("run " + e.message); L.effects = []; return null; } })() : null);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   const k = Math.min(cv.width / W, cv.height / H);                 // 원본 비율 그대로, 다 보이게
@@ -458,6 +636,7 @@ function frame() {
   const B = basicProg(); gl.useProgram(B.p);
   const mx = sm[0] - 0.5, my = sm[1] - 0.5;
   layers.forEach((L, i) => {
+    if (L.part) { drawParticles(L.part); gl.useProgram(B.p); return; }
     let px = 0, py = 0;
     if (par.on) { px = -mx * L.pd[0] * par.amt * 120 * par.inf; py = my * L.pd[1] * par.amt * 120 * par.inf; }
     // 장면 좌표(왼쪽 아래 0,0 · 위로 +y) → 화면 -1..1
