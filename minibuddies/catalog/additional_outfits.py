@@ -182,7 +182,7 @@ CHAR_BIO["dorothy_gem"] = ("필그림 도로시 LD 원화를 제미니 영상으
 TOUCH_LINES["dorothy_gem"] = TOUCH_LINES.get("dorothy")
 CHAR_CALL["marian_gem"] = CHAR_CALL.get("marian", "지휘관")
 CHAR_BIO["marian_gem"] = ("마리안 : 퀸의 웨딩 코스튬 '라스트 어펙션' LD 원화를 제미니 영상으로 움직여 만든 테스트 캐릭터. 한 손으로 드레스 자락을 쥐고 "
-                          "부케를 든 채 숨 쉬고 눈 깜빡이며 제자리에서 대기함. 누르면 수줍어하며 부케로 얼굴을 가렸다가 살짝 내다보고 웃음. 말투와 성격은 웨딩 마리안 그대로.")
+                          "부케를 든 채 숨 쉬고 눈 깜빡이며 제자리에서 대기함. 누르면 게임 원본 스파인 동작으로 부케를 끌어안고 향을 맡음. 말투와 성격은 웨딩 마리안 그대로.")
 TOUCH_LINES["marian_gem"] = TOUCH_LINES.get("marian")
 LD_ALIAS = {"marian_ld": ("marian@lastaffection", "marian"), "dorothy_ld": ("dorothy@basic", "dorothy"), "dorothy_gem": ("dorothy@basic", "dorothy"),
             "marian_gem": ("marian@lastaffection", "marian")}     # 대사는 원래 캐릭터 것을 빌려 씀 (모습별 → 캐릭터 순)
