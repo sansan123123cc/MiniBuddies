@@ -138,10 +138,35 @@ class SysInfo:
         except Exception:
             return None
         now = time.time()
+        self._diag(t, now)
         prev, self.prev_frames = self.prev_frames, (now, t.cFrame)
         if not prev or now - prev[0] < 0.2:
             return None
+        if t.cFrame <= prev[1]:
+            self.fps_zero = getattr(self, "fps_zero", 0) + 1
+            return None if self.fps_zero > 2 else 0.0       # 계속 0 이면 이 PC 에선 못 잼 → '—'
+        self.fps_zero = 0
         return max(0.0, (t.cFrame - prev[1]) / (now - prev[0]))
+
+    def _diag(self, t, now):
+        """처음 몇 번: DWM 값들이 1초에 얼마나 느는지 기록 (FPS 를 어느 값으로 잴지 찾는 용)"""
+        n = getattr(self, "_dn", 0)
+        if n > 6:
+            return
+        self._dn = n + 1
+        keys = ("cRefresh", "cDXRefresh", "cFrame", "cDXPresent", "cFrameSubmitted", "cFrameConfirmed", "cFrameDisplayed",
+                "cFramesDisplayed", "cFrameComplete", "cFramesComplete", "cRefreshesPresented", "cRefreshStarted", "cPixelsDrawn")
+        cur = {k: getattr(t, k) for k in keys}
+        old = getattr(self, "_dprev", None); self._dprev = (now, cur)
+        if old:
+            dtm = now - old[0]
+            try:
+                import os
+                from minibuddies.runtime import BASE
+                with open(os.path.join(BASE, "widget_diag.log"), "a", encoding="utf-8") as f:
+                    f.write(time.strftime("%H:%M:%S ") + " ".join(f"{k}={(cur[k] - old[1][k]) / dtm:.1f}" for k in keys) + "\n")
+            except Exception:
+                pass
 
     def battery(self):
         if not WIN:

@@ -1,6 +1,6 @@
 {
-"build": 29940975,
-"version": "26.12.05.1715",
+"build": 29940978,
+"version": "26.12.05.1718",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -22378,7 +22378,7 @@
 "minibuddies/widgets/__init__.py": "79a601c2f31d11a2fda834aa6ef72deb612246b55f6ab5448f38514f2e74c770",
 "minibuddies/widgets/calendar_feed.py": "de9751bfbcb7fc39c95840f7293197276b7159c69ba8a71e001fb5cff540db28",
 "minibuddies/widgets/desk.py": "2e4f120575369e4bcb229a7657ca467311c76d3693d33ee3272920ead1ecef63",
-"minibuddies/widgets/sysinfo.py": "1dceeede8714ed695c55b6cca4f9f1623978ce36fc44aa6df8fe961aa226119c",
+"minibuddies/widgets/sysinfo.py": "481a15a8989b0b152fb1e7ef0faf88e749acdb751a606a84f57355b8121e35ae",
 "pet_mcp.py": "d7e3ccca6dda4857f50e453b2add63906513b46a4ce4b7d6592dd73fbcd329bb",
 "roster.txt": "1e2c2d8e4c4babadb3b5512e1c13c71cb5548e244a7c58cb197fa8bdf73d8139",
 "settings_banner.png": "48c4bf900db0cfa89c0128b7351861bb16f821e6cdb10af1259aa2a01e0109c8",
