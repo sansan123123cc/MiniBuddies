@@ -1,4 +1,5 @@
-"""배경 목록: 월페이퍼 엔진 창작마당 폴더(읽기만) + 내 배경 폴더 + 직접 더한 파일.
+"""배경 목록: 내 배경 폴더 + 직접 더한 폴더·파일. (다른 프로그램과는 연결 없음 —
+폴더 안에 project.json 이 든 하위 폴더가 있으면 그 묶음 형식도 읽어 줌)
 
 항목 = {"id", "title", "type", "path"(틀 파일), "folder", "preview", "tags", "src", "props", "project"}
 type: video · image · gif · web · scene · application
@@ -6,73 +7,11 @@ type: video · image · gif · web · scene · application
 
 import json
 import os
-import re
 import shutil
 
 VIDEO = (".mp4", ".webm", ".mov", ".mkv", ".m4v", ".avi", ".wmv")
 IMAGE = (".png", ".jpg", ".jpeg", ".bmp", ".webp")
 GIF = (".gif",)
-WE_APP = "431960"
-
-
-def steam_paths():
-    """스팀 라이브러리 폴더들 (레지스트리 + libraryfolders.vdf). 윈도우가 아니면 빈 목록"""
-    roots = []
-    try:
-        import winreg
-        for hive, key in ((winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam"),
-                          (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam")):
-            try:
-                with winreg.OpenKey(hive, key) as k:
-                    for name in ("SteamPath", "InstallPath"):
-                        try:
-                            roots.append(os.path.normpath(winreg.QueryValueEx(k, name)[0]))
-                        except OSError:
-                            pass
-            except OSError:
-                pass
-    except ImportError:
-        pass
-    for guess in (r"C:\Program Files (x86)\Steam", r"C:\Program Files\Steam"):
-        roots.append(guess)
-    libs = []
-    for r in roots:
-        if r and os.path.isdir(r) and r not in libs:
-            libs.append(r)
-        vdf = os.path.join(r or "", "steamapps", "libraryfolders.vdf")
-        try:
-            for m in re.finditer(r'"path"\s+"([^"]+)"', open(vdf, encoding="utf-8", errors="ignore").read()):
-                p = os.path.normpath(m.group(1).replace("\\\\", "\\"))
-                if os.path.isdir(p) and p not in libs:
-                    libs.append(p)
-        except OSError:
-            pass
-    return libs
-
-
-def find_engine(extra=None):
-    """(엔진 폴더 또는 None, [창작마당 폴더들])"""
-    engine, workshops = None, []
-    for lib in ([extra] if extra else []) + steam_paths():
-        if not lib:
-            continue
-        e = os.path.join(lib, "steamapps", "common", "wallpaper_engine")
-        if engine is None and os.path.isdir(e):
-            engine = e
-        w = os.path.join(lib, "steamapps", "workshop", "content", WE_APP)
-        if os.path.isdir(w) and w not in workshops:
-            workshops.append(w)
-    return engine, workshops
-
-
-def engine_exe(engine):
-    if not engine:
-        return None
-    for n in ("wallpaper64.exe", "wallpaper32.exe"):
-        p = os.path.join(engine, n)
-        if os.path.exists(p):
-            return p
-    return None
 
 
 def _type_of(path):
@@ -111,7 +50,7 @@ def read_project(folder):
         "folder": folder,
         "preview": os.path.join(folder, prev) if prev and os.path.exists(os.path.join(folder, prev)) else "",
         "tags": [str(x) for x in (d.get("tags") or [])],
-        "src": "we",
+        "src": "folder",
         "props": props if isinstance(props, dict) else {},
         "project": pj,
     }
@@ -141,7 +80,8 @@ def scan_folder(folder, src="my", depth=2):
             if os.path.exists(os.path.join(p, "project.json")):
                 it = read_project(p)
                 if it:
-                    it["src"] = src
+                    if src == "my":
+                        it["src"] = "my"
                     out.append(it)
             elif depth > 0:
                 out += scan_folder(p, src, depth - 1)
@@ -174,26 +114,14 @@ def add_file(base, path):
 
 
 def scan_all(base, cfg):
-    """→ (항목 목록, 엔진 폴더 또는 None)"""
+    """→ 항목 목록 (내 배경 폴더 + 더한 폴더들)"""
     wcfg = cfg.get("wallpaper") or {}
-    engine, workshops = find_engine(wcfg.get("steam_dir"))
-    items = []
-    seen = set()
-    for w in workshops:
-        try:
-            for n in sorted(os.listdir(w)):
-                p = os.path.join(w, n)
-                if os.path.isdir(p):
-                    it = read_project(p)
-                    if it and it["id"] not in seen:
-                        seen.add(it["id"]); items.append(it)
-        except OSError:
-            pass
-    for it in scan_folder(my_folder(base), "my"):
-        items.append(it)
-    for extra in wcfg.get("folders") or []:
-        items += scan_folder(extra, "my")
-    return items, engine
+    items, seen = [], set()
+    for folder, src in [(my_folder(base), "my")] + [(f, "folder") for f in (wcfg.get("folders") or [])]:
+        for it in scan_folder(folder, src):
+            if it["id"] not in seen:
+                seen.add(it["id"]); items.append(it)
+    return items
 
 
 def default_props(item):

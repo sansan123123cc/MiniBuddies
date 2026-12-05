@@ -1,9 +1,7 @@
-"""윈도우 바탕화면 도우미: 아이콘 뒤 창(WorkerW) · 모니터 목록 · 전체화면 감지 · 월페이퍼 엔진 명령.
+"""윈도우 바탕화면 도우미: 아이콘 뒤 창(WorkerW) · 모니터 목록 · 전체화면 감지.
 윈도우가 아니면 모든 함수가 조용히 빈 값을 돌려줌."""
 
 import ctypes
-import os
-import subprocess
 import sys
 
 WIN = sys.platform == "win32"
@@ -190,12 +188,3 @@ def on_battery():
     return False
 
 
-def we_control(exe, *args):
-    """월페이퍼 엔진 명령줄 제어 (엔진이 꺼져 있으면 엔진이 켜짐)"""
-    if not exe or not os.path.exists(exe):
-        return False
-    try:
-        subprocess.Popen([exe, "-control", *args], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        return True
-    except Exception:
-        return False

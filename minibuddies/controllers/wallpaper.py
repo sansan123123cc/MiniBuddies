@@ -1,4 +1,4 @@
-"""배경화면: 펫이 wallpaper_host.py 를 띄워 모니터마다 배경을 틂 (월페이퍼 엔진 없어도 됨).
+"""배경화면: 펫이 wallpaper_host.py 를 띄워 모니터마다 배경을 틂 (다른 배경 프로그램과 연결 없음).
 
 설정 cfg["wallpaper"] = {
   "on": bool, "mode": "each" | "span" | "dup",
@@ -6,7 +6,7 @@
   "fit": {id: "cover"}, "vol": {id: 0~100}, "speed": {id: 1.0}, "props": {id: {키: 값}},
   "mute": {모니터 이름: bool},  (장면 배경은 미리보기 그림 — 월페이퍼 엔진은 안 씀)
   "pause_fullscreen": True, "pause_battery": True, "mouse": True,
-  "rotate": False, "rotate_min": 60, "match": True, "folders": [...], "steam_dir": "" }
+  "rotate": False, "rotate_min": 60, "match": True, "folders": [...] }
 """
 
 import json
@@ -31,16 +31,29 @@ class WallpaperController:
                      ("mute", {}), ("pause_fullscreen", True), ("pause_battery", True), ("mouse", True),
                      ("rotate", False), ("rotate_min", 60), ("match", True), ("folders", [])):
             w.setdefault(k, v)
+        if not w.get("folders_v2"):                  # 예전엔 받은 배경 폴더를 알아서 찾았음 → 그 폴더를 '더한 폴더'로 한 번만 옮겨 둠
+            w["folders_v2"] = True
+            old = [w.pop("steam_dir", "") or ""] + [r"C:\Program Files (x86)\Steam", r"C:\Program Files\Steam"]
+            for root in old:
+                d = os.path.join(root, "steamapps", "workshop", "content", "431960") if root else ""
+                if d and os.path.isdir(d) and d not in w["folders"]:
+                    w["folders"].append(d)
+            for k in ("scene", "bad"):
+                w.pop(k, None)
+            try:
+                self.save_cfg()
+            except Exception:
+                pass
         return w
 
     # ── 목록 ──
     def wall_scan(self, force=False):
         if force or not hasattr(self, "wall_items"):
             try:
-                self.wall_items, self.wall_engine = lib.scan_all(BASE, self.cfg)
+                self.wall_items = lib.scan_all(BASE, self.cfg)
             except Exception as e:
                 self.ask_log("wallpaper scan: %s" % e)
-                self.wall_items, self.wall_engine = [], None
+                self.wall_items = []
         return self.wall_items
 
     def wall_item(self, iid):

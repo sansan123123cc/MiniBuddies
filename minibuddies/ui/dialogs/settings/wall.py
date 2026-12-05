@@ -1,4 +1,4 @@
-"""환경설정 › 배경화면 — 월페이퍼 엔진 화면처럼: 디스플레이 · 큰 썸네일 격자 · 오른쪽 자세히 (바꾸면 바로 반영)"""
+"""환경설정 › 배경화면 — 디스플레이 · 큰 썸네일 격자 · 오른쪽 자세히 (바꾸면 바로 반영)"""
 
 import os
 
@@ -105,7 +105,8 @@ class WallpaperTab:
             self.w_sort.addItem(lab, k)
         self.w_sort.activated.connect(lambda _i: self.wall_fill())
         bar.addWidget(self.w_sort)
-        for lab, fn in (("+ 파일", self.wall_add_files), ("+ 폴더", self.wall_add_folder), ("↻", lambda: self.wall_fill(True))):
+        for lab, fn in (("+ 파일", self.wall_add_files), ("+ 폴더", self.wall_add_folder), ("📁 폴더 관리", self.wall_folders_menu),
+                        ("↻", lambda: self.wall_fill(True))):
             b = QPushButton(lab); b.clicked.connect(fn); bar.addWidget(b)
         v.addLayout(bar)
         chips = QHBoxLayout(); self.w_chips = QButtonGroup(w)
@@ -155,11 +156,11 @@ class WallpaperTab:
     def wall_status(self):
         app = self.app
         ready = app.usage_ready()
-        eng = getattr(app, "wall_engine", None)
         items = getattr(app, "wall_items", [])
-        n_we = sum(1 for it in items if it["src"] == "we"); n_my = len(items) - n_we
-        txt = ("<b>월페이퍼 엔진 없이도 돼요</b> — 동영상·그림·GIF·웹은 펫이 직접 틀어요.<br>"
-               + (f"월페이퍼 엔진도 찾았어요 · 받은 배경 {n_we}개 + 내 배경 {n_my}개" if eng or n_we else f"내 배경 {n_my}개 · 월페이퍼 엔진 폴더는 못 찾았어요"))
+        n_f = sum(1 for it in items if it["src"] == "folder"); n_my = len(items) - n_f
+        nf = len(app.wcfg().get("folders") or [])
+        txt = ("<b>동영상·그림·GIF·웹 배경을 펫이 직접 틀어요.</b><br>"
+               + f"내 배경 {n_my}개" + (f" + 더한 폴더 {nf}곳에서 {n_f}개" if nf else " · '+ 폴더'로 배경 폴더를 더할 수 있어요"))
         if not ready:
             txt += "<br><span style='color:#c8467e'>배경을 틀려면 작은 브라우저 부품(pywebview)을 한 번 설치해야 해요 →</span>"
         self.w_status.setText(txt)
@@ -219,7 +220,7 @@ class WallpaperTab:
         self.w_items = {}
         for it in items:
             li = QListWidgetItem(QIcon(_ph(TYPE_NAME.get(it["type"], ""))), it["title"])
-            li.setData(Qt.UserRole, it["id"]); li.setToolTip(f"{it['title']}\n{TYPE_NAME.get(it['type'], '')} · {'월페이퍼 엔진' if it['src'] == 'we' else '내 배경'}")
+            li.setData(Qt.UserRole, it["id"]); li.setToolTip(f"{it['title']}\n{TYPE_NAME.get(it['type'], '')} · {'📁 ' + os.path.basename(os.path.dirname(it['folder'].rstrip(chr(92) + '/'))) if it['src'] == 'folder' else '내 배경'}")
             self.w_grid.addItem(li); self.w_items[it["id"]] = (it, li)
         self._wall_thumb_q = list(self.w_items.values())
         QTimer.singleShot(0, self._wall_thumbs)
@@ -286,7 +287,7 @@ class WallpaperTab:
         big.setPixmap(cov if cov is not None else _ph(TYPE_NAME.get(it["type"], ""), 256, 160))
         lay.addWidget(big)
         t = QLabel(f"<b>{it['title']}</b>"); t.setWordWrap(True); lay.addWidget(t)
-        lay.addWidget(QLabel("<span style='color:#a08494'>" + ("월페이퍼 엔진 창작마당 · " + it["id"] if it["src"] == "we" else "📁 내 배경") + "</span>"))
+        lay.addWidget(QLabel("<span style='color:#a08494'>" + ("📁 " + it["folder"] if it["src"] == "folder" else "📁 내 배경") + "</span>"))
         if it["type"] in ("scene", "application"):
             play = "미리보기 그림으로"
             click = "아직 안 됨"
@@ -456,6 +457,21 @@ class WallpaperTab:
         fs, _ = QFileDialog.getOpenFileNames(self, "배경으로 쓸 파일", "", "동영상·그림 (*.mp4 *.webm *.mov *.mkv *.m4v *.gif *.png *.jpg *.jpeg *.bmp *.webp)")
         if fs:
             self.wall_files_dropped(fs)
+
+    def wall_folders_menu(self):
+        """더한 폴더 보기·빼기"""
+        from PyQt5.QtWidgets import QMenu
+        from PyQt5.QtGui import QCursor
+        fl = self.app.wcfg().setdefault("folders", [])
+        m = QMenu(self)
+        if not fl:
+            a = m.addAction("더한 폴더가 없어요"); a.setEnabled(False)
+        for d in list(fl):
+            sub = m.addMenu("📁 " + d)
+            sub.addAction("목록에서 빼기 (파일은 그대로)", lambda d=d: (fl.remove(d), self.app.save_cfg(), self.wall_fill(True)))
+            sub.addAction("탐색기로 열기", lambda d=d: os.startfile(d) if hasattr(os, "startfile") else None)
+        m.addSeparator(); m.addAction("+ 폴더 더하기…", self.wall_add_folder)
+        m.exec_(QCursor.pos())
 
     def wall_add_folder(self):
         d = QFileDialog.getExistingDirectory(self, "배경 폴더 더하기 (안의 동영상·그림·웹 배경을 목록에)")
