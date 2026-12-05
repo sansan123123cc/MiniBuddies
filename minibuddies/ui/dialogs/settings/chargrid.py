@@ -6,7 +6,7 @@ from PyQt5.QtCore import QSize, Qt, pyqtSignal
 from PyQt5.QtGui import QColor, QFontMetrics, QPainter, QPixmap
 from PyQt5.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
-    QLabel, QListWidget, QListWidgetItem, QMenu, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
+    QLabel, QListWidget, QListWidgetItem, QMenu, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
 CARD_W, THUMB = 118, 78
@@ -165,6 +165,8 @@ class Flow(QWidget):
     def __init__(self):
         super().__init__()
         self.g = QGridLayout(self); self.g.setContentsMargins(0, 0, 0, 0); self.g.setSpacing(8)
+        from PyQt5.QtWidgets import QSizePolicy
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)         # 줄 사이가 벌어지지 않게
         self.cards = []
         self.cols = 0
 
@@ -173,12 +175,13 @@ class Flow(QWidget):
         self.relayout(force=True)
 
     avail = None                                   # 보이는 폭을 알려 주는 함수 (스크롤 창)
+    cell = 0                                       # 칸 폭 (0 = 친구 카드 폭)
 
     def relayout(self, force=False):
         w = self.avail() if self.avail else 0
         if w <= 0:
             w = max(1, self.width() or (self.parentWidget().width() if self.parentWidget() else 600))
-        cols = max(1, (w + 8) // (CARD_W + 8))
+        cols = max(1, (w + 8) // ((self.cell or CARD_W) + 8))
         if cols == self.cols and not force:
             return
         self.cols = cols
@@ -374,40 +377,175 @@ class MonitorDialog(QDialog):
         self.accept()
 
 
+class FolderTile(QFrame):
+    """탐색기 폴더처럼: 폴더 모양 + 안에 든 친구 작은 그림 3개 + 이름 + 고른 수. 누르면 들어감"""
+    opened = pyqtSignal(object)
+    W = 156
+
+    def __init__(self, app, name, loc, members):
+        super().__init__()
+        self.loc, self.members, self.name_ = loc, members, name
+        self.setObjectName("folder"); self.setFixedWidth(self.W); self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.StrongFocus)
+        v = QVBoxLayout(self); v.setContentsMargins(8, 8, 8, 6); v.setSpacing(3)
+        self.pic = QLabel(); self.pic.setFixedHeight(76); self.pic.setAlignment(Qt.AlignCenter)
+        self.pic.setPixmap(self._art(app))
+        v.addWidget(self.pic)
+        self.lab = QLabel(); self.lab.setObjectName("fdName"); self.lab.setAlignment(Qt.AlignCenter); self.lab.setWordWrap(True)
+        self.lab.setFixedHeight(QFontMetrics(self.lab.font()).height() * 2 + 4)
+        fm = QFontMetrics(self.lab.font())
+        self.lab.setText(fm.elidedText(name, Qt.ElideRight, (self.W - 20) * 2 - 10))
+        v.addWidget(self.lab)
+        self.cnt = QLabel(); self.cnt.setObjectName("fdCnt"); self.cnt.setAlignment(Qt.AlignCenter)
+        v.addWidget(self.cnt)
+        self.setToolTip(name)
+
+    def _art(self, app):
+        w, h = self.W - 16, 76
+        pm = QPixmap(w, h); pm.fill(Qt.transparent)
+        p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing)
+        # 폴더 모양 (탭 + 몸통)
+        p.setPen(Qt.NoPen); p.setBrush(QColor("#f7c6da"))
+        p.drawRoundedRect(8, 6, 46, 16, 5, 5)
+        p.setBrush(QColor("#fbe0ec")); p.drawRoundedRect(4, 14, w - 8, h - 16, 9, 9)
+        # 안에 든 친구 3명
+        pics = [thumb(app, c) for c in self.members[:3]]
+        pics = [x for x in pics if not x.isNull()]
+        n = len(pics)
+        for i, src in enumerate(pics):
+            sm = src.scaled(54, 54, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            cx = (w // 2) + (i - (n - 1) / 2) * 38
+            p.drawPixmap(int(cx - sm.width() / 2), h - 4 - sm.height(), sm)
+        p.end()
+        return pm
+
+    def set_count(self, on, total):
+        self.cnt.setText(f"{total}명" + (f" · {on}명 고름" if on else ""))
+        self.cnt.setProperty("has", bool(on))
+        self.cnt.style().unpolish(self.cnt); self.cnt.style().polish(self.cnt)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.LeftButton and self.rect().contains(e.pos()):
+            self.opened.emit(self.loc)
+        super().mouseReleaseEvent(e)
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter):
+            self.opened.emit(self.loc)
+        else:
+            super().keyPressEvent(e)
+
+
+class _TreeBadge:
+    """왼쪽 나무 한 줄의 '고른 수' — 예전 FrItem.set_count 자리"""
+
+    def __init__(self, item, name):
+        self.item, self.name = item, name
+
+    def set_count(self, on, total):
+        self.item.setText(0, self.name)
+        self.item.setText(1, f"{on}/{total}" if on else str(total))
+        f = self.item.font(1); f.setBold(bool(on)); self.item.setFont(1, f)
+        self.item.setForeground(1, QColor("#e86a9b") if on else QColor("#a08494"))
+        self.item.setToolTip(0, f"{self.name} — {total}명 중 {on}명 고름")
+
+
+EXPLORER_QSS = """
+QFrame#folder{background:white;border:1.5px solid #f3d3e1;border-radius:12px;}
+QFrame#folder:hover{border-color:#e86a9b;background:#fff8fb;}
+QFrame#folder:focus{border-color:#e86a9b;}
+QLabel#fdName{font-size:9.5pt;color:#4a3a44;font-weight:bold;}
+QLabel#fdCnt{font-size:8.5pt;color:#a08494;}
+QLabel#fdCnt[has="true"]{color:#e86a9b;font-weight:bold;}
+QTreeWidget#frTree{background:white;border:1px solid #f0c8dc;border-radius:10px;outline:0;padding:4px;}
+QTreeWidget#frTree::item{height:28px;border-radius:6px;}
+QTreeWidget#frTree::item:selected{background:#ffd6ea;color:#4a3a44;}
+QTreeWidget#frTree::item:hover{background:#fff0f7;}
+QFrame#addr{background:white;border:1px solid #f0c8dc;border-radius:10px;}
+QPushButton#nav{background:white;border:1px solid #f0c3d6;border-radius:8px;min-width:28px;max-width:28px;min-height:26px;padding:0;color:#9a4d6e;font-weight:bold;}
+QPushButton#nav:disabled{color:#e3cbd6;border-color:#f6e3ec;}
+QPushButton#crumb{background:transparent;border:none;color:#9a4d6e;padding:2px 4px;min-height:0;}
+QPushButton#crumb:hover{background:#fff0f7;border-radius:6px;}
+QPushButton#crumbLast{background:transparent;border:none;color:#c8467e;font-weight:bold;padding:2px 4px;min-height:0;}
+QLabel#sep{color:#d3a9bd;}
+QTreeWidget#det{background:white;border:1px solid #f0c8dc;border-radius:10px;outline:0;}
+QTreeWidget#det::item{height:30px;}
+QTreeWidget#det::item:selected{background:#ffe6f1;color:#4a3a44;}
+"""
+
+
 class CharGrid:
-    """CharacterTabs 에 섞어 쓰는 캐릭터 화면 (self = 환경설정 창)"""
+    """CharacterTabs 에 섞어 쓰는 캐릭터 화면 (self = 환경설정 창) — 윈도우 탐색기처럼:
+    왼쪽 폴더 나무(작품 › 그룹) · 위 주소 줄(← → ↑) · 오른쪽 폴더/친구 카드 · 큰 아이콘/목록 보기"""
 
     def build_char_page(self):
+        from PyQt5.QtWidgets import QLineEdit, QStackedWidget, QTreeWidget, QTreeWidgetItem
         from minibuddies.authoring.pack_groups import layout
         from minibuddies.desktop import CHAR_SCREEN
         app = self.app
         self.char_mon = {c: CHAR_SCREEN.get(c, "") for c in app.roster}
         self.char_group, self.char_where = {}, {}
         self.view_mode = "all"
+        self.view_kind = app.cfg.get("char_view", "icon")          # icon | list
+        self.loc, self.hist, self.fwd = None, [], []
         w = QWidget(); lay = QVBoxLayout(w); lay.setContentsMargins(0, 0, 0, 0)
-        w.setStyleSheet(CARD_QSS)
-        top = QHBoxLayout()
-        from PyQt5.QtWidgets import QLineEdit
-        self.pick_search = QLineEdit(); self.pick_search.setClearButtonEnabled(True)
-        self.pick_search.setPlaceholderText("🔍 이름·작품·그룹으로 찾기  (초성도 돼요: ㅎㄹㄹㅇㅂ)")
+        w.setStyleSheet(CARD_QSS + EXPLORER_QSS)
+        # ── 주소 줄: ← → ↑ · 경로 · 찾기 · 보기 ──
+        top = QHBoxLayout(); top.setSpacing(6)
+        self.nav_back = QPushButton("←"); self.nav_fwd = QPushButton("→"); self.nav_up = QPushButton("↑")
+        for b, tip, fn in ((self.nav_back, "뒤로", self.go_back), (self.nav_fwd, "앞으로", self.go_fwd), (self.nav_up, "위 폴더로", self.go_up)):
+            b.setObjectName("nav"); b.setToolTip(tip); b.clicked.connect(fn); top.addWidget(b)
+        addr = QFrame(); addr.setObjectName("addr"); self.addr_h = QHBoxLayout(addr); self.addr_h.setContentsMargins(6, 1, 6, 1); self.addr_h.setSpacing(0)
+        top.addWidget(addr, 1)
+        self.pick_search = QLineEdit(); self.pick_search.setClearButtonEnabled(True); self.pick_search.setFixedWidth(260)
+        self.pick_search.setPlaceholderText("🔍 친구 찾기 (초성도: ㅎㄹㄹㅇㅂ)")
         self.pick_search.textChanged.connect(lambda _=None: self.pick_filter())
-        top.addWidget(self.pick_search, 1)
-        self.chip_group = QButtonGroup(w)
-        for key, lab in (("all", "작품별"), ("picked", "고른 친구만"), ("multi", "모습 여러 개"), ("big", "LD·MMD")):
-            b = QPushButton(lab); b.setObjectName("chip"); b.setCheckable(True); b.setChecked(key == "all")
-            b.clicked.connect(lambda _=False, k=key: self.set_view(k))
-            self.chip_group.addButton(b); top.addWidget(b)
-        self.pick_only = _Only(self)                          # 예전 '고른 친구만' 체크 자리
+        top.addWidget(self.pick_search)
+        self.view_btn = QPushButton(); self.view_btn.setObjectName("chip"); self.view_btn.setFixedHeight(28); self.view_btn.clicked.connect(self.toggle_view_kind)
+        top.addWidget(self.view_btn)
         lay.addLayout(top)
+        chips = QHBoxLayout(); chips.setSpacing(6)
+        self.chip_group = QButtonGroup(w)
+        for key, lab in (("all", "전체"), ("picked", "고른 친구만"), ("multi", "모습 여러 개"), ("big", "LD·MMD")):
+            b = QPushButton(lab); b.setObjectName("chip"); b.setCheckable(True); b.setChecked(key == "all"); b.setFixedHeight(28)
+            b.clicked.connect(lambda _=False, k=key: self.set_view(k))
+            self.chip_group.addButton(b); chips.addWidget(b)
+        chips.addStretch(1)
+        self.loc_tools = QHBoxLayout(); self.loc_tools.setSpacing(6); chips.addLayout(self.loc_tools)
+        self.loc_all = QPushButton("찾은 친구 모두 선택"); self.loc_all.clicked.connect(self.loc_toggle_all); self.loc_all.setFixedHeight(28)
+        self.loc_tools.addWidget(self.loc_all)
+        self.loc_mon = None
+        if len(QApplication.screens()) > 1:
+            self.loc_mon = QComboBox(); self.loc_mon.setFixedHeight(28); self.loc_mon.addItem("이 폴더 모니터: 기본", "")
+            for n, lb in screen_list():
+                self.loc_mon.addItem("이 폴더 모니터: " + lb, n)
+            self.loc_mon.activated.connect(lambda _i: self.set_char_mon(self.loc_members(), self.loc_mon.currentData() or ""))
+            self.loc_tools.addWidget(self.loc_mon)
+        lay.addLayout(chips)
+        self.pick_only = _Only(self)
         body = QHBoxLayout()
-        self.fr_list = QListWidget(); self.fr_list.setObjectName("frList"); self.fr_list.setFixedWidth(216)
-        self.fr_list.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
-        body.addWidget(self.fr_list)
+        # ── 왼쪽 폴더 나무 ──
+        self.fr_tree = QTreeWidget(); self.fr_tree.setObjectName("frTree"); self.fr_tree.setFixedWidth(270)
+        self.fr_tree.setHeaderHidden(True); self.fr_tree.setColumnCount(2); self.fr_tree.setIndentation(14)
+        self.fr_tree.setColumnWidth(0, 196); self.fr_tree.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.fr_tree.header().setStretchLastSection(True)
+        self.fr_list = self.fr_tree                                    # 예전 이름
+        root = QTreeWidgetItem(["📂 모든 친구", ""]); root.setData(0, Qt.UserRole, None)
+        self.fr_tree.addTopLevelItem(root); self.tree_root = root
+        body.addWidget(self.fr_tree)
+        # ── 오른쪽: 큰 아이콘(폴더 타일 + 카드) / 목록 ──
+        self.right = QStackedWidget()
         page = QWidget(); self.pick_page = QVBoxLayout(page); self.pick_page.setContentsMargins(4, 0, 8, 0)
-        self.fr_sections = []
-        self.group_rows = []
+        self.tile_flow = Flow(); self.tile_flow.cell = FolderTile.W
+        self.pick_page.addWidget(self.tile_flow)
+        self.fr_sections, self.group_rows, self.tiles = [], [], {}
+        self.tree_items = {}
+        all_mem = []
         for fname, groups in layout(app, app.roster):
             boxes = []
+            fit = QTreeWidgetItem(["📁 " + fname, ""]); fit.setData(0, Qt.UserRole, (fname, None))
+            root.addChild(fit); self.tree_items[(fname, None)] = fit
+            fmem = []
             for title, sq, mem in groups:
                 head = QWidget(); hl = QHBoxLayout(head); hl.setContentsMargins(0, 8, 0, 2)
                 gt = fname if title == fname else f"{fname} › {title}"
@@ -415,15 +553,6 @@ class CharGrid:
                 allb = QPushButton("모두 선택"); allb.clicked.connect(lambda _=False, mem=mem: self.group_toggle(mem))
                 self.group_btns.append((mem, allb)); hl.addWidget(allb)
                 hl.addStretch(1)
-                mc = None
-                if len(QApplication.screens()) > 1:
-                    mc = QComboBox(); mc.addItem("모니터: 기본", "")
-                    for n, lb in screen_list():
-                        mc.addItem(lb, n)
-                    vals = {self.char_mon.get(c, "") for c in mem}
-                    mc.setCurrentIndex(max(0, mc.findData(vals.pop())) if len(vals) == 1 else 0)
-                    mc.activated.connect(lambda _i, mem=mem, mc=mc: self.set_char_mon(mem, mc.currentData() or ""))
-                    hl.addWidget(mc)
                 flow = Flow()
                 cards = []
                 for c in mem:
@@ -440,27 +569,43 @@ class CharGrid:
                     cards.append(card)
                 flow.set_cards(cards)
                 self.pick_page.addWidget(head); self.pick_page.addWidget(flow)
-                boxes.append((head, flow, mem, cards, mc))
-                self.group_rows.append((mem, mc))
-            it = QListWidgetItem(); fi = FrItem(fname); it.setSizeHint(QSize(190, 32))
-            self.fr_list.addItem(it); self.fr_list.setItemWidget(it, fi)
-            self.fr_sections.append([fname, fi, boxes, it])
+                boxes.append((head, flow, mem, cards, None, title))
+                self.group_rows.append((mem, None))
+                fmem += mem
+                if len(groups) > 1:
+                    git = QTreeWidgetItem(["📁 " + title, ""]); git.setData(0, Qt.UserRole, (fname, title))
+                    fit.addChild(git); self.tree_items[(fname, title)] = git
+                    t = FolderTile(app, title, (fname, title), mem); t.opened.connect(self.go)
+                    self.tiles[(fname, title)] = t
+            t = FolderTile(app, fname, (fname, None), fmem); t.opened.connect(self.go)
+            self.tiles[(fname, None)] = t
+            all_mem += fmem
+            self.fr_sections.append([fname, _TreeBadge(fit, "📁 " + fname), boxes, fit])
+        self.all_members = all_mem
         self.pick_none = QLabel("찾는 친구가 없어요. 이름 일부나 초성으로도 찾아 보세요.")
         self.pick_none.setStyleSheet("color:#a07890;padding:30px;"); self.pick_none.setAlignment(Qt.AlignCenter); self.pick_none.hide()
         self.pick_page.addWidget(self.pick_none); self.pick_page.addStretch(1)
         self.pick_scroll = _Scroll(self._relayout_cards); self.pick_scroll.setWidgetResizable(True); self.pick_scroll.setWidget(page)
         self.pick_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.pick_scroll.setMinimumHeight(420)
+        self.pick_scroll.setMinimumHeight(320)
         avail = lambda: self.pick_scroll.viewport().width() - 16
+        self.tile_flow.avail = avail
         for _fn, _fi, _boxes, _it in self.fr_sections:
-            for _h, _flow, _m, _c, _mc in _boxes:
-                _flow.avail = avail
-        body.addWidget(self.pick_scroll, 1)
+            for b in _boxes:
+                b[1].avail = avail
+        self.right.addWidget(self.pick_scroll)
+        # 목록 보기 (탐색기 '자세히')
+        self.det = QTreeWidget(); self.det.setObjectName("det"); self.det.setRootIsDecorated(False)
+        self.det.setHeaderLabels(["이름", "작품 · 그룹", "모습", "모니터"])
+        self.det.setColumnWidth(0, 240); self.det.setColumnWidth(1, 260); self.det.setColumnWidth(2, 60)
+        self.det.setIconSize(QSize(28, 28)); self.det.setSortingEnabled(True)
+        self.det.itemChanged.connect(self._det_changed)
+        self.det.itemDoubleClicked.connect(self._det_open)
+        self.right.addWidget(self.det)
+        body.addWidget(self.right, 1)
         lay.addLayout(body, 1)
-        self.fr_list.itemClicked.connect(self.pick_jump)
-        self.pick_fr = self.fr_sections[0][0] if self.fr_sections else None
-        if self.fr_sections:
-            self.fr_list.setCurrentItem(self.fr_sections[0][3])
+        root.setExpanded(True)
+        self.fr_tree.currentItemChanged.connect(lambda cur, _prev: cur is not None and self.go(cur.data(0, Qt.UserRole), from_tree=True))
         # 고른 친구 줄
         tray = QFrame(); tray.setObjectName("trayBox"); th = QHBoxLayout(tray); th.setContentsMargins(10, 6, 10, 6)
         self.pick_count = QLabel(); self.pick_count.setStyleSheet("color:#c8467e;font-weight:bold;")
@@ -476,65 +621,227 @@ class CharGrid:
         gb.clicked.connect(lambda: self.app.open_char_picker()); th.addWidget(gb)
         lay.addWidget(tray)
         self.pick_note = QLabel(""); self.pick_note.setStyleSheet("color:#b0476f;"); lay.addWidget(self.pick_note)
-        self.pick_filter()
+        self.pick_fr = None
+        self._paint_view_btn()
+        self.go(None, push=False)
         return w
 
     def _relayout_cards(self):
+        if self.tile_flow.isVisible():
+            self.tile_flow.relayout()
         for _fn, _fi, boxes, _it in getattr(self, "fr_sections", []):
-            for _h, flow, _m, _c, _mc in boxes:
-                if flow.isVisible():
-                    flow.relayout()
+            for b in boxes:
+                if b[1].isVisible():
+                    b[1].relayout()
+
+    # ── 이동 (탐색기처럼) ──
+    def _norm(self, loc):
+        """그룹이 하나뿐인 작품은 그 작품 폴더 = 그 그룹"""
+        if loc and loc[1] is None:
+            for fname, _fi, boxes, _it in self.fr_sections:
+                if fname == loc[0] and len(boxes) == 1:
+                    return (fname, boxes[0][5])
+        return loc
+
+    def go(self, loc, push=True, from_tree=False):
+        if push and loc != self.loc:
+            self.hist.append(self.loc); self.fwd = []
+        self.loc = loc
+        self.pick_fr = loc[0] if loc else None
+        if self.pick_search.text():
+            self.pick_search.blockSignals(True); self.pick_search.clear(); self.pick_search.blockSignals(False)
+        if not from_tree:
+            it = self.tree_items.get(loc) if loc else self.tree_root
+            if it is not None:
+                self.fr_tree.blockSignals(True); self.fr_tree.setCurrentItem(it)
+                if loc:
+                    p = it.parent()
+                    while p is not None:
+                        p.setExpanded(True); p = p.parent()
+                self.fr_tree.blockSignals(False)
+        elif loc and loc in self.tree_items:
+            self.tree_items[loc].setExpanded(True)
+        self.pick_filter()
+
+    def go_back(self):
+        if self.hist:
+            self.fwd.append(self.loc); self.go(self.hist.pop(), push=False)
+
+    def go_fwd(self):
+        if self.fwd:
+            self.hist.append(self.loc); self.go(self.fwd.pop(), push=False)
+
+    def go_up(self):
+        loc = self.loc
+        if not loc:
+            return
+        fname, title = loc
+        n = self._norm((fname, None))
+        self.go((fname, None) if title is not None and n == (fname, None) else None)
+
+    def _crumbs(self, label=None):
+        while self.addr_h.count():
+            it = self.addr_h.takeAt(0)
+            if it.widget():
+                it.widget().hide(); it.widget().deleteLater()
+        parts = [("📂 모든 친구", None)]
+        if label:
+            parts.append((label, "x"))
+        elif self.loc:
+            fname, title = self.loc
+            parts.append((fname, (fname, None)))
+            if title is not None and self._norm((fname, None)) == (fname, None):
+                parts.append((title, (fname, title)))
+        for i, (txt, loc) in enumerate(parts):
+            if i:
+                sp = QLabel("›"); sp.setObjectName("sep"); self.addr_h.addWidget(sp)
+            b = QPushButton(txt); b.setObjectName("crumbLast" if i == len(parts) - 1 else "crumb"); b.setCursor(Qt.PointingHandCursor)
+            if loc != "x":
+                b.clicked.connect(lambda _=False, loc=loc: self.go(loc))
+            self.addr_h.addWidget(b)
+        self.addr_h.addStretch(1)
+        self.nav_back.setEnabled(bool(self.hist)); self.nav_fwd.setEnabled(bool(self.fwd)); self.nav_up.setEnabled(bool(self.loc))
+
+    def toggle_view_kind(self):
+        self.view_kind = "list" if self.view_kind == "icon" else "icon"
+        self.app.cfg["char_view"] = self.view_kind
+        self._paint_view_btn(); self.pick_filter()
+
+    def _paint_view_btn(self):
+        self.view_btn.setText("☰ 목록" if self.view_kind == "icon" else "▦ 큰 아이콘")
+        self.view_btn.setToolTip("목록으로 보기" if self.view_kind == "icon" else "큰 아이콘으로 보기")
 
     # 보기
     def set_view(self, key):
         self.view_mode = key
-        labs = {"all": "작품별", "picked": "고른 친구만", "multi": "모습 여러 개", "big": "LD·MMD"}
+        labs = {"all": "전체", "picked": "고른 친구만", "multi": "모습 여러 개", "big": "LD·MMD"}
         for b in self.chip_group.buttons():
             b.setChecked(b.text() == labs.get(key))
         self.pick_filter()
 
+    def _match(self, card, q, mode):
+        c = card.char
+        k = card._key.replace(" ", "")
+        ok = (not q or q in k or q in self._cho(k))
+        if mode == "picked":
+            ok = ok and card.isChecked()
+        elif mode == "multi":
+            ok = ok and len(self.app.outfits.get(c, {})) > 1
+        elif mode == "big":
+            ok = ok and c.split("@")[0].endswith(("_ld", "_mmd"))
+        return ok
+
     def pick_filter(self):
         q = self.pick_search.text().strip().lower().replace(" ", "")
         mode = getattr(self, "view_mode", "all")
-        any_vis = False
+        flat = bool(q) or mode != "all"                 # 찾기·거르기 중엔 폴더 없이 맞는 친구를 다 보여 줌
+        loc = self._norm(self.loc)
+        tiles = []
+        if not flat:
+            if loc is None:
+                tiles = [self.tiles[(f, None)] for f, _fi, _b, _it in self.fr_sections]
+            elif loc[1] is None:
+                tiles = [self.tiles[(loc[0], b[5])] for f, _fi, boxes, _it in self.fr_sections if f == loc[0] for b in boxes]
+        for t in self.tiles.values():
+            t.setVisible(t in tiles)
+        self.tile_flow.set_cards(tiles); self.tile_flow.setVisible(bool(tiles))
+        any_vis = bool(tiles)
+        rows = []
         for fname, fi, boxes, item in self.fr_sections:
-            fr_ok = bool(q) or mode != "all" or getattr(self, "pick_fr", None) in (None, fname)
             sec_any = False
-            for head, flow, mem, cards, mc in boxes:
+            for head, flow, mem, cards, mc, title in boxes:
+                show_sec = flat or (loc is not None and loc[0] == fname and loc[1] == title)
                 n = 0
                 for card in cards:
-                    c = card.char
-                    if c not in self.picks:
+                    if card.char not in self.picks:
                         card.hide(); continue
-                    k = card._key.replace(" ", "")
-                    ok = (not q or q in k or q in self._cho(k))
-                    if mode == "picked":
-                        ok = ok and card.isChecked()
-                    elif mode == "multi":
-                        ok = ok and len(self.app.outfits.get(c, {})) > 1
-                    elif mode == "big":
-                        ok = ok and c.split("@")[0].endswith(("_ld", "_mmd"))
+                    ok = self._match(card, q, mode)
                     sec_any = sec_any or ok
-                    ok = ok and fr_ok
+                    ok = ok and show_sec
                     card.setVisible(ok)
                     n += ok
-                head.setVisible(n > 0); flow.setVisible(n > 0)
+                    if ok:
+                        rows.append(card)
+                head.setVisible(n > 0 and (flat or len(boxes) > 1 or True)); flow.setVisible(n > 0)
                 flow.relayout(force=True)
                 any_vis = any_vis or n > 0
             item.setHidden(bool(q) and not sec_any)
         self.pick_none.setVisible(not any_vis)
         self.pick_scroll.verticalScrollBar().setValue(0)
+        if flat:
+            self._crumbs("찾은 친구" if q else {"picked": "고른 친구만", "multi": "모습 여러 개", "big": "LD·MMD"}.get(mode, ""))
+        else:
+            self._crumbs()
+        # 이 폴더 도구 (친구 카드가 보이는 폴더에서만)
+        mem = self.loc_members()
+        has_cards = bool(mem) and not tiles
+        self.loc_all.setVisible(has_cards and flat)              # 폴더 안에서는 제목 옆 '모두 선택'을 씀
+        if self.loc_mon is not None:
+            self.loc_mon.setVisible(has_cards)
+            if has_cards:
+                vals = {self.char_mon.get(c, "") for c in mem}
+                self.loc_mon.setCurrentIndex(max(0, self.loc_mon.findData(vals.pop())) if len(vals) == 1 else 0)
+        self.right.setCurrentIndex(1 if self.view_kind == "list" else 0)
+        if self.view_kind == "list":
+            self._fill_det(tiles, rows)
         self.group_labels()
 
+    def loc_members(self):
+        """지금 보이는 친구들 (폴더 안 또는 찾은 결과)"""
+        return [c for c, card in self.picks.items() if not card.isHidden() and card.isVisibleTo(self.pick_scroll.widget())] \
+            if self.view_kind == "icon" else [c for c in getattr(self, "_det_chars", [])]
+
+    def loc_toggle_all(self):
+        self.group_toggle(self.loc_members())
+        if self.view_kind == "list":
+            self.pick_filter()
+
+    # 목록 보기
+    def _fill_det(self, tiles, cards):
+        from PyQt5.QtWidgets import QTreeWidgetItem
+        from PyQt5.QtGui import QIcon
+        self.det.blockSignals(True); self.det.setSortingEnabled(False); self.det.clear()
+        for t in tiles:
+            on = sum(1 for c in t.members if c in self.picks and self.picks[c].isChecked())
+            it = QTreeWidgetItem(["📁 " + t.name_, f"{len(t.members)}명" + (f" · {on}명 고름" if on else ""), "", ""])
+            it.setData(0, Qt.UserRole, ("loc", t.loc))
+            f = it.font(0); f.setBold(True); it.setFont(0, f)
+            self.det.addTopLevelItem(it)
+        self._det_chars = []
+        for card in cards:
+            c = card.char
+            it = QTreeWidgetItem([card.text(), self.char_where.get(c, ""), str(len(self.app.outfits.get(c, {})) or 1),
+                                  short_mon(self.char_mon.get(c, "")) or "기본"])
+            it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+            it.setCheckState(0, Qt.Checked if card.isChecked() else Qt.Unchecked)
+            pm = thumb(self.app, c)
+            if not pm.isNull():
+                it.setIcon(0, QIcon(pm))
+            it.setData(0, Qt.UserRole, ("char", c))
+            self.det.addTopLevelItem(it)
+            self._det_chars.append(c)
+        self.det.setSortingEnabled(True); self.det.blockSignals(False)
+
+    def _det_changed(self, it, col):
+        kind, v = it.data(0, Qt.UserRole) or (None, None)
+        if kind == "char" and col == 0 and v in self.picks:
+            self.picks[v].setChecked(it.checkState(0) == Qt.Checked)
+
+    def _det_open(self, it, _col):
+        kind, v = it.data(0, Qt.UserRole) or (None, None)
+        if kind == "loc":
+            self.go(v)
+        elif kind == "char":
+            self.open_char_detail(v)
+
     def pick_jump(self, item):
+        """예전: 작품 목록 누르기"""
         for fname, fi, boxes, it in self.fr_sections:
             if it is item:
-                self.pick_fr = fname
-                self.pick_search.blockSignals(True); self.pick_search.clear(); self.pick_search.blockSignals(False)
                 self.view_mode = "all"
                 for b in self.chip_group.buttons():
-                    b.setChecked(b.text() == "작품별")
-                self.pick_filter()
+                    b.setChecked(b.text() == "전체")
+                self.go((fname, None))
                 return
 
     def group_labels(self):
@@ -542,8 +849,27 @@ class CharGrid:
             full = all(self.picks[c].isChecked() for c in mem if c in self.picks)
             bt.setText("모두 해제" if full else "모두 선택")
         for fname, fi, boxes, item in getattr(self, "fr_sections", []):
-            cs = [card for head, flow, mem, cards, mc in boxes for card in cards if card.char in self.picks]
+            cs = [card for b in boxes for card in b[3] if card.char in self.picks]
             fi.set_count(sum(cd.isChecked() for cd in cs), len(cs))
+            for b in boxes:
+                gi = self.tree_items.get((fname, b[5]))
+                ms = [cd for cd in b[3] if cd.char in self.picks]
+                on = sum(cd.isChecked() for cd in ms)
+                if gi is not None:
+                    _TreeBadge(gi, "📁 " + b[5]).set_count(on, len(ms))
+                t = self.tiles.get((fname, b[5]))
+                if t is not None:
+                    t.set_count(on, len(ms))
+            t = self.tiles.get((fname, None))
+            if t is not None:
+                t.set_count(sum(cd.isChecked() for cd in cs), len(cs))
+        if hasattr(self, "tree_root"):
+            tot = [cd for cd in self.picks.values()]
+            _TreeBadge(self.tree_root, "📂 모든 친구").set_count(sum(cd.isChecked() for cd in tot), len(tot))
+        if hasattr(self, "loc_all"):
+            mem = self.loc_members()
+            full = bool(mem) and all(self.picks[c].isChecked() for c in mem if c in self.picks)
+            self.loc_all.setText("찾은 친구 모두 해제" if full else "찾은 친구 모두 선택")
         if hasattr(self, "pick_count"):
             on = [c for c, cb in self.picks.items() if cb.isChecked()]
             self.pick_count.setText(f"고른 친구 {len(on)}명")
@@ -579,10 +905,8 @@ class CharGrid:
             self.char_mon[c] = key
             if c in self.picks:
                 self.picks[c].set_mon(key)
-        for gm, mc in getattr(self, "group_rows", []):
-            if mc is not None:
-                vals = {self.char_mon.get(c, "") for c in gm}
-                mc.setCurrentIndex(max(0, mc.findData(vals.pop())) if len(vals) == 1 else 0)
+        if self.view_kind == "list":
+            self.pick_filter()
         self.group_labels()
 
     def open_monitor_dialog(self):

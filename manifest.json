@@ -1,6 +1,6 @@
 {
-"build": 29940966,
-"version": "26.12.05.1706",
+"build": 29940969,
+"version": "26.12.05.1709",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -22345,7 +22345,7 @@
 "minibuddies/ui/dialogs/settings/activities.py": "884c3bc86dfe99a80ed5589fb3d9369ff818ad36b0451641b7ee6e1a396a6e6a",
 "minibuddies/ui/dialogs/settings/appearance.py": "2eb02881684e14c8c80b5b5f69734055df2f21b4d9e9f7b1e01835c09dd1d41c",
 "minibuddies/ui/dialogs/settings/characters.py": "5780a149e27cbb8a16068d2a006a8595ab0bf55c3f2de5633fdab74475eab3b7",
-"minibuddies/ui/dialogs/settings/chargrid.py": "956375172bf23c830a7c6afbea88055d98466edf223900460c9177e34a7aff72",
+"minibuddies/ui/dialogs/settings/chargrid.py": "586896867ed09ec0407415b9373e10542c0b4b992779168b085f4cc5dda11003",
 "minibuddies/ui/dialogs/settings/dialog.py": "31f8295b8f0dc2e0f2fc59ff2af3119b48eeb1af1caed383046954ade6d467e5",
 "minibuddies/ui/dialogs/settings/integrations.py": "85f1382b5953b6bc19b3870b1d6322851cfe264a4b65c48533ef3a82f5d87f80",
 "minibuddies/ui/dialogs/settings/market.py": "23044ee01f4439860966ab8fc3b927e93d560fecf16c2f8b1ecb21fa43af9022",
