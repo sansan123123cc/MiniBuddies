@@ -11,6 +11,31 @@ from PyQt5.QtWidgets import QMessageBox
 from minibuddies.runtime import BASE
 
 
+def sweep_script(script_name, keep=lambda: []):
+    """그 스크립트로 떠 있는 파이썬들(keep() 에 든 번호 빼고)을 자식째 끔 → 끈 수"""
+    if os.name != "nt":
+        return 0
+    import subprocess
+    ps = ("Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | "
+          "Where-Object { $_.CommandLine -like '*%s*' } | ForEach-Object { $_.ProcessId }" % script_name)
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=30,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except Exception:
+        return 0
+    n = 0
+    for s in out.split():
+        if not s.isdigit() or int(s) in {int(k or 0) for k in keep()}:
+            continue
+        try:
+            subprocess.run(["taskkill", "/PID", s, "/T", "/F"], capture_output=True, timeout=10,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            n += 1
+        except Exception:
+            pass
+    return n
+
+
 def kill_tree(p):
     """프로그램을 자식 프로그램(WebView2 등)까지 한꺼번에 끔. 윈도우가 아니면 그냥 terminate"""
     import subprocess

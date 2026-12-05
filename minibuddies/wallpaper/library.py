@@ -327,6 +327,59 @@ def copy_to_workshop(base, folders, progress=None):
     return done, failed
 
 
+def copy_from_workshop(base, folders, skip=()):
+    """월페이퍼 엔진 폴더의 배경(번호 폴더)을 펫 폴더에도 복사 — 둘이 따로 갖게. 이미 있거나 skip 이면 건너뜀"""
+    dst_root = my_folder(base)
+    ws = next((f for f in folders or [] if is_workshop(f) and os.path.isdir(f)), None)
+    if not ws:
+        return 0, []
+    gone = set(skip) | local_removed(dst_root)
+    done, failed = 0, []
+    for n in sorted(os.listdir(ws)):
+        src = os.path.join(ws, n)
+        if not n.isdigit() or n in gone or not os.path.isfile(os.path.join(src, "project.json")):
+            continue
+        dst = os.path.join(dst_root, n)
+        if os.path.exists(dst):
+            continue
+        tmp = os.path.join(dst_root, "." + n + ".part")
+        try:
+            shutil.rmtree(tmp, ignore_errors=True)
+            shutil.copytree(src, tmp)
+            os.replace(tmp, dst)
+            done += 1
+        except Exception as e:
+            shutil.rmtree(tmp, ignore_errors=True)
+            failed.append((n, str(e)))
+    return done, failed
+
+
+def restore_from_recycle(deleted_from, folders, ids):
+    """휴지통에서 deleted_from 에서 지운 ids 폴더를 월페이퍼 엔진 폴더로 꺼냄 (윈도우만) → 꺼낸 수"""
+    ws = next((f for f in folders or [] if is_workshop(f) and os.path.isdir(f)), None)
+    if os.name != "nt" or not ws:
+        return 0
+    import subprocess
+    ps = r"""
+$from = $env:MB_FROM.TrimEnd('\'); $to = $env:MB_TO; $ids = $env:MB_IDS -split ','
+$rb = (New-Object -ComObject Shell.Application).Namespace(10); $n = 0
+foreach ($i in @($rb.Items())) {
+  $orig = ($rb.GetDetailsOf($i, 1)).TrimEnd('\')
+  if ($orig -ieq $from -and $ids -contains $i.Name) {
+    $dst = Join-Path $to $i.Name
+    if (-not (Test-Path -LiteralPath $dst)) { try { Move-Item -LiteralPath $i.Path -Destination $dst -ErrorAction Stop; $n++ } catch {} }
+  }
+}
+$n"""
+    env = dict(os.environ, MB_FROM=os.path.abspath(deleted_from), MB_TO=os.path.abspath(ws), MB_IDS=",".join(ids))
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=600,
+                             env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.strip()
+        return int(out.split()[-1]) if out else 0
+    except Exception:
+        return 0
+
+
 def move_workshop(base, folders, progress=None):
     """창작마당(월페이퍼 엔진)에서 받은 배경 폴더들을 펫 배경 폴더로 옮김. 이름(번호) 그대로라 설정은 안 바뀜.
     → (옮긴 수, 건너뛴 수, 실패 [(이름, 이유)])"""

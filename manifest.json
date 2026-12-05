@@ -1,6 +1,6 @@
 {
-"build": 29941534,
-"version": "26.12.06.0234",
+"build": 29941538,
+"version": "26.12.06.0238",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -23733,8 +23733,8 @@
 "minibuddies/controllers/outfits.py": "e6c5aa06dbaa9c96467ee381f1c0a7c0bf75e27ec25f850efa986b5989a031c3",
 "minibuddies/controllers/roster.py": "008bcf23a4ec2bc2c8d1bb57602a37b0ae02c876323a2cbc095ff91f21c32113",
 "minibuddies/controllers/sprites.py": "343b1fd7f6ab280c6e2b1b866439fb046382de6b6e4c50a15cd0533daa8504f3",
-"minibuddies/controllers/usage.py": "36b2623ae52d9951c2b5910cfb6bdf82780e98d48dbb8a373efeb412e7662181",
-"minibuddies/controllers/wallpaper.py": "5b5ff1debc046583e1ebe3a0dddd854ca3d891b47606906c3403d1e544b65a14",
+"minibuddies/controllers/usage.py": "8e1f60c4d3a71bff0c08c8a605ab98c063265e5f6bd4095f38ded592b4515840",
+"minibuddies/controllers/wallpaper.py": "8b22f5ea6f7af8c5a75e9513eabe9a7d45294d8ba856bb9fa8db473133219522",
 "minibuddies/controllers/widgets.py": "fd5da3fe991cec5f067739a80d50bdc3ec2b0fc1f8307f37bf4e9c5c1c4eaef0",
 "minibuddies/controllers/windows.py": "6ee12867714489385d7d68c1e068b7e36520b65bbab9d742bc4a58c06f1751f4",
 "minibuddies/desktop.py": "120e09dc42fcea13e8dc89d188bb9a7481bf518b43bc823028467bb6037247c6",
@@ -23800,7 +23800,7 @@
 "minibuddies/wallpaper/__init__.py": "bef6e10502acd114c45c79618303b9c340b85b3c7538d8db066ff6f35b3f6846",
 "minibuddies/wallpaper/cloud.py": "6e98f43e0a8ae56319841f8d4159f4d63202167feb733f78e665a5c367d57948",
 "minibuddies/wallpaper/desktop_win.py": "bfb559a2a361e35bc619e135e4c48e1434fba1c871cf785c878f6d56cd1e12d3",
-"minibuddies/wallpaper/library.py": "1ab718159e59bba4b4ca44c17a8a2db53a9b6d9a0bb8ea888e532ae476cba881",
+"minibuddies/wallpaper/library.py": "c651f84f0765a7ff4ef8d0a3ab6717298a447f204712970a9b6dfb80b0727651",
 "minibuddies/wallpaper/scene_player.html": "9f8b2b6a2016b19bcb6c48d72614083ad26b24d0d54e127bfc1cdd87f4c54efd",
 "minibuddies/widgets/__init__.py": "79a601c2f31d11a2fda834aa6ef72deb612246b55f6ab5448f38514f2e74c770",
 "minibuddies/widgets/calendar_feed.py": "de9751bfbcb7fc39c95840f7293197276b7159c69ba8a71e001fb5cff540db28",
@@ -23823,6 +23823,6 @@
 "tests/test_plugins.py": "6f8ec4ab5470666e831364fb0d19dd1e49d340f63351358b78239b160adf7dfc",
 "tests/test_window_order.py": "69ddc2e853c7694757a6653db3342263b57417c91d09b9db977fb2ee5c20b78a",
 "usage_browser.py": "6657191512bdb1b99ad78caf33350585e7f54e0b5c8c681fa3fa994793a33c46",
-"wallpaper_host.py": "e2465df8fcd82337939c5862b2fbdb0bfd528c260c4e3094694e1135293751f9"
+"wallpaper_host.py": "53e8e62aeda551ea36938a755852b6e12283270a762268383f487fbd7f73c06d"
 }
 }

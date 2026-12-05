@@ -531,8 +531,13 @@ class Host:
 
     # ── 2초마다: 창이 죽었으면 다시 띄움 · 붙은 자리가 바뀌었으면 다시 붙임 · 동영상을 못 틀면 알림 ──
     def watch(self):
+        pet = os.environ.get("MB_PET_PID", "0")
         while True:
             time.sleep(2)
+            if not _pid_alive(pet):            # 펫이 꺼졌으면 나도 끔
+                log("펫이 꺼져서 재생기도 끔")
+                self.hard_exit(0)
+                return
             try:
                 self.watch_once()
             except Exception as e:             # 지켜보기가 죽으면 복구도 안 되니 절대 안 멈추게
@@ -649,9 +654,25 @@ class Host:
                 self.mouse = bool(c.get("on"))
             elif cmd == "quit":
                 break
+            elif cmd == "off":                  # 끄기는 바로 (틀기 일꾼이 막혀 있어도 꺼지게)
+                threading.Thread(target=self.off, args=(c.get("mon"),), daemon=True).start()
             else:
                 self.q.put((cmd, c))
         self.q.put(("quit", None))
+        self.hard_exit(4)
+
+    def hard_exit(self, after):
+        """정리하다 막혀도 몇 초 뒤엔 무조건 끝냄 (펫이 꺼졌는데 배경만 남지 않게)"""
+        def bye():
+            time.sleep(after)
+            try:
+                for k in list(self.wins):
+                    self.drop(k)
+                dw.refresh_desktop()
+            except Exception:
+                pass
+            os._exit(0)
+        threading.Thread(target=bye, daemon=True).start()
 
     def work(self):
         while True:

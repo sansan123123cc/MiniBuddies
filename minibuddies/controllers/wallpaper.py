@@ -24,6 +24,12 @@ from minibuddies.wallpaper import desktop_win as dw
 from minibuddies.wallpaper import library as lib
 
 
+# 검수에서 지우기로 한 19개 — 펫엔 안 넣고, 휴지통에 있으면 월페이퍼 엔진 폴더로만 복원
+REMOVED_19 = ("1101449497", "1222540043", "1280413230", "1280759921", "1333523875", "1338091826", "1364019990",
+              "1479684361", "1504464175", "1509243786", "1555259465", "2072289806", "2158006310", "2244384575",
+              "2292206230", "2880935376", "878788784", "884307090", "893418273")
+
+
 class WallpaperController:
     def wcfg(self):
         w = self.cfg.setdefault("wallpaper", {})
@@ -126,6 +132,26 @@ class WallpaperController:
 
     def _wall_boot2(self):
         w = self.wcfg()
+        def sweep():                               # 예전 펫이 남긴 배경 재생기(지금 것 말고)는 끔
+            from minibuddies.controllers.usage import sweep_script
+            n = sweep_script("wallpaper_host.py", keep=lambda: [getattr(getattr(self, "wall_proc", None), "pid", 0)])
+            if n:
+                self.ask_log("wallpaper: 남아 있던 재생기 %d개 끔" % n)
+        threading.Thread(target=sweep, daemon=True).start()
+        if not w.get("ws_pet_copy") and w.get("ws_back"):   # 월페이퍼 엔진으로 돌려놨던 배경을 펫 폴더에도 복사 (펫은 따로) + 지웠던 19개는 휴지통 → 엔진 폴더
+            def work():
+                try:
+                    rb = lib.restore_from_recycle(lib.my_folder(BASE), w.get("folders"), REMOVED_19)
+                    n, bad = lib.copy_from_workshop(BASE, w.get("folders"), skip=REMOVED_19)
+                    self.ask_log("workshop → pet copy: %d copied %d failed %s · recycle restore %s" % (n, len(bad), bad[:5], rb))
+                    if not bad:
+                        w["ws_pet_copy"] = True
+                        w["folders"] = [f for f in w.get("folders") or [] if not lib.is_workshop(f)]   # 펫은 자기 폴더만 (엔진과 따로)
+                    self.uiq.put(lambda: (self.save_cfg(), self.wall_scan(force=True),
+                                          self.usage_note("월페이퍼 엔진 배경 정리 끝 — 펫 폴더에도 %d개 복사했어" % n, 8)))
+                except Exception as e:
+                    self.ask_log("workshop → pet copy: %s" % e)
+            threading.Thread(target=work, daemon=True).start()
         try:                                       # 지우기로 한 배경 → 휴지통 (배경 틀기 전에)
             lib.trash_removed(lib.my_folder(BASE))
         except Exception:
@@ -198,6 +224,7 @@ class WallpaperController:
             exe = exe[:-10] + "pythonw.exe"
         try:
             self.wall_proc = subprocess.Popen([exe, script], cwd=BASE, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                              env=dict(os.environ, MB_PET_PID=str(os.getpid())),
                                               stderr=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1,
                                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except Exception as e:
