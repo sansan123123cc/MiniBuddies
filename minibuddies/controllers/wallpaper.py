@@ -4,7 +4,7 @@
   "on": bool, "mode": "each" | "span" | "dup",
   "mon": {모니터 이름: 항목 id}, "span": 항목 id,
   "fit": {id: "cover"}, "vol": {id: 0~100}, "speed": {id: 1.0}, "props": {id: {키: 값}},
-  "mute": {모니터 이름: bool}, "scene": "we" | "preview",
+  "mute": {모니터 이름: bool},  (장면 배경은 미리보기 그림 — 월페이퍼 엔진은 안 씀)
   "pause_fullscreen": True, "pause_battery": True, "mouse": True,
   "rotate": False, "rotate_min": 60, "match": True, "folders": [...], "steam_dir": "" }
 """
@@ -28,7 +28,7 @@ class WallpaperController:
     def wcfg(self):
         w = self.cfg.setdefault("wallpaper", {})
         for k, v in (("on", False), ("mode", "each"), ("mon", {}), ("fit", {}), ("vol", {}), ("speed", {}), ("props", {}),
-                     ("mute", {}), ("scene", "we"), ("pause_fullscreen", True), ("pause_battery", True), ("mouse", True),
+                     ("mute", {}), ("pause_fullscreen", True), ("pause_battery", True), ("mouse", True),
                      ("rotate", False), ("rotate_min", 60), ("match", True), ("folders", [])):
             w.setdefault(k, v)
         return w
@@ -145,29 +145,8 @@ class WallpaperController:
         return dict(cmd="set", mon=mon, item=item, fit=w["fit"].get(iid, "cover"), volume=vol,
                     speed=float(w["speed"].get(iid, 1.0)), props=props)
 
-    def _we_index(self, mon):
-        """월페이퍼 엔진 -monitor 번호는 윈도우 디스플레이 번호 순 (DISPLAY1 → 0). 화면 배치 순서가 아님"""
-        import re
-
-        def num(n):
-            m = re.search(r"(\d+)$", n or "")
-            return int(m.group(1)) if m else 999
-        names = sorted((m["name"] for m in dw.monitors()), key=num)
-        return names.index(mon) if mon in names else 0
-
     def wall_play(self, mon, item):
-        """한 모니터에 틀기 (장면은 엔진이 있으면 엔진에게)"""
-        w = self.wcfg()
-        exe = lib.engine_exe(getattr(self, "wall_engine", None))
-        bad = item["type"] == "video" and str(item["id"]) in (w.get("nogo") or {})
-        if (item["type"] in ("scene", "application") or bad) and exe and w.get("scene") == "we":
-            self.wall_send(cmd="off", mon=mon)
-            dw.we_control(exe, "openWallpaper", "-file", item["project"], "-monitor", str(self._we_index(mon)))
-            self.wall_we = getattr(self, "wall_we", set()) | {mon}
-            return
-        if mon in getattr(self, "wall_we", set()) and exe:          # 엔진이 틀던 모니터를 펫이 가져옴
-            dw.we_control(exe, "closeWallpaper", "-monitor", str(self._we_index(mon)))
-            self.wall_we.discard(mon)
+        """한 모니터에 틀기 — 전부 펫이 직접 (월페이퍼 엔진은 안 씀. 장면은 미리보기 그림으로)"""
         self.wall_send(**self._wall_cmd(mon, item))
 
     def wall_apply_all(self):
@@ -211,19 +190,10 @@ class WallpaperController:
             self.wall_play(m, it)                       # 바꾼 모니터만 다시 틂 (다른 모니터는 그대로)
 
     def wall_bad(self, mon, iid, code=None):
-        """재생기가 이 동영상을 못 틂 → 월페이퍼 엔진이 있으면 엔진에게, 없으면 미리보기 그림으로 (재생기가 이미 바꿔 둠)"""
+        """재생기가 이 동영상을 두 방법 다 못 틂 → 재생기가 이미 미리보기 그림으로 바꿔 둠. 이유는 wallpaper_host.log"""
         w = self.wcfg()
-        bad = w.setdefault("nogo", {})
-        bad[str(iid)] = int(code or 4); self.save_cfg()
-        it = self.wall_item(iid)
-        exe = lib.engine_exe(getattr(self, "wall_engine", None))
-        if it and exe and w.get("scene") == "we" and mon != "*span*" and it.get("project"):
-            self.wall_send(cmd="off", mon=mon)
-            dw.we_control(exe, "openWallpaper", "-file", it["project"], "-monitor", str(self._we_index(mon)))
-            self.wall_we = getattr(self, "wall_we", set()) | {mon}
-            self.usage_note("이 영상은 펫이 직접 못 틀어서 월페이퍼 엔진한테 맡겼어")
-        else:
-            self.usage_note("이 영상은 이 PC에서 직접 못 틀어서 그림으로 대신했어")
+        w.setdefault("nogo", {})[str(iid)] = int(code or 4); self.save_cfg()
+        self.usage_note("이 영상은 아직 못 틀어서 그림으로 대신했어")
 
     def wall_off(self, mon=None):
         w = self.wcfg()
@@ -234,10 +204,6 @@ class WallpaperController:
             self.wall_send(cmd="off", mon=m)
         if not mon:
             w["on"] = False                          # 전체 끄기는 고른 배경을 남겨 둠 (다시 켜면 그대로)
-            exe = lib.engine_exe(getattr(self, "wall_engine", None))
-            for m in list(getattr(self, "wall_we", set())):
-                dw.we_control(exe, "closeWallpaper", "-monitor", str(self._we_index(m)))
-            self.wall_we = set()
         self.save_cfg()
 
     def wall_random(self, mon=None):
@@ -263,9 +229,6 @@ class WallpaperController:
     def wall_pause_all(self, on):
         self.wall_paused = on
         self.wall_send(cmd="pause", mon=None, on=on)
-        exe = lib.engine_exe(getattr(self, "wall_engine", None))
-        if getattr(self, "wall_we", None) and exe:
-            dw.we_control(exe, "pause" if on else "play")
 
     def wall_mute(self, mon, on):
         w = self.wcfg()

@@ -389,6 +389,9 @@ class Host:
                     if ww and dw.parent_of(slot["hwnd"]) != ww:
                         log(f"watch {mon} 다시 붙임")
                         dw.attach(slot["hwnd"], slot["rect"])
+                    ours = {int(x["hwnd"]) for x in self.wins.values() if x.get("hwnd")}
+                    if dw.above_siblings(slot["hwnd"], ours):
+                        log(f"watch {mon} 다른 배경 창보다 앞으로")
                 it = slot["item"]
                 if it.get("type") == "video" and not slot.get("bad") and time.time() - slot.get("loaded_at", 0) > 3:
                     try:

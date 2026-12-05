@@ -123,8 +123,24 @@ def attach(hwnd, rect):
     # 부모 창 기준 좌표로 (WorkerW 는 가상 화면 왼쪽 위에서 시작)
     pr = RECT(); user32.GetWindowRect(host, ctypes.byref(pr))
     l, t, r, b = rect
-    user32.SetWindowPos(hwnd, None, l - pr.left, t - pr.top, r - l, b - t, 0x0010 | 0x0040 | 0x0004)   # NOACTIVATE|SHOWWINDOW|NOZORDER
+    user32.SetWindowPos(hwnd, None, l - pr.left, t - pr.top, r - l, b - t, 0x0010 | 0x0040)   # NOACTIVATE|SHOWWINDOW, 맨 앞(HWND_TOP)
     return True
+
+
+def above_siblings(hwnd, ours=()):
+    """같은 바탕화면 층 안에서 우리 창 위에 다른 프로그램 창(예: 월페이퍼 엔진)이 있으면 우리를 맨 앞으로"""
+    if not WIN or not hwnd:
+        return False
+    user32.GetWindow.restype = wintypes.HWND
+    h = user32.GetWindow(hwnd, 3)                  # GW_HWNDPREV: 바로 위 형제
+    moved = False
+    while h:
+        if int(h) not in ours and user32.IsWindowVisible(h):
+            user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)    # NOSIZE|NOMOVE|NOACTIVATE → 맨 앞
+            moved = True
+            break
+        h = user32.GetWindow(h, 3)
+    return moved
 
 
 def window_rect(hwnd):

@@ -134,12 +134,6 @@ class WallpaperTab:
         # 재생 · 자동 바꾸기
         wc = app.wcfg()
         pbox = QGroupBox("재생"); pf = QVBoxLayout(pbox)
-        sc = QHBoxLayout(); sc.addWidget(QLabel("'장면' 배경은"))
-        self.w_scene = QComboBox()
-        self.w_scene.addItem("월페이퍼 엔진이 있으면 맡기고, 없으면 미리보기", "we"); self.w_scene.addItem("항상 미리보기 그림으로", "preview")
-        self.w_scene.setCurrentIndex(max(0, self.w_scene.findData(wc.get("scene", "we"))))
-        self.w_scene.activated.connect(lambda _i: self.wall_cfg("scene", self.w_scene.currentData(), replay=True))
-        sc.addWidget(self.w_scene, 1); pf.addLayout(sc)
         for key, lab in (("mouse", "바탕화면 클릭·마우스를 웹 배경에 넘겨주기"), ("pause_fullscreen", "게임·전체화면 창이 있으면 그 모니터 배경 멈추기"),
                          ("pause_battery", "노트북 배터리로 쓸 때 멈추기")):
             cb = QCheckBox(lab); cb.setChecked(bool(wc.get(key))); cb.toggled.connect(lambda on, k=key: self.wall_cfg(k, on)); pf.addWidget(cb)
@@ -293,10 +287,9 @@ class WallpaperTab:
         lay.addWidget(big)
         t = QLabel(f"<b>{it['title']}</b>"); t.setWordWrap(True); lay.addWidget(t)
         lay.addWidget(QLabel("<span style='color:#a08494'>" + ("월페이퍼 엔진 창작마당 · " + it["id"] if it["src"] == "we" else "📁 내 배경") + "</span>"))
-        eng = getattr(app, "wall_engine", None)
         if it["type"] in ("scene", "application"):
-            play = "월페이퍼 엔진이 재생" if eng and app.wcfg().get("scene") == "we" else "미리보기 그림으로"
-            click = "됨 (엔진)" if eng and app.wcfg().get("scene") == "we" else "엔진 필요"
+            play = "미리보기 그림으로"
+            click = "아직 안 됨"
         else:
             play = "펫이 재생"
             props = it.get("props") or {}
@@ -304,7 +297,7 @@ class WallpaperTab:
             if any("mouse" in k.lower() or "parallax" in k.lower() for k in props):
                 click = "마우스 따라 움직임"
         tags = QHBoxLayout(); tags.setSpacing(4)
-        for txt, ok in ((TYPE_NAME.get(it["type"], it["type"]), False), (play, False), ("클릭·반응: " + click, click not in ("없음", "엔진 필요"))):
+        for txt, ok in ((TYPE_NAME.get(it["type"], it["type"]), False), (play, False), ("클릭·반응: " + click, click not in ("없음", "아직 안 됨"))):
             lb = QLabel(txt); lb.setObjectName("tagok" if ok else "tag"); tags.addWidget(lb)
         tags.addStretch(1); lay.addLayout(tags)
         btns = QHBoxLayout()
@@ -335,7 +328,7 @@ class WallpaperTab:
             g.addWidget(QLabel("맞춤"), r, 0); g.addWidget(fit, r, 1); r += 1
         props = {k: p for k, p in (it.get("props") or {}).items()
                  if isinstance(p, dict) and k != "schemecolor" and p.get("type") in ("bool", "slider", "combo", "color", "textinput")}
-        if props and (it["type"] == "web" or (eng and it["type"] == "scene")):
+        if props and it["type"] == "web":
             g.addWidget(QLabel("<b style='color:#d0588a'>배경이 주는 설정</b>"), r, 0, 1, 2); r += 1
             cur = dict(lib.default_props(it)); cur.update(wc["props"].get(iid) or {})
             for k, p in list(props.items())[:14]:
@@ -343,8 +336,6 @@ class WallpaperTab:
                 wdg = self._prop_widget(iid, k, p, cur.get(k))
                 if wdg is not None:
                     g.addWidget(lab, r, 0); g.addWidget(wdg, r, 1); r += 1
-            if it["type"] == "scene":
-                g.addWidget(QLabel("<span style='color:#a08494'>장면 설정은 월페이퍼 엔진에서 바뀌어요</span>"), r, 0, 1, 2); r += 1
         lay.addLayout(g)
         lay.addStretch(1)
 
