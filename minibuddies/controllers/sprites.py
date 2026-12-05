@@ -6,6 +6,21 @@ from PyQt5.QtGui import QPixmap
 from minibuddies.catalog import FALLBACK
 
 
+PIX_BUDGET = 160 * 1024 * 1024        # 원본 그림 보관 한도 (메모리)
+SPIX_BUDGET = 260 * 1024 * 1024       # 화면 크기로 줄인 그림 보관 한도
+
+
+def _bytes(cache):
+    """보관 중인 그림들이 차지하는 대략의 메모리 (가로×세로×4)"""
+    t = 0
+    for pm in cache.values():
+        try:
+            t += pm.width() * pm.height() * 4
+        except Exception:
+            pass
+    return t
+
+
 class SpriteCache:
     def resolve(self, char, f):
         """그림이 없는 프레임은 FALLBACK 을 따라가며 있는 그림으로 (아직 덜 그린 모습도 안 깨지게)"""
@@ -33,7 +48,7 @@ class SpriteCache:
         if pm is not None:
             self._spix.move_to_end(key)
         else:
-            while len(self._spix) > 700:
+            while len(self._spix) > 700 or (len(self._spix) > 8 and _bytes(self._spix) > SPIX_BUDGET):   # 큰 그림(제미니판 등)은 장수 대신 용량으로
                 self._spix.popitem(last=False)
             from PyQt5.QtGui import QTransform
             src = self.pix(f, char)
@@ -49,7 +64,7 @@ class SpriteCache:
         key = (char, f)
         pm = self._pix.get(key)
         if pm is None:
-            while len(self._pix) > 400:
+            while len(self._pix) > 400 or (len(self._pix) > 8 and _bytes(self._pix) > PIX_BUDGET):
                 self._pix.popitem(last=False)
             frame = self.resolve(char, f)
             sprite = self.plugins.sprites.get(frame)
