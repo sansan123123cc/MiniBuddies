@@ -39,6 +39,22 @@ async function vjson(path, roots) { const b = await vfs(path, roots); if (!b) re
 async function vtext(path, roots) { const b = await vfs(path, roots); return b ? dec.decode(b) : null; }
 
 function v3(s, d) { if (s == null) return d; if (typeof s === "number") return [s, s, s]; if (typeof s === "object" && "value" in s) return v3(s.value, d); const a = String(s).trim().split(/\s+/).map(Number); while (a.length < 3) a.push(a[a.length - 1] ?? 0); return a; }
+// 키프레임 움직임: 반복(loop)은 시간 따라, 한 번(single)·멈춰 시작(startpaused)은 첫 장면 값
+function animOf(s) {
+  const an = s && typeof s === "object" && s.animation; if (!an || !an.c0 || !an.c0.length) return null;
+  const ks = an.c0.slice().sort((a, b) => a.frame - b.frame), o = an.options || {};
+  if (o.mode !== "loop" || o.startpaused) { const v = ks[0].value; return () => v; }
+  const fps = o.fps || 30, len = o.length || ks[ks.length - 1].frame || 1;
+  return now => {
+    const f = ((now / 1000) * fps) % len;
+    let a = ks[0], b = ks[ks.length - 1];
+    for (let i = 0; i < ks.length - 1; i++) if (f >= ks[i].frame && f <= ks[i + 1].frame) { a = ks[i]; b = ks[i + 1]; break; }
+    if (f < ks[0].frame || b === a) return a.value;
+    if (f > b.frame) return b.value;
+    const t = (f - a.frame) / Math.max(1e-6, b.frame - a.frame), e = t * t * (3 - 2 * t);
+    return a.value + (b.value - a.value) * e;
+  };
+}
 function nums(s) { if (s == null) return null; if (typeof s === "number" || typeof s === "boolean") return [Number(s)]; if (typeof s === "object" && "value" in s) return nums(s.value); return String(s).trim().split(/\s+/).map(Number); }
 function visible(o) { const v = o.visible; if (v == null) return true; if (typeof v === "object") return v.value !== false; return v !== false; }
 
@@ -101,6 +117,15 @@ async function loadTex(name, roots) {
     try { return await makeTex(b); } catch (e) { log("tex " + name + " " + e.message); return null; }
   })();
 }
+const videoTex = [];
+function updateVideos() {                          // 동영상 층: 새 장면이 나왔으면 텍스처에 올림
+  for (const T of videoTex) {
+    const v = T.video; if (v.readyState < 2) continue;
+    gl.bindTexture(gl.TEXTURE_2D, T.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v);
+    T.tw = T.iw = v.videoWidth || T.tw; T.th = T.ih = v.videoHeight || T.th;
+  }
+}
 async function makeTex(b) {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const str = (o, n) => String.fromCharCode(...b.subarray(o, o + n));
@@ -135,6 +160,17 @@ async function makeTex(b) {
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   let W = w, H = h;
+  if ((flags & 32) || (data[4] === 102 && data[5] === 116 && data[6] === 121 && data[7] === 112)) {   // 그림 대신 동영상(mp4)이 든 층
+    const v = document.createElement("video");
+    v.muted = true; v.loop = true; v.playsInline = true; v.src = URL.createObjectURL(new Blob([data], {type: "video/mp4"}));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    v.play().catch(() => {});
+    const T = {tex: t, tw: iw || w, th: ih || h, iw: iw || w, ih: ih || h, fmt: 0, frames: null, video: v};
+    videoTex.push(T);
+    return T;
+  }
   if (fif !== -1) {
     const bmp = await createImageBitmap(new Blob([data]), {premultiplyAlpha: "none", colorSpaceConversion: "none"});
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bmp); W = bmp.width; H = bmp.height;
@@ -147,6 +183,7 @@ async function makeTex(b) {
     else if (fmt === 4) rgba = dxt(data, w, h, 5);
     else if (fmt === 6) rgba = dxt(data, w, h, 3);
     else if (fmt === 7) rgba = dxt(data, w, h, 1);
+    // RG88·R8 은 그대로 올림 (효과 마스크는 .r/.g 를 씀). 그림·파티클로 그릴 땐 u_F 로 바꿔 읽음
     else if (fmt === 8) { rgba = new Uint8Array(w * h * 4); for (let i = 0; i < w * h; i++) { rgba[i * 4] = data[i * 2]; rgba[i * 4 + 1] = data[i * 2 + 1]; rgba[i * 4 + 3] = 255; } }
     else if (fmt === 9) { rgba = new Uint8Array(w * h * 4); for (let i = 0; i < w * h; i++) { rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = data[i]; rgba[i * 4 + 3] = 255; } }
     else throw new Error("fmt " + fmt);
@@ -198,7 +235,7 @@ async function readShader(name, ext, roots) {
 }
 function parseMeta(src) {
   const combos = {}, uniforms = {}, samplers = {};
-  for (const m of src.matchAll(/\/\/\s*\[COMBO\]\s*(\{.*\})/g)) { try { const j = JSON.parse(m[1]); combos[j.combo] = j.default ?? 0; } catch (e) {} }
+  for (const m of src.matchAll(/\/\/\s*\[COMBO(?:_OFF)?\]\s*(\{.*\})/g)) { try { const j = JSON.parse(m[1]); combos[j.combo] = j.default ?? 0; } catch (e) {} }
   for (const m of src.matchAll(/uniform\s+(\w+)\s+(\w+)\s*(\[\s*\d+\s*\])?\s*;\s*(\/\/\s*(\{.*\}))?/g)) {
     let meta = {}; try { meta = m[5] ? JSON.parse(m[5]) : {}; } catch (e) {}
     if (m[1].startsWith("sampler")) { const n = +(m[2].match(/(\d+)$/) || [0, 0])[1]; samplers[n] = meta; }
@@ -206,12 +243,34 @@ function parseMeta(src) {
   }
   return {combos, uniforms, samplers};
 }
+// max(0.0, v) 처럼 숫자가 앞에 오면 GLSL ES 에선 안 됨 → max(v, 0.0)
+function swapScalarFirst(src) {
+  const re = /\b(max|min)\(\s*(-?\d+(?:\.\d*)?)\s*,/g; let out = "", last = 0, m;
+  while ((m = re.exec(src))) {
+    let i = re.lastIndex, d = 0;
+    for (; i < src.length; i++) { const c = src[i]; if (c === "(") d++; else if (c === ")") { if (d === 0) break; d--; } }
+    if (i >= src.length) continue;
+    out += src.slice(last, m.index) + m[1] + "(" + src.slice(re.lastIndex, i).trim() + ", " + m[2] + ")";
+    last = i + 1; re.lastIndex = i + 1;
+  }
+  return out + src.slice(last);
+}
 function fixGLSL(src, stage) {
   src = src.replace(/^\s*#version.*$/mg, "").replace(/^\s*precision\s+\w+\s+\w+\s*;/mg, "");
-  src = src.replace(/\/\/\s*\[COMBO\].*$/mg, "");
+  src = src.replace(/\/\/\s*\[COMBO(?:_OFF)?\].*$/mg, "");
+  src = swapScalarFirst(src);
+  {                                                // uniform 선언을 맨 위로 (엔진은 함수보다 뒤에 선언해도 됨 — GLSL ES 는 안 됨)
+    const seen = new Set(), ups = [];
+    src = src.replace(/^[ \t]*uniform\s+\w+\s+(\w+)\s*(\[[^\]]*\])?\s*;.*$/mg, (m, name) => { if (!seen.has(name)) { seen.add(name); ups.push(m.trim()); } return ""; });
+    src = ups.join("\n") + "\n" + src;
+  }
   // GLSL ES 3.0 에서 예약어라 이름으로 못 쓰는 것들 (데스크톱 GLSL 에선 됨)
   src = src.replace(/\b(sample|input|output|filter|active|common|partition|resource|smooth|half|fixed|cast|union|inline|static|interface|long|short|double|unsigned|template|this|packed|using|namespace|external|sizeof|superp|subroutine|noinline|volatile|public|extern|goto)\b(?!\s*\()/g, "_wp_$1");
-  if (fixGLSL.loose) {   // 첫 번째로 안 되면: 데스크톱 GLSL 처럼 느슨하게 쓴 정수 리터럴을 실수로 (정수 쓰는 줄은 그대로)
+  if (fixGLSL.loose === 2) {   // 세 번째: 정수를 아예 다 실수로 (HLSL 식 int→float 자동 변환을 흉내 — 반복문 카운터도 실수)
+    src = src.split("\n").map(line => /^\s*#/.test(line) ? line :
+      line.replace(/\bint\b/g, "float").replace(/\bivec(\d)\b/g, "vec$1")
+          .replace(/(?<![\w.\[]|[eE][+-])(\d+)(?![\w.])/g, "$1.0")).join("\n");
+  } else if (fixGLSL.loose) {   // 두 번째: 데스크톱 GLSL 처럼 느슨하게 쓴 정수 리터럴을 실수로 (정수 쓰는 줄은 그대로)
     src = src.split("\n").map(line => /\b(int|ivec\d|uint|uvec\d|for|while|return\s+\d+\s*;)\b|^\s*#/.test(line) ? line :
       line.replace(/(?<![\w.\[]|[eE][+-])(\d+)(?![\w.])/g, "$1.0")).join("\n");
   }
@@ -229,6 +288,15 @@ const progCache = {};
 function compile(vsrc, fsrc, defines) {
   const key = vsrc.length + ":" + fsrc.length + ":" + JSON.stringify(defines) + vsrc.slice(0, 200) + fsrc.slice(-200);
   if (key in progCache) return progCache[key];
+  defines = Object.assign({}, defines);
+  for (const src of [vsrc, fsrc]) {                // #if 에 쓰였는데 정의 안 된 이름 → 0 (엔진 컴파일러처럼)
+    for (const m of src.matchAll(/^\s*#\s*(?:if|elif)\b(.*)$/mg)) {
+      for (const id of m[1].replace(/defined\s*\(?\s*\w+\s*\)?/g, "").matchAll(/\b[A-Za-z_]\w*\b/g)) {
+        const k = id[0];
+        if (!(k in defines) && !new RegExp("#\\s*define\\s+" + k + "\\b").test(vsrc + fsrc + PRE)) defines[k] = 0;
+      }
+    }
+  }
   const head = "#version 300 es\nprecision highp float;\nprecision highp int;\n" +
     Object.entries(defines).map(([k, v]) => `#define ${k} ${v}`).join("\n") + "\n" + PRE;
   const mk = (type, src) => {
@@ -240,7 +308,7 @@ function compile(vsrc, fsrc, defines) {
     }
     return s;
   };
-  for (const loose of [false, true]) {
+  for (const loose of [false, true, 2]) {
   fixGLSL.loose = loose;
   try {
     const p = gl.createProgram();
@@ -253,22 +321,25 @@ function compile(vsrc, fsrc, defines) {
     for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); const nm = a.name.replace(/\[0\]$/, ""); u[nm] = {loc: gl.getUniformLocation(p, a.name), type: a.type, size: a.size}; }
     fixGLSL.loose = false;
     return progCache[key] = {p, u};
-  } catch (e) { if (loose) { fixGLSL.loose = false; return progCache[key] = {err: e.message}; } }
+  } catch (e) { if (loose === 2) { fixGLSL.loose = false; return progCache[key] = {err: e.message}; } }
   }
 }
 
 // 그림 층 합치기용 간단한 셰이더 (우리 것)
 const BASIC_V = `in vec3 a_Position; in vec2 a_TexCoord; uniform mat4 u_M; uniform vec4 u_UV; out vec2 v;
 void main(){ gl_Position = u_M * vec4(a_Position, 1.0); v = u_UV.xy + a_TexCoord * u_UV.zw; }`;
-const BASIC_F = `in vec2 v; uniform sampler2D t; uniform float u_A; uniform vec3 u_C; out vec4 o;
-void main(){ vec4 c = texture(t, v); o = vec4(c.rgb * u_C, c.a * u_A); }`;
+// u_F: 8 = RG88(밝기+투명도), 9 = R8(흰색+투명도) — 엔진 셰이더의 TEX0FORMAT 처리와 같게 (안 하면 빨간 네모·하얗게 타는 불)
+const FMT_GLSL = `vec4 fmtc(vec4 c, int f){ return f == 9 ? vec4(1.0, 1.0, 1.0, c.r) : f == 8 ? vec4(c.rrr, c.g) : c; }`;
+const BASIC_F = `in vec2 v; uniform sampler2D t; uniform float u_A; uniform vec3 u_C; uniform int u_F; out vec4 o;
+${FMT_GLSL}
+void main(){ vec4 c = fmtc(texture(t, v), u_F); o = vec4(c.rgb * u_C, c.a * u_A); }`;
 let basic = null;
 function basicProg() {
   if (basic) return basic;
   const mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, "#version 300 es\nprecision highp float;\n" + src); gl.compileShader(s); return s; };
   const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, BASIC_V)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, BASIC_F));
   gl.bindAttribLocation(p, 0, "a_Position"); gl.bindAttribLocation(p, 1, "a_TexCoord"); gl.linkProgram(p);
-  return basic = {p, M: gl.getUniformLocation(p, "u_M"), UV: gl.getUniformLocation(p, "u_UV"), A: gl.getUniformLocation(p, "u_A"), C: gl.getUniformLocation(p, "u_C"), t: gl.getUniformLocation(p, "t")};
+  return basic = {p, M: gl.getUniformLocation(p, "u_M"), UV: gl.getUniformLocation(p, "u_UV"), A: gl.getUniformLocation(p, "u_A"), C: gl.getUniformLocation(p, "u_C"), t: gl.getUniformLocation(p, "t"), F: gl.getUniformLocation(p, "u_F")};
 }
 
 // 사각형 하나 (-1..1, 텍스처 0..1, 위쪽 y=+1 ↔ v=0)
@@ -295,15 +366,16 @@ const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
 // ── 파티클 (반딧불·별·불씨·나비 같은 것) — 우리 식 간단 구현 ──
 const PART_V = `in vec2 a_P; in vec2 a_T; in vec4 a_C; uniform vec2 u_S; uniform vec2 u_O; out vec2 v; out vec4 c;
 void main(){ gl_Position = vec4((a_P - u_O) / u_S * 2.0 - 1.0, 0.0, 1.0); v = a_T; c = a_C; }`;
-const PART_F = `in vec2 v; in vec4 c; uniform sampler2D t; out vec4 o;
-void main(){ vec4 x = texture(t, v); o = vec4(x.rgb * c.rgb, x.a * c.a); }`;
+const PART_F = `in vec2 v; in vec4 c; uniform sampler2D t; uniform int u_F; out vec4 o;
+${FMT_GLSL}
+void main(){ vec4 x = fmtc(texture(t, v), u_F); o = vec4(x.rgb * c.rgb, x.a * c.a); }`;
 let partProg = null, partBuf = null, partVao = null;
 function partSetup() {
   if (partProg) return;
   const mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, "#version 300 es\nprecision highp float;\n" + src); gl.compileShader(s); return s; };
   const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, PART_V)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, PART_F));
   gl.bindAttribLocation(p, 0, "a_P"); gl.bindAttribLocation(p, 1, "a_T"); gl.bindAttribLocation(p, 2, "a_C"); gl.linkProgram(p);
-  partProg = {p, S: gl.getUniformLocation(p, "u_S"), O: gl.getUniformLocation(p, "u_O"), t: gl.getUniformLocation(p, "t")};
+  partProg = {p, S: gl.getUniformLocation(p, "u_S"), O: gl.getUniformLocation(p, "u_O"), t: gl.getUniformLocation(p, "t"), F: gl.getUniformLocation(p, "u_F")};
   partVao = gl.createVertexArray(); gl.bindVertexArray(partVao);
   partBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, partBuf);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 32, 0);
@@ -453,7 +525,7 @@ function drawParticles(sys) {
     gl.useProgram(partProg.p); gl.bindVertexArray(partVao); gl.bindBuffer(gl.ARRAY_BUFFER, partBuf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW);
     gl.uniform2f(partProg.S, W, H); gl.uniform2f(partProg.O, cam[0], cam[1]);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.uniform1i(partProg.t, 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.uniform1i(partProg.t, 0); gl.uniform1i(partProg.F, t.fmt | 0);
     gl.enable(gl.BLEND);
     if (sys.blend === "additive") gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
     else gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -464,7 +536,7 @@ function drawParticles(sys) {
 }
 
 // ── 장면 읽기 ──
-let W = 1920, H = 1080, cam = [0, 0], par = {on: false, amt: 0.5, inf: 0.5}, mouse = [0.5, 0.5], sm = [0.5, 0.5];
+let W = 1920, H = 1080, ZOOM = 1, cam = [0, 0], par = {on: false, amt: 0.5, inf: 0.5}, mouse = [0.5, 0.5], sm = [0.5, 0.5];
 const layers = []; const t0 = performance.now(); let paused = false;
 
 async function loadEffect(ob, ef) {
@@ -511,12 +583,21 @@ async function load() {
   const g = scene.general || {};
   const op = g.orthogonalprojection || {};
   W = op.width || 1920; H = op.height || 1080;
-  const cc = v3((scene.camera || {}).center, [0, 0, 0]); cam = [cc[0], cc[1]];
+  ZOOM = Math.max(0.1, nums(g.zoom)?.[0] || 1);
+  cam = [0, 0];                                  // 카메라 위치값은 안 씀 (월페이퍼 엔진도 2D 장면에선 무시 → 쓰면 그림이 한쪽으로 밀리고 까만 띠)
   par = {on: !!g.cameraparallax, amt: g.cameraparallaxamount ?? 0.5, inf: g.cameraparallaxmouseinfluence ?? 0.5};
   partSetup();
+  const byId = {}; for (const ob of scene.objects || []) if (ob.id != null) byId[ob.id] = ob;
+  const world = (ob, seen = 0) => {                // 부모(몸통)에 붙은 층(팔·얼굴 등): 부모 자리·크기를 따라감
+    const o = v3(ob.origin, [0, 0, 0]), sc = v3(ob.scale, [1, 1, 1]);
+    const par = ob.parent != null ? byId[ob.parent] : null;
+    if (!par || seen > 16) return {o, sc};
+    const P = world(par, seen + 1);
+    return {o: [P.o[0] + o[0] * P.sc[0], P.o[1] + o[1] * P.sc[1], 0], sc: [P.sc[0] * sc[0], P.sc[1] * sc[1], 1]};
+  };
   for (const ob of scene.objects || []) {
     if (ob.particle && visible(ob)) {
-      try { const ps = await loadParticles(ob, ob.particle, 0); if (ps) layers.push({part: ps}); } catch (e) { log("particle " + ob.name + " " + e.message); }
+      try { const WP = world(ob); const ps = await loadParticles(Object.assign({}, ob, {origin: WP.o.join(" "), scale: WP.sc.join(" ")}), ob.particle, 0); if (ps) layers.push({part: ps}); } catch (e) { log("particle " + ob.name + " " + e.message); }
       continue;
     }
     if (!ob.image || !visible(ob)) continue;
@@ -529,10 +610,10 @@ async function load() {
       if (!tname) continue;
       const t = await loadTex(tname, []);
       if (!t) continue;
-      const size = v3(ob.size, null), sc = v3(ob.scale, [1, 1, 1]);
-      const L = {t, x: v3(ob.origin, [0, 0, 0])[0], y: v3(ob.origin, [0, 0, 0])[1],
+      const size = v3(ob.size, null), WD = world(ob), sc = WD.sc;
+      const L = {t, x: WD.o[0], y: WD.o[1],
                  w: (size ? size[0] : t.iw) * sc[0], h: (size ? size[1] : t.ih) * sc[1],
-                 ang: v3(ob.angles, [0, 0, 0])[2], a: nums(ob.alpha)?.[0] ?? 1, col: v3(ob.color, [1, 1, 1]),
+                 ang: v3(ob.angles, [0, 0, 0])[2], a: nums(ob.alpha)?.[0] ?? 1, aAnim: animOf(ob.alpha), col: v3(ob.color, [1, 1, 1]),
                  pd: v3(ob.parallaxDepth, [0, 0, 0]), blend: pass.blending || "translucent", effects: [], name: ob.name};
       for (const ef of ob.effects || []) {
         if (ef.visible === false || (typeof ef.visible === "object" && ef.visible && ef.visible.value === false)) continue;
@@ -593,7 +674,7 @@ function runEffects(L) {
   gl.disable(gl.BLEND);
   gl.bindFramebuffer(gl.FRAMEBUFFER, L.A.f); gl.viewport(0, 0, L.fw, L.fh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.useProgram(B.p); gl.uniformMatrix4fv(B.M, false, FLIPY);
-  gl.uniform4f(B.UV, 0, 0, L.t.iw / L.t.tw, L.t.ih / L.t.th); gl.uniform1f(B.A, 1); gl.uniform3f(B.C, 1, 1, 1);
+  gl.uniform4f(B.UV, 0, 0, L.t.iw / L.t.tw, L.t.ih / L.t.th); gl.uniform1f(B.A, 1); gl.uniform3f(B.C, 1, 1, 1); gl.uniform1i(B.F, L.t.fmt | 0);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, L.t.tex); gl.uniform1i(B.t, 0);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   let cur = L.A, nxt = L.B;
@@ -637,12 +718,13 @@ function frame() {
   frame.last = now;
   if (par.on) { sm = [sm[0] + (mouse[0] - sm[0]) * 0.08, sm[1] + (mouse[1] - sm[1]) * 0.08]; }
   const dt = Math.min(0.1, (now - (frame.prev || now)) / 1000); frame.prev = now;
+  if (videoTex.length) updateVideos();
   for (const L of layers) if (L.part) stepParticles(L.part, dt);
   gl.bindVertexArray(quad);
   const outs = layers.map(L => L.effects && L.effects.length ? (() => { try { return runEffects(L); } catch (e) { log("run " + e.message); L.effects = []; return null; } })() : null);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-  const k = Math.min(cv.width / W, cv.height / H);                 // 원본 비율 그대로, 다 보이게
+  const k = Math.max(cv.width / W, cv.height / H) * ZOOM;          // 화면을 꽉 채움 (남는 쪽은 잘림 — 월페이퍼 엔진과 같게) × 장면 확대값
   const vw = W * k, vh = H * k, ox = (cv.width - vw) / 2, oy = (cv.height - vh) / 2;
   gl.viewport(ox | 0, oy | 0, Math.round(vw), Math.round(vh));
   const B = basicProg(); gl.useProgram(B.p);
@@ -659,7 +741,8 @@ function frame() {
     gl.uniformMatrix4fv(B.M, false, M);
     const o = outs[i];
     if (o) gl.uniform4f(B.UV, 0, 0, 1, 1); else gl.uniform4f(B.UV, 0, 0, L.t.iw / L.t.tw, L.t.ih / L.t.th);
-    gl.uniform1f(B.A, L.a); gl.uniform3f(B.C, L.col[0], L.col[1], L.col[2]);
+    gl.uniform1i(B.F, o ? 0 : (L.t.fmt | 0));
+    gl.uniform1f(B.A, L.aAnim ? L.aAnim(now) : L.a); gl.uniform3f(B.C, L.col[0], L.col[1], L.col[2]);
     if (L.blend === "additive") { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE); }
     else if (L.blend === "normal") gl.disable(gl.BLEND);
     else { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
@@ -670,6 +753,6 @@ function frame() {
 function resize() { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; }
 addEventListener("resize", resize);
 addEventListener("mousemove", e => { mouse = [e.clientX / innerWidth, e.clientY / innerHeight]; });
-window.__mbPause = on => { paused = !!on; };
+window.__mbPause = on => { paused = !!on; for (const T of videoTex) { try { on ? T.video.pause() : T.video.play().catch(() => {}); } catch (e) {} } };
 load().catch(e => fallback(e.message));
 </script></body></html>
