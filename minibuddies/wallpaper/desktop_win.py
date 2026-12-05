@@ -1,0 +1,156 @@
+"""윈도우 바탕화면 도우미: 아이콘 뒤 창(WorkerW) · 모니터 목록 · 전체화면 감지 · 월페이퍼 엔진 명령.
+윈도우가 아니면 모든 함수가 조용히 빈 값을 돌려줌."""
+
+import ctypes
+import os
+import subprocess
+import sys
+
+WIN = sys.platform == "win32"
+
+if WIN:
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    user32.FindWindowW.restype = wintypes.HWND
+    user32.FindWindowExW.restype = wintypes.HWND
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.GetParent.restype = wintypes.HWND
+
+    class RECT(ctypes.Structure):
+        _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long), ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+    class MONITORINFOEXW(ctypes.Structure):
+        _fields_ = [("cbSize", ctypes.c_ulong), ("rcMonitor", RECT), ("rcWork", RECT), ("dwFlags", ctypes.c_ulong),
+                    ("szDevice", ctypes.c_wchar * 32)]
+
+
+def dpi_aware():
+    if not WIN:
+        return
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)          # 모니터마다 배율이 달라도 진짜 픽셀로
+    except Exception:
+        try:
+            user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
+def monitors():
+    """[{"name": "\\\\.\\DISPLAY1", "rect": (l, t, r, b), "primary": bool}] — 진짜 픽셀"""
+    if not WIN:
+        return []
+    out = []
+    MONENUM = ctypes.WINFUNCTYPE(ctypes.c_int, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(RECT), wintypes.LPARAM)
+
+    def cb(hmon, hdc, rc, lp):
+        mi = MONITORINFOEXW(); mi.cbSize = ctypes.sizeof(MONITORINFOEXW)
+        if user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+            r = mi.rcMonitor
+            out.append({"name": mi.szDevice, "rect": (r.left, r.top, r.right, r.bottom), "primary": bool(mi.dwFlags & 1)})
+        return 1
+    user32.EnumDisplayMonitors(None, None, MONENUM(cb), 0)
+    return out
+
+
+def virtual_origin():
+    if not WIN:
+        return 0, 0
+    return user32.GetSystemMetrics(76), user32.GetSystemMetrics(77)     # SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN
+
+
+def worker_w():
+    """배경을 붙일 창 (바탕화면 아이콘 바로 뒤). 윈도우 11 24H2 새 구조와 예전 구조 둘 다"""
+    if not WIN:
+        return None
+    progman = user32.FindWindowW("Progman", None)
+    if not progman:
+        return None
+    res = wintypes.DWORD()
+    user32.SendMessageTimeoutW(progman, 0x052C, 0xD, 0x1, 0, 1000, ctypes.byref(res))     # WorkerW 만들어 달라는 신호
+    user32.SendMessageTimeoutW(progman, 0x052C, 0, 0, 0, 1000, ctypes.byref(res))
+    child = user32.FindWindowExW(progman, None, "WorkerW", None)                        # 24H2: Progman 안에 WorkerW
+    if child:
+        return child
+    found = [None]
+    ENUM = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+    def cb(hwnd, lp):
+        if user32.FindWindowExW(hwnd, None, "SHELLDLL_DefView", None):
+            found[0] = user32.FindWindowExW(None, hwnd, "WorkerW", None)
+        return True
+    user32.EnumWindows(ENUM(cb), 0)
+    return found[0] or progman
+
+
+def attach(hwnd, rect):
+    """창을 아이콘 뒤로 붙이고 그 모니터 자리에 맞춤 (rect = 화면 진짜 픽셀)"""
+    if not WIN or not hwnd:
+        return False
+    host = worker_w()
+    if not host:
+        return False
+    GWL_STYLE, GWL_EXSTYLE = -16, -20
+    WS_CHILD, WS_POPUP, WS_CAPTION, WS_THICKFRAME = 0x40000000, 0x80000000, 0x00C00000, 0x00040000
+    WS_EX_TOOLWINDOW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE = 0x80, 0x40000, 0x08000000
+    st = user32.GetWindowLongW(hwnd, GWL_STYLE)
+    user32.SetWindowLongW(hwnd, GWL_STYLE, (st | WS_CHILD) & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME))
+    ex = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+    user32.SetWindowLongW(hwnd, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) & ~WS_EX_APPWINDOW)
+    user32.SetParent(hwnd, host)
+    # 부모 창 기준 좌표로 (WorkerW 는 가상 화면 왼쪽 위에서 시작)
+    pr = RECT(); user32.GetWindowRect(host, ctypes.byref(pr))
+    l, t, r, b = rect
+    user32.SetWindowPos(hwnd, None, l - pr.left, t - pr.top, r - l, b - t, 0x0010 | 0x0040 | 0x0004)   # NOACTIVATE|SHOWWINDOW|NOZORDER
+    return True
+
+
+def refresh_desktop():
+    """우리 배경을 다 내렸을 때 원래 윈도우 배경을 다시 그리게"""
+    if not WIN:
+        return
+    buf = ctypes.create_unicode_buffer(520)
+    if user32.SystemParametersInfoW(0x0073, 520, buf, 0):          # SPI_GETDESKWALLPAPER
+        user32.SystemParametersInfoW(0x0014, 0, buf, 0x02)          # SPI_SETDESKWALLPAPER, SPIF_SENDCHANGE
+
+
+def fullscreen_monitors():
+    """지금 앞에 있는 창이 덮고 있는 모니터 이름들 (게임·전체화면 동영상이면 그 모니터 배경 멈춤)"""
+    if not WIN:
+        return set()
+    hwnd = user32.GetForegroundWindow()
+    if not hwnd:
+        return set()
+    cls = ctypes.create_unicode_buffer(64); user32.GetClassNameW(hwnd, cls, 64)
+    if cls.value in ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"):
+        return set()
+    r = RECT(); user32.GetWindowRect(hwnd, ctypes.byref(r))
+    out = set()
+    for m in monitors():
+        l, t, rr, b = m["rect"]
+        if r.left <= l and r.top <= t and r.right >= rr and r.bottom >= b:
+            out.add(m["name"])
+    return out
+
+
+def on_battery():
+    if not WIN:
+        return False
+    class SPS(ctypes.Structure):
+        _fields_ = [("ACLineStatus", ctypes.c_byte), ("BatteryFlag", ctypes.c_byte), ("BatteryLifePercent", ctypes.c_byte),
+                    ("SystemStatusFlag", ctypes.c_byte), ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
+    s = SPS()
+    if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)):
+        return s.ACLineStatus == 0
+    return False
+
+
+def we_control(exe, *args):
+    """월페이퍼 엔진 명령줄 제어 (엔진이 꺼져 있으면 엔진이 켜짐)"""
+    if not exe or not os.path.exists(exe):
+        return False
+    try:
+        subprocess.Popen([exe, "-control", *args], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return True
+    except Exception:
+        return False
