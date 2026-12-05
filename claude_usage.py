@@ -53,6 +53,56 @@ fetch('https://image.novelai.net/user/subscription',{headers:{Authorization:'Bea
 .catch(function(e){window.__nai={err:String(e)}});return 'started'}catch(e){window.__nai={err:String(e)};return 'err'}})()"""
 
 
+
+def _sweep_others(script_name, keep=()):
+    """같은 스크립트로 떠 있는 다른 파이썬(예전 펫이 남긴 것)을 자식(WebView2)째 끔 — 재시작마다 쌓이지 않게"""
+    if sys.platform != "win32":
+        return 0
+    import subprocess
+    me = {os.getpid()} | set(int(k) for k in keep if k)
+    ps = ("Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | "
+          "Where-Object { $_.CommandLine -like '*%s*' } | ForEach-Object { $_.ProcessId }" % script_name)
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=20,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except Exception:
+        return 0
+    n = 0
+    for s in out.split():
+        if s.isdigit() and int(s) not in me:
+            try:
+                subprocess.run(["taskkill", "/PID", s, "/T", "/F"], capture_output=True, timeout=10,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                n += 1
+            except Exception:
+                pass
+    return n
+
+
+def _pid_alive(pid):
+    """그 프로그램이 아직 살아 있나 (윈도우: 핸들로 확인 · 그 밖: 신호 0)"""
+    try:
+        pid = int(pid)
+    except Exception:
+        return True
+    if pid <= 0:
+        return True
+    if sys.platform == "win32":
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x00100000 | 0x1000, False, pid)      # SYNCHRONIZE | QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        try:
+            return k.WaitForSingleObject(h, 0) == 0x102          # WAIT_TIMEOUT = 아직 안 끝남
+        finally:
+            k.CloseHandle(h)
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
 def dur(sec):
     """초 → '1시간 40분' / '40분'"""
     try:
@@ -841,6 +891,7 @@ class Widget:
         try:
             self.procs[aid] = subprocess.Popen([exe, os.path.abspath(__file__), "--acct", aid, self.login_title(aid)],
                                                cwd=os.path.dirname(os.path.abspath(__file__)),
+                                               env=dict(os.environ, MB_WIDGET_PID=str(os.getpid())),
                                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except Exception as e:
             self.report(aid, status="읽기 프로그램을 못 켰어요 (%s)" % e)
@@ -1124,7 +1175,11 @@ class Widget:
         time.sleep(1.0)
         self.push()
         last = 0
+        pet = os.environ.get("MB_PET_PID", "0")
         while self.alive:
+            if not _pid_alive(pet):                   # 펫이 꺼졌는데 나만 남으면 끔 (재시작마다 쌓이지 않게)
+                self.quit()
+                return
             self.poll_procs()
             m = self.main
             if m and m.shown:
@@ -1318,6 +1373,8 @@ class Reader:
         save_json(os.path.join(self.dir, "state.json"), s)
 
     def parent_alive(self):
+        if not _pid_alive(os.environ.get("MB_WIDGET_PID", "0")):     # 나를 띄운 위젯이 꺼졌으면 나도 끔
+            return False
         a = load_json(ALIVE)
         ts = float(a.get("ts") or 0)
         return time.time() - ts < 90 or time.time() - self.started < 90
@@ -1393,6 +1450,7 @@ def main():
         reader_main(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "Claude 로그인 (사용량 위젯 전용)")
         return
     os.makedirs(DATA, exist_ok=True)
+    _sweep_others("claude_usage.py")                  # 예전 위젯·계정 읽기 프로그램이 남아 있으면 정리
     w = Widget(webview)
     w.make_ui()
     if w.main:

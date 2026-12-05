@@ -1,6 +1,6 @@
 {
-"build": 29941493,
-"version": "26.12.06.0153",
+"build": 29941527,
+"version": "26.12.06.0227",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -23671,7 +23671,7 @@
 "chars/yuni/meta_event.json": "0367eb18e5c05239b9119a53f11436c2b1bd468a511ca3e05df4c62ce2955750",
 "chars/yuni/meta_weather.json": "6510ecba2ec9d389cebae5216749562c5250b6e9b4f6047214ca7b62e950b20d",
 "chars/yuni/name.txt": "7edc5e252a02a54bab75d022623560c12bd3bdad98326ac5c16052b650a1f66e",
-"claude_usage.py": "19f3f210816fa8112bda8158bfe80c23db0e696d7b7ce856a042d5198244eb14",
+"claude_usage.py": "b03e392614ac55fe5ccd8559eba9409e90bc91f8da6f71b36e57cd1d999075f3",
 "devkit/EVENT_README.md": "169acda0db1515d9d0d5f1b65c03ad029fc751cffd8288967688bf82b7656786",
 "devkit/PLUGIN_README.md": "e810e35b0c1a45f88a4ecca9cb6dc14e85c5e9fe7d5c2391b0d6b1feb7a214a3",
 "devkit/README.md": "0d784dc4f56588d2febf20d5d5eb94d43e9275315d7acbd9382e92f7310e4a76",
@@ -23733,8 +23733,8 @@
 "minibuddies/controllers/outfits.py": "e6c5aa06dbaa9c96467ee381f1c0a7c0bf75e27ec25f850efa986b5989a031c3",
 "minibuddies/controllers/roster.py": "008bcf23a4ec2bc2c8d1bb57602a37b0ae02c876323a2cbc095ff91f21c32113",
 "minibuddies/controllers/sprites.py": "343b1fd7f6ab280c6e2b1b866439fb046382de6b6e4c50a15cd0533daa8504f3",
-"minibuddies/controllers/usage.py": "f393e8359273ca9eb5359cd8addeb3bbeca0b3d0d81a7e8824ae1f392602e0b4",
-"minibuddies/controllers/wallpaper.py": "47853e6710d9046ef941cba3c00f5084461968fa8db840be900e288870ecac85",
+"minibuddies/controllers/usage.py": "36b2623ae52d9951c2b5910cfb6bdf82780e98d48dbb8a373efeb412e7662181",
+"minibuddies/controllers/wallpaper.py": "bd2a81224015d0e9ea7e6f2132cb49e9f63d60df78eb661a0ac8ce2a29f82bda",
 "minibuddies/controllers/widgets.py": "fd5da3fe991cec5f067739a80d50bdc3ec2b0fc1f8307f37bf4e9c5c1c4eaef0",
 "minibuddies/controllers/windows.py": "6ee12867714489385d7d68c1e068b7e36520b65bbab9d742bc4a58c06f1751f4",
 "minibuddies/desktop.py": "120e09dc42fcea13e8dc89d188bb9a7481bf518b43bc823028467bb6037247c6",
@@ -23823,6 +23823,6 @@
 "tests/test_plugins.py": "6f8ec4ab5470666e831364fb0d19dd1e49d340f63351358b78239b160adf7dfc",
 "tests/test_window_order.py": "69ddc2e853c7694757a6653db3342263b57417c91d09b9db977fb2ee5c20b78a",
 "usage_browser.py": "6657191512bdb1b99ad78caf33350585e7f54e0b5c8c681fa3fa994793a33c46",
-"wallpaper_host.py": "24a8346f3c65a3bf73cd52b3c9c31d2425343b1c095266176ad26a857d283f38"
+"wallpaper_host.py": "e2465df8fcd82337939c5862b2fbdb0bfd528c260c4e3094694e1135293751f9"
 }
 }

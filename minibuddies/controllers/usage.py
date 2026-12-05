@@ -11,6 +11,22 @@ from PyQt5.QtWidgets import QMessageBox
 from minibuddies.runtime import BASE
 
 
+def kill_tree(p):
+    """프로그램을 자식 프로그램(WebView2 등)까지 한꺼번에 끔. 윈도우가 아니면 그냥 terminate"""
+    import subprocess
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True, timeout=10,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        else:
+            p.terminate()
+    except Exception:
+        try:
+            p.terminate()
+        except Exception:
+            pass
+
+
 class UsageController:
     # ── Claude 사용량 위젯: claude_usage.py 를 따로 띄움 (claude.ai 사용량 화면의 숫자를 작은 창에) ──
     USAGE_JSON = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "DesktopPet", "claude_usage", "usage.json")
@@ -59,7 +75,7 @@ class UsageController:
             exe = exe[:-10] + "pythonw.exe"
         try:
             self.usage_quitting = False
-            self.usage_proc = subprocess.Popen([exe, script], cwd=BASE,
+            self.usage_proc = subprocess.Popen([exe, script], cwd=BASE, env=dict(os.environ, MB_PET_PID=str(os.getpid())),
                                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             self.cfg["usage_widget"] = True
             self.save_cfg()
@@ -102,13 +118,11 @@ class UsageController:
             QMessageBox.warning(None, "Claude 사용량", "부품 설치에 실패했어요.\n\n" + err)
 
     def usage_stop(self):
+        """위젯을 자식(계정 읽기 프로그램·WebView2)째 끔"""
         p = getattr(self, "usage_proc", None)
         if p is not None and p.poll() is None:
             self.usage_quitting = True          # 펫이 꺼지면서 닫는 것 → 다음에 켤 때 다시 띄움
-            try:
-                p.terminate()
-            except Exception:
-                pass
+            kill_tree(p)
 
     def usage_tick(self):
         """1분마다: 위젯을 사용자가 닫았는지 확인 + 80%·95% 넘으면 말풍선으로 알림 (같은 초기화 시각엔 한 번씩만)"""

@@ -227,10 +227,8 @@ class WallpaperController:
                 p.stdin.write('{"cmd":"quit"}\n'); p.stdin.flush()
                 p.wait(3)
             except Exception:
-                try:
-                    p.terminate()
-                except Exception:
-                    pass
+                from minibuddies.controllers.usage import kill_tree
+                kill_tree(p)
         self.wall_proc = None
 
     # ── 틀기 ──

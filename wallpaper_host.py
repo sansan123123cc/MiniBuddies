@@ -25,6 +25,56 @@ from minibuddies.wallpaper import desktop_win as dw  # noqa: E402
 LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wallpaper_host.log")   # 펫 폴더 (문제 찾을 때 보기 쉽게)
 
 
+
+def _sweep_others(script_name, keep=()):
+    """같은 스크립트로 떠 있는 다른 파이썬(예전 펫이 남긴 것)을 자식(WebView2)째 끔 — 재시작마다 쌓이지 않게"""
+    if sys.platform != "win32":
+        return 0
+    import subprocess
+    me = {os.getpid()} | set(int(k) for k in keep if k)
+    ps = ("Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | "
+          "Where-Object { $_.CommandLine -like '*%s*' } | ForEach-Object { $_.ProcessId }" % script_name)
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=20,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except Exception:
+        return 0
+    n = 0
+    for s in out.split():
+        if s.isdigit() and int(s) not in me:
+            try:
+                subprocess.run(["taskkill", "/PID", s, "/T", "/F"], capture_output=True, timeout=10,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                n += 1
+            except Exception:
+                pass
+    return n
+
+
+def _pid_alive(pid):
+    """그 프로그램이 아직 살아 있나 (윈도우: 핸들로 확인 · 그 밖: 신호 0)"""
+    try:
+        pid = int(pid)
+    except Exception:
+        return True
+    if pid <= 0:
+        return True
+    if sys.platform == "win32":
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x00100000 | 0x1000, False, pid)      # SYNCHRONIZE | QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        try:
+            return k.WaitForSingleObject(h, 0) == 0x102          # WAIT_TIMEOUT = 아직 안 끝남
+        finally:
+            k.CloseHandle(h)
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
 def log(msg):
     try:
         os.makedirs(os.path.dirname(LOG), exist_ok=True)
@@ -655,6 +705,7 @@ def main():
                           "--disable-backgrounding-occluded-windows --disable-renderer-backgrounding "
                           "--disable-background-media-suspend --disable-background-timer-throttling "
                           "--enable-features=PlatformHEVCDecoderSupport")
+    _sweep_others("wallpaper_host.py")              # 예전 펫이 남긴 재생기가 있으면 정리 (끄기가 안 먹던 원인)
     import webview
     h = Host(webview)
     # pywebview 는 창이 하나 있어야 시작 → 보이지 않는 작은 창
