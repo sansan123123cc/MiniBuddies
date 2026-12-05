@@ -105,6 +105,13 @@ def attach(hwnd, rect):
     return True
 
 
+def window_rect(hwnd):
+    if not WIN or not hwnd:
+        return None
+    r = RECT(); user32.GetWindowRect(hwnd, ctypes.byref(r))
+    return (r.left, r.top, r.right, r.bottom)
+
+
 def refresh_desktop():
     """우리 배경을 다 내렸을 때 원래 윈도우 배경을 다시 그리게"""
     if not WIN:

@@ -1,6 +1,6 @@
 {
-"build": 29940827,
-"version": "26.12.05.1447",
+"build": 29940900,
+"version": "26.12.05.1600",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -22371,7 +22371,7 @@
 "minibuddies/ui/window_order.py": "1caeaa35b2dae2384d746f4397627a804a8033a0a8c195af4ee5b333c2f34fdd",
 "minibuddies/updates.py": "cc34b0d6bf1d1bab1100378c9a5f3b1a809814c055b07ee52e59759c2a4c1a15",
 "minibuddies/wallpaper/__init__.py": "bef6e10502acd114c45c79618303b9c340b85b3c7538d8db066ff6f35b3f6846",
-"minibuddies/wallpaper/desktop_win.py": "d86cd4d1b6a62bd642bf0f96e7a65e40c8a0046e9a83030bad09bf46b7db5fa9",
+"minibuddies/wallpaper/desktop_win.py": "bcc4203d45ffe4d05924ac1b3d8a287db0042c2f12bee09fb67aedb5d0981517",
 "minibuddies/wallpaper/library.py": "985ec211ba84ab26e446fbe350c5b9b04091886e22bd15b0b2492a4f83374363",
 "pet_mcp.py": "d7e3ccca6dda4857f50e453b2add63906513b46a4ce4b7d6592dd73fbcd329bb",
 "roster.txt": "1e2c2d8e4c4babadb3b5512e1c13c71cb5548e244a7c58cb197fa8bdf73d8139",
@@ -22390,6 +22390,6 @@
 "tests/test_plugins.py": "6f8ec4ab5470666e831364fb0d19dd1e49d340f63351358b78239b160adf7dfc",
 "tests/test_window_order.py": "69ddc2e853c7694757a6653db3342263b57417c91d09b9db977fb2ee5c20b78a",
 "usage_browser.py": "6657191512bdb1b99ad78caf33350585e7f54e0b5c8c681fa3fa994793a33c46",
-"wallpaper_host.py": "70dc0d148b679c19b7e1f01f38c75748dee0e4d761aa520a474653657870d5f7"
+"wallpaper_host.py": "a96fb00a02af0da44bdf1aec3ffb6b84f1563393e131a0c96c24b5c29c5261d0"
 }
 }

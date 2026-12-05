@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from minibuddies.wallpaper import desktop_win as dw  # noqa: E402
 
-LOG = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "DesktopPet", "wallpaper_host.log")
+LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wallpaper_host.log")   # 펫 폴더 (문제 찾을 때 보기 쉽게)
 
 
 def log(msg):
@@ -118,7 +118,8 @@ class Host:
                 h = self.hwnd_of(w, mon)
                 if h:
                     slot["hwnd"] = h
-                    dw.attach(h, rect)
+                    ok = dw.attach(h, rect)
+                    log(f"attach {mon} hwnd={h} ok={ok} want={rect} got={dw.window_rect(h)} parent={dw.window_rect(dw.user32.GetParent(h)) if dw.WIN else None}")
                     break
                 time.sleep(0.1)
             slot["ready"].set()
@@ -143,6 +144,15 @@ class Host:
         if not slot or not slot.get("item"):
             return
         it = slot["item"]
+        def diag():
+            time.sleep(3)
+            try:
+                info = slot["w"].evaluate_js("JSON.stringify({w:innerWidth,h:innerHeight,dpr:devicePixelRatio,"
+                                             "v:(function(v){return v?{rs:v.readyState,p:v.paused,e:v.error&&v.error.code,t:v.currentTime,vw:v.videoWidth,vh:v.videoHeight}:null})(document.querySelector('video'))})")
+                log(f"page {mon} {it.get('type')} {it.get('title')} {info} rect={dw.window_rect(slot.get('hwnd'))}")
+            except Exception as e:
+                log(f"diag {e}")
+        threading.Thread(target=diag, daemon=True).start()
         if it.get("type") == "web":
             try:
                 slot["w"].evaluate_js(WE_SHIM)
@@ -155,6 +165,7 @@ class Host:
 
     def set(self, c):
         mon, item = c["mon"], c["item"]
+        log(f"set {mon} {item.get('type')} {item.get('title')} monitors={dw.monitors()} origin={dw.virtual_origin()}")
         rect = self.rect_of(mon)
         if not rect:
             return say({"ok": False, "mon": mon, "why": "모니터 없음"})
