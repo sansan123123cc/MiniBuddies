@@ -28,6 +28,7 @@ def _type_of(path):
 
 
 _TITLES = {}
+_MY = {}                                          # 내 배경 폴더 — 그 .titles.json 은 다른 폴더(스팀 창작마당 등) 배경 이름에도 씀
 
 
 def local_titles(base):
@@ -117,7 +118,7 @@ def read_project(folder):
     orig = str(d.get("title") or fid)
     return {
         "id": fid,
-        "title": local_titles(os.path.dirname(folder.rstrip("\\/"))).get(fid) or orig,
+        "title": local_titles(os.path.dirname(folder.rstrip("\\/"))).get(fid) or local_titles(_MY.get("d")).get(fid) or orig,
         "orig_title": orig,
         "type": t,
         "path": os.path.join(folder, f) if f else "",
@@ -180,6 +181,7 @@ def scan_folder(folder, src="my", depth=2):
 def my_folder(base):
     d = os.path.join(base, "wallpapers")
     os.makedirs(d, exist_ok=True)
+    _MY["d"] = d
     return d
 
 
