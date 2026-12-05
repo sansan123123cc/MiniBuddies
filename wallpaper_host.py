@@ -183,6 +183,15 @@ class _Files:
         with open(path, "rb") as f:
             f.seek(e[0]); return f.read(e[1])
 
+    def dir_url(self, d):
+        if not self.port:
+            self.start()
+        d = os.path.abspath(d)
+        key = hashlib.md5(os.path.normcase(d).encode("utf-8")).hexdigest()[:12]
+        with self.lock:
+            self.dirs[key] = d
+        return f"http://127.0.0.1:{self.port}/d/{key}"
+
     def url(self, path):
         if not self.port:
             try:
@@ -270,7 +279,18 @@ def scene_page(item):
     player = os.path.join(os.path.dirname(os.path.abspath(__file__)), "minibuddies", "wallpaper", "scene_player.html")
     base = FILES.pkg_url(os.path.join(item["folder"], "scene.pkg"))
     fb = FILES.url(item["preview"]) if item.get("preview") else ""
-    return FILES.url(player) + "?pkg=" + urllib.parse.quote(base, safe="") + "&fb=" + urllib.parse.quote(fb, safe="")
+    # 효과 셰이더·기본 그림: 이 PC 에 월페이퍼 엔진이 깔려 있으면 그 assets 폴더를 읽기만 함 (…/steamapps/common/wallpaper_engine/assets)
+    assets = ""
+    p = os.path.abspath(item["folder"])
+    for _ in range(6):
+        p = os.path.dirname(p)
+        if os.path.basename(p).lower() == "steamapps":
+            a = os.path.join(p, "common", "wallpaper_engine", "assets")
+            if os.path.isdir(a):
+                assets = FILES.dir_url(a)
+            break
+    return (FILES.url(player) + "?pkg=" + urllib.parse.quote(base, safe="") + "&assets=" + urllib.parse.quote(assets, safe="")
+            + "&fb=" + urllib.parse.quote(fb, safe=""))
 
 
 def js_fire(w, code):

@@ -4,30 +4,45 @@
 #fb{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none}</style></head>
 <body><canvas id="c"></canvas><img id="fb">
 <script>
-// 꼬마 친구들 — '장면(scene)' 배경을 펫이 직접 그림 (월페이퍼 엔진 없이).
-// scene.pkg 안의 scene.json 을 읽어 그림 층들을 제자리에 겹쳐 그림 (정지 그림 + 마우스 따라 깊이감).
-// 아직 안 되는 것: 흔들림·물결 같은 효과, 파티클, 퍼펫 움직임, 소리 — 그 층은 그냥 정지 그림.
-// 주소 ?pkg=<재생기 서버의 이 pkg 주소>&fb=<미리보기 그림>
+// 꼬마 친구들 — '장면(scene)' 배경을 펫이 직접 그림 (월페이퍼 엔진 프로그램 없이, WebGL).
+// scene.pkg 안 scene.json 의 그림 층을 제자리에 겹쳐 그리고, 층마다 걸린 효과(흔들림·물결·빛 등)를
+// 효과 셰이더(장면 파일 안 또는 이 PC 의 월페이퍼 엔진 assets 폴더)를 그대로 돌려서 움직임까지 냄.
+// 마우스 따라 깊이감(parallax). 아직: 파티클, 퍼펫 뼈대 움직임, 소리 반응.
+// 주소: ?pkg=<scene.pkg 안 파일 주소>&assets=<assets 폴더 주소(없어도 됨)>&fb=<미리보기 그림>
 const Q = new URLSearchParams(location.search);
-const BASE = Q.get("pkg"), FB = Q.get("fb") || "";
-const cv = document.getElementById("c"), cx = cv.getContext("2d");
-let scene = null, layers = [], W = 1920, H = 1080, cam = [0, 0], par = {on: false, amt: 0.5, inf: 0.5}, mouse = [0.5, 0.5], sm = [0.5, 0.5];
+const PKG = Q.get("pkg"), ASSETS = Q.get("assets") || "", FB = Q.get("fb") || "";
+const cv = document.getElementById("c");
 window.__diag = "";
+const log = s => { window.__diag = (window.__diag + " | " + s).slice(-1500); };
 
 function fallback(why) {
-  window.__diag = "scene fallback: " + why;
+  log("fallback: " + why);
   const im = document.getElementById("fb");
   if (FB) { im.src = FB; im.style.display = "block"; cv.style.display = "none"; }
 }
-async function get(path, type) {
-  const r = await fetch(BASE + "/" + path.split("/").map(encodeURIComponent).join("/"));
-  if (!r.ok) throw new Error(path + " " + r.status);
-  return type === "json" ? JSON.parse(await r.text()) : new Uint8Array(await r.arrayBuffer());
+
+// ── 파일 찾기: 장면 파일 안 → (효과 폴더) → assets ──
+const enc = p => p.split("/").map(encodeURIComponent).join("/");
+async function fetchOne(url) { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return new Uint8Array(await r.arrayBuffer()); }
+const fileCache = {};
+async function vfs(path, roots) {
+  const key = (roots || []).join(",") + "|" + path;
+  if (key in fileCache) return fileCache[key];
+  const tries = [PKG + "/" + enc(path)];
+  for (const r of roots || []) { tries.push(PKG + "/" + enc(r + path)); if (ASSETS) tries.push(ASSETS + "/" + enc(r + path)); }
+  if (ASSETS) tries.push(ASSETS + "/" + enc(path));
+  for (const u of tries) { try { return fileCache[key] = await fetchOne(u); } catch (e) {} }
+  fileCache[key] = null; return null;
 }
-function v3(s, d) { if (s == null) return d; if (typeof s === "number") return [s, s, s]; const a = String(s).trim().split(/\s+/).map(Number); while (a.length < 3) a.push(a[a.length - 1] ?? 0); return a; }
+const dec = new TextDecoder();
+async function vjson(path, roots) { const b = await vfs(path, roots); if (!b) return null; try { return JSON.parse(dec.decode(b)); } catch (e) { return null; } }
+async function vtext(path, roots) { const b = await vfs(path, roots); return b ? dec.decode(b) : null; }
+
+function v3(s, d) { if (s == null) return d; if (typeof s === "number") return [s, s, s]; if (typeof s === "object" && "value" in s) return v3(s.value, d); const a = String(s).trim().split(/\s+/).map(Number); while (a.length < 3) a.push(a[a.length - 1] ?? 0); return a; }
+function nums(s) { if (s == null) return null; if (typeof s === "number" || typeof s === "boolean") return [Number(s)]; if (typeof s === "object" && "value" in s) return nums(s.value); return String(s).trim().split(/\s+/).map(Number); }
 function visible(o) { const v = o.visible; if (v == null) return true; if (typeof v === "object") return v.value !== false; return v !== false; }
 
-// ── LZ4 (블록) ──
+// ── LZ4 · DXT ──
 function lz4(src, outLen) {
   const out = new Uint8Array(outLen); let i = 0, o = 0;
   while (i < src.length) {
@@ -41,10 +56,9 @@ function lz4(src, outLen) {
   }
   return out;
 }
-// ── DXT1/3/5 → RGBA ──
 function c565(c) { return [((c >> 11) & 31) * 255 / 31 | 0, ((c >> 5) & 63) * 255 / 63 | 0, (c & 31) * 255 / 31 | 0]; }
 function dxt(data, w, h, kind) {
-  const out = new Uint8ClampedArray(w * h * 4); const bs = kind === 1 ? 8 : 16; let p = 0;
+  const out = new Uint8Array(w * h * 4); const bs = kind === 1 ? 8 : 16; let p = 0;
   const bw = Math.ceil(w / 4), bh = Math.ceil(h / 4);
   for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++, p += bs) {
     let cp = p, alpha = null;
@@ -61,109 +75,410 @@ function dxt(data, w, h, kind) {
     }
     const c0 = data[cp] | (data[cp + 1] << 8), c1 = data[cp + 2] | (data[cp + 3] << 8);
     const a = c565(c0), b = c565(c1), cols = [a, b];
-    if (c0 > c1 || kind !== 1) { cols.push([(2 * a[0] + b[0]) / 3 | 0, (2 * a[1] + b[1]) / 3 | 0, (2 * a[2] + b[2]) / 3 | 0], [(a[0] + 2 * b[0]) / 3 | 0, (a[1] + 2 * b[1]) / 3 | 0, (a[2] + 2 * b[2]) / 3 | 0]); }
-    else { cols.push([(a[0] + b[0]) / 2 | 0, (a[1] + b[1]) / 2 | 0, (a[2] + b[2]) / 2 | 0], [0, 0, 0, 0]); }
+    if (c0 > c1 || kind !== 1) cols.push([(2 * a[0] + b[0]) / 3 | 0, (2 * a[1] + b[1]) / 3 | 0, (2 * a[2] + b[2]) / 3 | 0], [(a[0] + 2 * b[0]) / 3 | 0, (a[1] + 2 * b[1]) / 3 | 0, (a[2] + 2 * b[2]) / 3 | 0]);
+    else cols.push([(a[0] + b[0]) / 2 | 0, (a[1] + b[1]) / 2 | 0, (a[2] + b[2]) / 2 | 0], [0, 0, 0, 0]);
     const idx = data[cp + 4] | (data[cp + 5] << 8) | (data[cp + 6] << 16) | (data[cp + 7] << 24);
     for (let k = 0; k < 16; k++) {
       const x = bx * 4 + (k & 3), y = by * 4 + (k >> 2); if (x >= w || y >= h) continue;
-      const ci = (idx >>> (k * 2)) & 3, col = cols[ci], o = (y * w + x) * 4;
-      out[o] = col[0]; out[o + 1] = col[1]; out[o + 2] = col[2];
-      out[o + 3] = alpha ? alpha[k] : (col.length === 4 ? 0 : 255);
+      const col = cols[(idx >>> (k * 2)) & 3], o = (y * w + x) * 4;
+      out[o] = col[0]; out[o + 1] = col[1]; out[o + 2] = col[2]; out[o + 3] = alpha ? alpha[k] : (col.length === 4 ? 0 : 255);
     }
   }
   return out;
 }
-// ── .tex → 그림 (ImageBitmap 또는 canvas) ──
-async function texImage(b) {
+
+// ── WebGL ──
+const gl = cv.getContext("webgl2", {premultipliedAlpha: false, alpha: false, antialias: false});
+let S3TC = gl && (gl.getExtension("WEBGL_compressed_texture_s3tc") || gl.getExtension("WEBKIT_WEBGL_compressed_texture_s3tc"));
+
+// .tex → {tex, tw, th, iw, ih, fmt}  (그림의 왼쪽 위 = 텍스처 좌표 (0,0) — 월페이퍼 엔진과 같게, 위아래 안 뒤집음)
+const texCache = {};
+async function loadTex(name, roots) {
+  if (name in texCache) return texCache[name];
+  return texCache[name] = (async () => {
+    const b = await vfs("materials/" + name + ".tex", roots);
+    if (!b) { log("no tex " + name); return null; }
+    try { return await makeTex(b); } catch (e) { log("tex " + name + " " + e.message); return null; }
+  })();
+}
+async function makeTex(b) {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const str = (o, n) => String.fromCharCode(...b.subarray(o, o + n));
-  if (str(0, 4) !== "TEXV") throw new Error("not tex");
-  let o = 18; const fmt = dv.getInt32(o, true), iw = dv.getInt32(o + 16, true), ih = dv.getInt32(o + 20, true); o += 28;
+  let o = 18; const fmt = dv.getInt32(o, true), flags = dv.getInt32(o + 4, true), tw = dv.getInt32(o + 8, true), th = dv.getInt32(o + 12, true);
+  let iw = dv.getInt32(o + 16, true), ih = dv.getInt32(o + 20, true); o += 28;
   const cv_ = str(o, 8); o += 9;
-  const cnt = dv.getInt32(o, true); o += 4;
+  o += 4;                                                   // 그림 수
   let fif = -1, mp4 = 0;
   if (cv_ === "TEXB0003" || cv_ === "TEXB0004") { fif = dv.getInt32(o, true); o += 4; }
   if (cv_ === "TEXB0004") { mp4 = dv.getInt32(o, true); o += 4; }
   if (mp4) throw new Error("video texture");
-  const mc = dv.getInt32(o, true); o += 4;
+  o += 4;                                                   // 밉맵 수
   const w = dv.getInt32(o, true), h = dv.getInt32(o + 4, true); o += 8;
   let lz = 0, dsz = 0;
   if (cv_ !== "TEXB0001") { lz = dv.getInt32(o, true); dsz = dv.getInt32(o + 4, true); o += 8; }
   const n = dv.getInt32(o, true); o += 4;
   let data = b.subarray(o, o + n);
   if (lz) data = lz4(data, dsz);
-  if (fif !== -1) {                                   // 안에 PNG·JPG 파일이 그대로
-    return {img: await createImageBitmap(new Blob([data])), w: iw || w, h: ih || h};
+  iw = iw || w; ih = ih || h;
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  let W = w, H = h;
+  if (fif !== -1) {
+    const bmp = await createImageBitmap(new Blob([data]), {premultiplyAlpha: "none", colorSpaceConversion: "none"});
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bmp); W = bmp.width; H = bmp.height;
+  } else if ((fmt === 4 || fmt === 6 || fmt === 7) && S3TC && w % 4 === 0 && h % 4 === 0) {
+    const f = fmt === 4 ? S3TC.COMPRESSED_RGBA_S3TC_DXT5_EXT : fmt === 6 ? S3TC.COMPRESSED_RGBA_S3TC_DXT3_EXT : S3TC.COMPRESSED_RGBA_S3TC_DXT1_EXT;
+    gl.compressedTexImage2D(gl.TEXTURE_2D, 0, f, w, h, 0, data);
+  } else {
+    let rgba;
+    if (fmt === 0) rgba = data.subarray(0, w * h * 4);
+    else if (fmt === 4) rgba = dxt(data, w, h, 5);
+    else if (fmt === 6) rgba = dxt(data, w, h, 3);
+    else if (fmt === 7) rgba = dxt(data, w, h, 1);
+    else if (fmt === 8) { rgba = new Uint8Array(w * h * 4); for (let i = 0; i < w * h; i++) { rgba[i * 4] = data[i * 2]; rgba[i * 4 + 1] = data[i * 2 + 1]; rgba[i * 4 + 3] = 255; } }
+    else if (fmt === 9) { rgba = new Uint8Array(w * h * 4); for (let i = 0; i < w * h; i++) { rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = data[i]; rgba[i * 4 + 3] = 255; } }
+    else throw new Error("fmt " + fmt);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
   }
-  let rgba;
-  if (fmt === 0) rgba = new Uint8ClampedArray(data.buffer, data.byteOffset, w * h * 4);
-  else if (fmt === 4) rgba = dxt(data, w, h, 5);
-  else if (fmt === 6) rgba = dxt(data, w, h, 3);
-  else if (fmt === 7) rgba = dxt(data, w, h, 1);
-  else if (fmt === 8 || fmt === 9) {
-    rgba = new Uint8ClampedArray(w * h * 4); const st = fmt === 8 ? 2 : 1;
-    for (let i = 0; i < w * h; i++) { const v = data[i * st]; rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = v; rgba[i * 4 + 3] = fmt === 8 ? data[i * 2 + 1] : 255; }
-  } else throw new Error("fmt " + fmt);
-  const c = document.createElement("canvas"); c.width = w; c.height = h;
-  c.getContext("2d").putImageData(new ImageData(rgba.slice ? rgba.slice(0, w * h * 4) : rgba, w, h), 0, 0);
-  return {img: c, w: iw || w, h: ih || h};
+  const clamp = (flags & 2) ? gl.CLAMP_TO_EDGE : gl.REPEAT;    // 2 = clampuvs
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  const pow2 = (W & (W - 1)) === 0 && (H & (H - 1)) === 0;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, pow2 ? clamp : gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, pow2 ? clamp : gl.CLAMP_TO_EDGE);
+  return {tex: t, tw: W, th: H, iw: Math.min(iw, W), ih: Math.min(ih, H), fmt: fif !== -1 ? 0 : fmt};
+}
+
+// ── 셰이더: 월페이퍼 엔진 셰이더(GLSL+HLSL 흉내 매크로) → WebGL2 ──
+const PRE = `#define mul(x, y) ((y) * (x))
+#define frac fract
+#define lerp mix
+#define saturate(x) clamp(x, 0.0, 1.0)
+#define CAST2(x) (vec2(x))
+#define CAST3(x) (vec3(x))
+#define CAST4(x) (vec4(x))
+#define CAST3X3(x) (mat3(x))
+#define texSample2D texture
+#define texSample2DLod textureLod
+#define atan2 atan
+#define fmod(x, y) ((x)-(y)*trunc((x)/(y)))
+#define ddx dFdx
+#define ddy(x) dFdy(-(x))
+#define log10(x) (log2(x) * 0.301029995663981)
+#define GLSL 1
+#define HLSL 0
+#define HLSL_SM30 0
+`;
+async function readShader(name, ext, roots) {
+  const seen = new Set();
+  async function inc(src) {
+    const out = [];
+    for (const line of src.split("\n")) {
+      const m = line.match(/^\s*#include\s+"([^"]+)"/);
+      if (m) {
+        if (seen.has(m[1])) continue; seen.add(m[1]);
+        const t = await vtext("shaders/" + m[1], roots);
+        out.push(t ? await inc(t) : "// missing " + m[1]);
+      } else out.push(line);
+    }
+    return out.join("\n");
+  }
+  const src = await vtext("shaders/" + name + "." + ext, roots);
+  return src == null ? null : await inc(src);
+}
+function parseMeta(src) {
+  const combos = {}, uniforms = {}, samplers = {};
+  for (const m of src.matchAll(/\/\/\s*\[COMBO\]\s*(\{.*\})/g)) { try { const j = JSON.parse(m[1]); combos[j.combo] = j.default ?? 0; } catch (e) {} }
+  for (const m of src.matchAll(/uniform\s+(\w+)\s+(\w+)\s*(\[\s*\d+\s*\])?\s*;\s*(\/\/\s*(\{.*\}))?/g)) {
+    let meta = {}; try { meta = m[5] ? JSON.parse(m[5]) : {}; } catch (e) {}
+    if (m[1].startsWith("sampler")) { const n = +(m[2].match(/(\d+)$/) || [0, 0])[1]; samplers[n] = meta; }
+    else uniforms[m[2]] = {type: m[1], meta};
+  }
+  return {combos, uniforms, samplers};
+}
+function fixGLSL(src, stage) {
+  src = src.replace(/^\s*#version.*$/mg, "").replace(/^\s*precision\s+\w+\s+\w+\s*;/mg, "");
+  src = src.replace(/\/\/\s*\[COMBO\].*$/mg, "");
+  // GLSL ES 3.0 에서 예약어라 이름으로 못 쓰는 것들 (데스크톱 GLSL 에선 됨)
+  src = src.replace(/\b(sample|input|output|filter|active|common|partition|resource|smooth|half|fixed|cast|union|inline|static|interface|long|short|double|unsigned|template|this|packed|using|namespace|external|sizeof|superp|subroutine|noinline|volatile|public|extern|goto)\b(?!\s*\()/g, "_wp_$1");
+  if (fixGLSL.loose) {   // 첫 번째로 안 되면: 데스크톱 GLSL 처럼 느슨하게 쓴 정수 리터럴을 실수로 (정수 쓰는 줄은 그대로)
+    src = src.split("\n").map(line => /\b(int|ivec\d|uint|uvec\d|for|while|return\s+\d+\s*;)\b|^\s*#/.test(line) ? line :
+      line.replace(/(?<![\w.\[]|[eE][+-])(\d+)(?![\w.])/g, "$1.0")).join("\n");
+  }
+
+  if (stage === "v") {
+    src = src.replace(/\battribute\b/g, "in").replace(/\bvarying\b/g, "out");
+    // 효과는 늘 틀(FBO)에 그림 → 위아래를 뒤집어 '텍스처 v=0 = 그림 위쪽' 을 모든 단계에서 지킴
+    src = src.replace(/void\s+main\s*\(\s*(void)?\s*\)/, "void _wpMain()") + "\nvoid main(){ _wpMain(); gl_Position.y = -gl_Position.y; }\n";
+  }
+  else src = src.replace(/\bvarying\b/g, "in").replace(/\bgl_FragColor\b/g, "_fragColor");
+  src = src.replace(/\btexture2D\b/g, "texture").replace(/\btexture2DLod\b/g, "textureLod");
+  return src;
+}
+const progCache = {};
+function compile(vsrc, fsrc, defines) {
+  const key = vsrc.length + ":" + fsrc.length + ":" + JSON.stringify(defines) + vsrc.slice(0, 200) + fsrc.slice(-200);
+  if (key in progCache) return progCache[key];
+  const head = "#version 300 es\nprecision highp float;\nprecision highp int;\n" +
+    Object.entries(defines).map(([k, v]) => `#define ${k} ${v}`).join("\n") + "\n" + PRE;
+  const mk = (type, src) => {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      const e = gl.getShaderInfoLog(s); gl.deleteShader(s);
+      const m = e.match(/0:(\d+)/); const ln = m ? src.split("\n")[+m[1] - 1] : "";
+      throw new Error(e.split("\n")[0] + " @ " + (ln || "").trim().slice(0, 120));
+    }
+    return s;
+  };
+  for (const loose of [false, true]) {
+  fixGLSL.loose = loose;
+  try {
+    const p = gl.createProgram();
+    gl.attachShader(p, mk(gl.VERTEX_SHADER, head + fixGLSL(vsrc, "v")));
+    gl.attachShader(p, mk(gl.FRAGMENT_SHADER, head + "out vec4 _fragColor;\n" + fixGLSL(fsrc, "f")));
+    gl.bindAttribLocation(p, 0, "a_Position"); gl.bindAttribLocation(p, 1, "a_TexCoord");
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); const nm = a.name.replace(/\[0\]$/, ""); u[nm] = {loc: gl.getUniformLocation(p, a.name), type: a.type, size: a.size}; }
+    fixGLSL.loose = false;
+    return progCache[key] = {p, u};
+  } catch (e) { if (loose) { fixGLSL.loose = false; return progCache[key] = {err: e.message}; } }
+  }
+}
+
+// 그림 층 합치기용 간단한 셰이더 (우리 것)
+const BASIC_V = `in vec3 a_Position; in vec2 a_TexCoord; uniform mat4 u_M; uniform vec4 u_UV; out vec2 v;
+void main(){ gl_Position = u_M * vec4(a_Position, 1.0); v = u_UV.xy + a_TexCoord * u_UV.zw; }`;
+const BASIC_F = `in vec2 v; uniform sampler2D t; uniform float u_A; uniform vec3 u_C; out vec4 o;
+void main(){ vec4 c = texture(t, v); o = vec4(c.rgb * u_C, c.a * u_A); }`;
+let basic = null;
+function basicProg() {
+  if (basic) return basic;
+  const mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, "#version 300 es\nprecision highp float;\n" + src); gl.compileShader(s); return s; };
+  const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, BASIC_V)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, BASIC_F));
+  gl.bindAttribLocation(p, 0, "a_Position"); gl.bindAttribLocation(p, 1, "a_TexCoord"); gl.linkProgram(p);
+  return basic = {p, M: gl.getUniformLocation(p, "u_M"), UV: gl.getUniformLocation(p, "u_UV"), A: gl.getUniformLocation(p, "u_A"), C: gl.getUniformLocation(p, "u_C"), t: gl.getUniformLocation(p, "t")};
+}
+
+// 사각형 하나 (-1..1, 텍스처 0..1, 위쪽 y=+1 ↔ v=0)
+let quad;
+function setupQuad() {
+  quad = gl.createVertexArray(); gl.bindVertexArray(quad);
+  const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 0, 1, 1, -1, 0, 1, 1, -1, 1, 0, 0, 0, 1, 1, 0, 1, 0]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12);
+}
+function fbo(w, h) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  return {f, tex: t, w, h, tw: w, th: h, iw: w, ih: h};
+}
+const FLIPY = new Float32Array([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);   // 틀(FBO)에 그릴 땐 위아래를 뒤집어 v=0 이 위로 유지
+const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+
+// ── 장면 읽기 ──
+let W = 1920, H = 1080, cam = [0, 0], par = {on: false, amt: 0.5, inf: 0.5}, mouse = [0.5, 0.5], sm = [0.5, 0.5];
+const layers = []; const t0 = performance.now(); let paused = false;
+
+async function loadEffect(ob, ef) {
+  const file = ef.file; if (!file) return null;
+  const efRoot = file.replace(/effect\.json$/, "");
+  const roots = [efRoot];
+  const ej = await vjson(file, []);
+  if (!ej) { log("no effect " + file); return null; }
+  const fbos = {};
+  for (const f of ej.fbos || []) fbos[f.name] = {scale: f.scale || 1, fit: f.fit || 0};
+  const passes = [];
+  for (let i = 0; i < (ej.passes || []).length; i++) {
+    const ep = ej.passes[i]; const ov = (ef.passes || [])[i] || {};
+    if (ep.command) { passes.push({command: ep.command, source: ep.source, target: ep.target}); continue; }
+    const mat = await vjson(ep.material, roots);
+    const mp = (mat && mat.passes || [])[0];
+    if (!mp) { log("no mat " + ep.material); return null; }
+    const vs = await readShader(mp.shader, "vert", roots), fs = await readShader(mp.shader, "frag", roots);
+    if (!vs || !fs) { log("no shader " + mp.shader); return null; }
+    const meta = parseMeta(vs + "\n" + fs);
+    const combos = Object.assign({}, meta.combos, mp.combos || {}, ov.combos || {});
+    const texNames = [];
+    for (let k = 0; k < 8; k++) {
+      const set = (ov.textures || [])[k] ?? (mp.textures || [])[k] ?? null;
+      const sm = meta.samplers[k];
+      if (sm && sm.combo) combos[sm.combo] = set ? 1 : (combos[sm.combo] || 0);
+      texNames.push(set || (sm && sm.default) || null);
+    }
+    const prog = compile(vs, fs, combos);
+    if (prog.err) { log("shader " + mp.shader + ": " + prog.err); return null; }
+    const tex = [];
+    for (let k = 1; k < 8; k++) if (texNames[k] && !(ep.bind || []).some(b => b.index === k)) tex[k] = await loadTex(texNames[k], roots);
+    const vals = Object.assign({}, mp.constantshadervalues || {}, ov.constantshadervalues || {});
+    passes.push({prog, meta, vals, tex, bind: ep.bind || [], target: ep.target || null, blending: mp.blending || "normal"});
+  }
+  return {passes, fbos, name: file};
 }
 
 async function load() {
-  scene = await get("scene.json", "json");
+  if (!gl) return fallback("no webgl2");
+  setupQuad();
+  const scene = await vjson("scene.json", []);
+  if (!scene) return fallback("no scene.json");
   const g = scene.general || {};
   const op = g.orthogonalprojection || {};
   W = op.width || 1920; H = op.height || 1080;
   const cc = v3((scene.camera || {}).center, [0, 0, 0]); cam = [cc[0], cc[1]];
   par = {on: !!g.cameraparallax, amt: g.cameraparallaxamount ?? 0.5, inf: g.cameraparallaxmouseinfluence ?? 0.5};
-  const cache = {};
   for (const ob of scene.objects || []) {
     if (!ob.image || !visible(ob) || ob.particle) continue;
     try {
-      const model = await get(ob.image, "json");
-      if (!model.material) continue;
-      const mat = await get(model.material, "json");
-      const pass = (mat.passes || [])[0] || {};
+      const model = await vjson(ob.image, []);
+      if (!model || !model.material) continue;
+      const mat = await vjson(model.material, []);
+      const pass = (mat && mat.passes || [])[0] || {};
       const tname = (pass.textures || [])[0];
       if (!tname) continue;
-      if (!cache[tname]) cache[tname] = texImage(await get("materials/" + tname + ".tex"));
-      const t = await cache[tname];
-      const size = v3(ob.size, null);
-      const sc = v3(ob.scale, [1, 1, 1]);
-      layers.push({t, x: v3(ob.origin, [0, 0, 0])[0], y: v3(ob.origin, [0, 0, 0])[1],
-                   w: (size ? size[0] : t.w) * sc[0], h: (size ? size[1] : t.h) * sc[1],
-                   ang: v3(ob.angles, [0, 0, 0])[2], a: ob.alpha ?? 1, pd: v3(ob.parallaxDepth, [0, 0, 0]),
-                   add: pass.blending === "additive"});
-    } catch (e) { window.__diag += " skip " + ob.name + ":" + e.message; }
+      const t = await loadTex(tname, []);
+      if (!t) continue;
+      const size = v3(ob.size, null), sc = v3(ob.scale, [1, 1, 1]);
+      const L = {t, x: v3(ob.origin, [0, 0, 0])[0], y: v3(ob.origin, [0, 0, 0])[1],
+                 w: (size ? size[0] : t.iw) * sc[0], h: (size ? size[1] : t.ih) * sc[1],
+                 ang: v3(ob.angles, [0, 0, 0])[2], a: nums(ob.alpha)?.[0] ?? 1, col: v3(ob.color, [1, 1, 1]),
+                 pd: v3(ob.parallaxDepth, [0, 0, 0]), blend: pass.blending || "translucent", effects: [], name: ob.name};
+      for (const ef of ob.effects || []) {
+        if (ef.visible === false || (typeof ef.visible === "object" && ef.visible && ef.visible.value === false)) continue;
+        try { const e = await loadEffect(ob, ef); if (e) L.effects.push(e); } catch (e) { log("effect " + ef.file + " " + e.message); }
+      }
+      if (L.effects.length) {                                  // 효과 틀 (그림 크기 그대로, 너무 크면 줄임)
+        const k = Math.min(1, 4096 / Math.max(t.iw, t.ih));
+        L.fw = Math.max(1, Math.round(t.iw * k)); L.fh = Math.max(1, Math.round(t.ih * k));
+        L.A = fbo(L.fw, L.fh); L.B = fbo(L.fw, L.fh); L.named = {};
+      }
+      layers.push(L);
+    } catch (e) { log("layer " + ob.name + " " + e.message); }
   }
   if (!layers.length) return fallback("no layers");
-  resize(); draw();
+  resize(); requestAnimationFrame(frame);
+  log("layers " + layers.length + " effects " + layers.reduce((n, l) => n + l.effects.length, 0));
 }
 
-function resize() { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; }
-function draw() {
-  const cw = cv.width, ch = cv.height;
-  cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = "#000"; cx.fillRect(0, 0, cw, ch);
-  const k = Math.min(cw / W, ch / H);                  // 원본 비율 그대로, 다 보이게 (자르거나 늘이지 않음)
-  const ox = (cw - W * k) / 2, oy = (ch - H * k) / 2;
-  const mx = (sm[0] - 0.5), my = (sm[1] - 0.5);
-  for (const L of layers) {
-    let px = 0, py = 0;
-    if (par.on) { px = -mx * L.pd[0] * par.amt * 60 * par.inf * 2; py = -my * L.pd[1] * par.amt * 60 * par.inf * 2; }
-    const x = ox + (L.x - cam[0] - (W / 2 - W / 2) + px) * k, y = oy + (H - (L.y - cam[1]) + py) * k;
-    cx.setTransform(k, 0, 0, k, x, y); cx.rotate(-L.ang);
-    cx.globalAlpha = L.a; cx.globalCompositeOperation = L.add ? "lighter" : "source-over";
-    cx.drawImage(L.t.img, 0, 0, L.t.w, L.t.h, -L.w / 2, -L.h / 2, L.w, L.h);
+// ── 그리기 ──
+function setUniforms(P, pass, w, h, texInfo) {
+  const time = (performance.now() - t0) / 1000;
+  const set = (name, val) => {
+    const u = P.u[name]; if (!u || val == null) return;
+    const v = Array.isArray(val) ? val : [val];
+    switch (u.type) {
+      case gl.FLOAT: if (u.size > 1) gl.uniform1fv(u.loc, new Float32Array(u.size).fill(0).map((x, i) => v[i] ?? 0)); else gl.uniform1f(u.loc, v[0]); break;
+      case gl.FLOAT_VEC2: gl.uniform2f(u.loc, v[0] ?? 0, v[1] ?? v[0] ?? 0); break;
+      case gl.FLOAT_VEC3: gl.uniform3f(u.loc, v[0] ?? 0, v[1] ?? v[0] ?? 0, v[2] ?? v[0] ?? 0); break;
+      case gl.FLOAT_VEC4: gl.uniform4f(u.loc, v[0] ?? 0, v[1] ?? v[0] ?? 0, v[2] ?? v[0] ?? 0, v[3] ?? 1); break;
+      case gl.INT: case gl.BOOL: gl.uniform1i(u.loc, v[0] | 0); break;
+      case gl.FLOAT_MAT4: gl.uniformMatrix4fv(u.loc, false, val); break;
+    }
+  };
+  for (const [name, info] of Object.entries(pass.meta.uniforms)) {
+    const key = info.meta && info.meta.material;
+    let val = key != null && key in pass.vals ? nums(pass.vals[key]) : nums(info.meta && info.meta.default);
+    if (val) set(name, val);
   }
-  cx.globalAlpha = 1; cx.globalCompositeOperation = "source-over";
+  set("g_Time", time); set("g_Daytime", (Date.now() / 86400000) % 1);
+  set("g_PointerPosition", [sm[0], sm[1]]); set("g_PointerPositionLast", [sm[0], sm[1]]);
+  set("g_TexelSize", [1 / w, 1 / h]); set("g_TexelSizeHalf", [0.5 / w, 0.5 / h]);
+  set("g_Screen", [cv.width, cv.height, cv.width / cv.height]);
+  set("g_ParallaxPosition", [sm[0], sm[1]]);
+  set("g_Alpha", 1); set("g_Color", [1, 1, 1]); set("g_Brightness", 1); set("g_UserAlpha", 1);
+  set("g_ModelViewProjectionMatrix", IDENT); set("g_ModelMatrix", IDENT); set("g_ViewProjectionMatrix", IDENT);
+  set("g_EffectTextureProjectionMatrix", new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]));
+  set("g_EffectTextureProjectionMatrixInverse", new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]));
+  for (let k = 0; k < 8; k++) {
+    const ti = texInfo[k]; if (!ti) continue;
+    set("g_Texture" + k + "Resolution", [ti.tw, ti.th, ti.iw, ti.ih]);
+    const u = P.u["g_Texture" + k]; if (u) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, ti.tex); gl.uniform1i(u.loc, k); }
+  }
 }
-addEventListener("resize", () => { resize(); draw(); });
+
+function runEffects(L) {
+  // 처음: 원래 그림을 틀 A 에 (위아래 그대로)
+  const B = basicProg();
+  gl.disable(gl.BLEND);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, L.A.f); gl.viewport(0, 0, L.fw, L.fh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(B.p); gl.uniformMatrix4fv(B.M, false, FLIPY);
+  gl.uniform4f(B.UV, 0, 0, L.t.iw / L.t.tw, L.t.ih / L.t.th); gl.uniform1f(B.A, 1); gl.uniform3f(B.C, 1, 1, 1);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, L.t.tex); gl.uniform1i(B.t, 0);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  let cur = L.A, nxt = L.B;
+  for (const ef of L.effects) {
+    const named = L.named;
+    for (const [nm, f] of Object.entries(ef.fbos)) {
+      const key = ef.name + nm;
+      if (!named[key]) {
+        let w = L.fw / f.scale, h = L.fh / f.scale;
+        if (f.fit) { const k = f.fit / Math.max(L.fw, L.fh); w = L.fw * k; h = L.fh * k; }
+        named[key] = fbo(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
+      }
+    }
+    const prev = cur;                                       // 이 효과 시작 전 그림 = previous
+    for (const ps of ef.passes) {
+      if (ps.command) continue;
+      const target = ps.target ? named[ef.name + ps.target] : nxt;
+      if (!target) continue;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.f); gl.viewport(0, 0, target.w, target.h);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.useProgram(ps.prog.p);
+      const texInfo = ps.tex.slice();
+      texInfo[0] = texInfo[0] || prev;
+      if (!ps.bind.length) texInfo[0] = cur;
+      for (const b of ps.bind) texInfo[b.index] = b.name === "previous" ? prev : (named[ef.name + b.name] || null);
+      if (ps.blending === "translucent") { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
+      else if (ps.blending === "additive") { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); }
+      else gl.disable(gl.BLEND);
+      setUniforms(ps.prog, ps, target.w, target.h, texInfo);
+      gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (!ps.target) { cur = target; nxt = target === L.A ? L.B : L.A; }
+    }
+  }
+  return cur;
+}
+
+function frame() {
+  requestAnimationFrame(frame);
+  const now = performance.now();
+  if (paused || now - (frame.last || 0) < 1000 / 30) return;      // 1초에 30장 (전기 아낌)
+  frame.last = now;
+  if (par.on) { sm = [sm[0] + (mouse[0] - sm[0]) * 0.08, sm[1] + (mouse[1] - sm[1]) * 0.08]; }
+  gl.bindVertexArray(quad);
+  const outs = layers.map(L => L.effects.length ? (() => { try { return runEffects(L); } catch (e) { log("run " + e.message); L.effects = []; return null; } })() : null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  const k = Math.min(cv.width / W, cv.height / H);                 // 원본 비율 그대로, 다 보이게
+  const vw = W * k, vh = H * k, ox = (cv.width - vw) / 2, oy = (cv.height - vh) / 2;
+  gl.viewport(ox | 0, oy | 0, Math.round(vw), Math.round(vh));
+  const B = basicProg(); gl.useProgram(B.p);
+  const mx = sm[0] - 0.5, my = sm[1] - 0.5;
+  layers.forEach((L, i) => {
+    let px = 0, py = 0;
+    if (par.on) { px = -mx * L.pd[0] * par.amt * 120 * par.inf; py = my * L.pd[1] * par.amt * 120 * par.inf; }
+    // 장면 좌표(왼쪽 아래 0,0 · 위로 +y) → 화면 -1..1
+    const cx = (L.x - cam[0] + px) / W * 2 - 1, cy = (L.y - cam[1] + py) / H * 2 - 1;
+    const sx = L.w / W, sy = L.h / H, c = Math.cos(L.ang), s = Math.sin(L.ang);
+    const ar = W / H;                                               // 회전은 정사각 공간에서
+    const M = new Float32Array([sx * c, sx * s * ar, 0, 0, -sy * s / ar, sy * c, 0, 0, 0, 0, 1, 0, cx, cy, 0, 1]);
+    gl.uniformMatrix4fv(B.M, false, M);
+    const o = outs[i];
+    if (o) gl.uniform4f(B.UV, 0, 0, 1, 1); else gl.uniform4f(B.UV, 0, 0, L.t.iw / L.t.tw, L.t.ih / L.t.th);
+    gl.uniform1f(B.A, L.a); gl.uniform3f(B.C, L.col[0], L.col[1], L.col[2]);
+    if (L.blend === "additive") { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE); }
+    else if (L.blend === "normal") gl.disable(gl.BLEND);
+    else { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, o ? o.tex : L.t.tex); gl.uniform1i(B.t, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  });
+}
+function resize() { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; }
+addEventListener("resize", resize);
 addEventListener("mousemove", e => { mouse = [e.clientX / innerWidth, e.clientY / innerHeight]; });
-setInterval(() => {                                    // 마우스 따라 천천히 (깊이감)
-  if (!par.on || !layers.length) return;
-  const nx = sm[0] + (mouse[0] - sm[0]) * 0.12, ny = sm[1] + (mouse[1] - sm[1]) * 0.12;
-  if (Math.abs(nx - sm[0]) + Math.abs(ny - sm[1]) < 0.0005) return;
-  sm = [nx, ny]; draw();
-}, 33);
+window.__mbPause = on => { paused = !!on; };
 load().catch(e => fallback(e.message));
 </script></body></html>
