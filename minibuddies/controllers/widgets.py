@@ -209,12 +209,11 @@ class WidgetController:
         elif k == "todo":
             n = QLineEdit(o.get("title", "할 일")); f.addRow("제목", n); get["title"] = n.text
         elif k == "sys":
-            show = set(o.get("show") or ["cpu", "ram", "gpu", "fps", "bat"]); boxes = {}
+            show = set(o.get("show") or ["cpu", "ram", "gpu", "bat"]); boxes = {}
             for key, lab in desk.SysW.ROWS:
                 cb = QCheckBox(lab); cb.setChecked(key in show); f.addRow(cb); boxes[key] = cb
             get["show"] = lambda: [key for key, cb in boxes.items() if cb.isChecked()]
-            f.addRow(QLabel("<span style='color:#888'>화면 FPS: 창 모드 게임·영상이면 그 FPS와 거의 같아요. "
-                            "전체화면 독점 게임은 못 재요.</span>"))
+            f.addRow(QLabel("<span style='color:#888'>FPS는 관리자 권한 도구(PresentMon)가 필요해서 아직 '—'로 나와요.</span>"))
         elif k == "friend":
             cb = QComboBox(); cb.addItem("고른 친구들 돌아가며", "")
             for c in self.roster:

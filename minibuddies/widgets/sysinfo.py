@@ -3,14 +3,12 @@
 - CPU: GetSystemTimes 두 번 사이 차이
 - 메모리: GlobalMemoryStatusEx
 - GPU: 성능 카운터 "\\GPU Engine(*engtype_3D)\\Utilization Percentage" 합 (PDH)
-- 화면 FPS: DwmGetCompositionTimingInfo 의 그린 장 수 차이 (창 모드 게임·영상이면 그 게임 FPS 와 거의 같음,
-  전체화면 독점 게임은 못 잼 → '—')
+- FPS: 아직 못 잼 ('—') — 관리자 권한 도구(PresentMon)가 필요
 윈도우가 아니면 None.
 """
 
 import ctypes
 import sys
-import time
 
 WIN = sys.platform == "win32"
 
@@ -102,71 +100,10 @@ class SysInfo:
             self.gpu_ok = False
             return None
 
-    # 화면 FPS (DWM 이 1초에 그린 장 수)
+    # FPS: 윈도우가 DWM 값을 더 이상 진짜로 안 줘서(실제 PC 확인: 부를 때마다 1씩만 늘어남) 못 잼.
+    # 게임 FPS 는 화면 그리기 기록(ETW)을 읽어야 하는데 관리자 권한이 있어야 함 → 다음에 PresentMon 연결로
     def fps(self):
-        if not WIN:
-            return None
-
-        class UR(ctypes.Structure):
-            _pack_ = 1
-            _fields_ = [("num", ctypes.c_uint32), ("den", ctypes.c_uint32)]
-
-        class TI(ctypes.Structure):
-            _pack_ = 1                                     # dwmapi.h 구조체는 1바이트 정렬
-            _fields_ = [("cbSize", ctypes.c_uint32), ("rateRefresh", UR), ("qpcRefreshPeriod", ctypes.c_uint64),
-                        ("rateCompose", UR), ("qpcVBlank", ctypes.c_uint64), ("cRefresh", ctypes.c_uint64),
-                        ("cDXRefresh", ctypes.c_uint32), ("qpcCompose", ctypes.c_uint64), ("cFrame", ctypes.c_uint64),
-                        ("cDXPresent", ctypes.c_uint32), ("cRefreshFrame", ctypes.c_uint64), ("cFrameSubmitted", ctypes.c_uint64),
-                        ("cDXPresentSubmitted", ctypes.c_uint32), ("cFrameConfirmed", ctypes.c_uint64),
-                        ("cDXPresentConfirmed", ctypes.c_uint32), ("cRefreshConfirmed", ctypes.c_uint64),
-                        ("cDXRefreshConfirmed", ctypes.c_uint32), ("cFramesLate", ctypes.c_uint64),
-                        ("cFramesOutstanding", ctypes.c_uint32), ("cFrameDisplayed", ctypes.c_uint64),
-                        ("qpcFrameDisplayed", ctypes.c_uint64), ("cRefreshFrameDisplayed", ctypes.c_uint64),
-                        ("cFrameComplete", ctypes.c_uint64), ("qpcFrameComplete", ctypes.c_uint64),
-                        ("cFramePending", ctypes.c_uint64), ("qpcFramePending", ctypes.c_uint64),
-                        ("cFramesDisplayed", ctypes.c_uint64), ("cFramesComplete", ctypes.c_uint64),
-                        ("cFramesPending", ctypes.c_uint64), ("cFramesAvailable", ctypes.c_uint64),
-                        ("cFramesDropped", ctypes.c_uint64), ("cFramesMissed", ctypes.c_uint64),
-                        ("cRefreshNextDisplayed", ctypes.c_uint64), ("cRefreshNextPresented", ctypes.c_uint64),
-                        ("cRefreshesDisplayed", ctypes.c_uint64), ("cRefreshesPresented", ctypes.c_uint64),
-                        ("cRefreshStarted", ctypes.c_uint64), ("cPixelsReceived", ctypes.c_uint64),
-                        ("cPixelsDrawn", ctypes.c_uint64), ("cBuffersEmpty", ctypes.c_uint64)]
-        t = TI(); t.cbSize = ctypes.sizeof(TI)
-        try:
-            if ctypes.windll.dwmapi.DwmGetCompositionTimingInfo(None, ctypes.byref(t)) != 0:
-                return None
-        except Exception:
-            return None
-        now = time.time()
-        self._diag(t, now)
-        prev, self.prev_frames = self.prev_frames, (now, t.cFrame)
-        if not prev or now - prev[0] < 0.2:
-            return None
-        if t.cFrame <= prev[1]:
-            self.fps_zero = getattr(self, "fps_zero", 0) + 1
-            return None if self.fps_zero > 2 else 0.0       # 계속 0 이면 이 PC 에선 못 잼 → '—'
-        self.fps_zero = 0
-        return max(0.0, (t.cFrame - prev[1]) / (now - prev[0]))
-
-    def _diag(self, t, now):
-        """처음 몇 번: DWM 값들이 1초에 얼마나 느는지 기록 (FPS 를 어느 값으로 잴지 찾는 용)"""
-        n = getattr(self, "_dn", 0)
-        if n > 6:
-            return
-        self._dn = n + 1
-        keys = ("cRefresh", "cDXRefresh", "cFrame", "cDXPresent", "cFrameSubmitted", "cFrameConfirmed", "cFrameDisplayed",
-                "cFramesDisplayed", "cFrameComplete", "cFramesComplete", "cRefreshesPresented", "cRefreshStarted", "cPixelsDrawn")
-        cur = {k: getattr(t, k) for k in keys}
-        old = getattr(self, "_dprev", None); self._dprev = (now, cur)
-        if old:
-            dtm = now - old[0]
-            try:
-                import os
-                from minibuddies.runtime import BASE
-                with open(os.path.join(BASE, "widget_diag.log"), "a", encoding="utf-8") as f:
-                    f.write(time.strftime("%H:%M:%S ") + " ".join(f"{k}={(cur[k] - old[1][k]) / dtm:.1f}" for k in keys) + "\n")
-            except Exception:
-                pass
+        return None
 
     def battery(self):
         if not WIN:

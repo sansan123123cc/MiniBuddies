@@ -31,7 +31,7 @@ TYPES = {   # 종류 → (이름, 설명, 기본 크기)
     "clock":    ("시계", "지금 시각·날짜", (260, 120)),
     "calendar": ("달력", "이번 달 + 다가오는 일정 (구글·네이버 캘린더 iCal 주소 연결)", (300, 320)),
     "weather":  ("날씨", "펫 날씨 놀이와 같은 곳의 지금 날씨", (220, 120)),
-    "sys":      ("컴퓨터 상태", "CPU · 메모리 · GPU · 화면 FPS · 배터리", (240, 170)),
+    "sys":      ("컴퓨터 상태", "CPU · 메모리 · GPU · 배터리 (FPS는 준비 중)", (240, 170)),
     "memo":     ("메모", "포스트잇처럼 적어 두기", (240, 200)),
     "todo":     ("할 일", "체크하며 지우는 목록", (250, 240)),
     "dday":     ("D-day", "날짜까지 남은 날", (220, 110)),
@@ -303,13 +303,13 @@ class WeatherW(DeskWidget):
 
 
 class SysW(DeskWidget):
-    ROWS = (("cpu", "CPU"), ("ram", "메모리"), ("gpu", "GPU"), ("fps", "화면 FPS"), ("bat", "배터리"))
+    ROWS = (("cpu", "CPU"), ("ram", "메모리"), ("gpu", "GPU"), ("fps", "FPS"), ("bat", "배터리"))
 
     def build(self):
         from minibuddies.widgets.sysinfo import SysInfo
         self.si = SysInfo()
         self.rows = {}
-        show = self.item.setdefault("opts", {}).setdefault("show", ["cpu", "ram", "gpu", "fps", "bat"])
+        show = self.item.setdefault("opts", {}).setdefault("show", ["cpu", "ram", "gpu", "bat"])
         for key, name in self.ROWS:
             if key not in show:
                 continue
@@ -333,6 +333,7 @@ class SysW(DeskWidget):
             v = si.gpu(); self.rows["gpu"].setText("—" if v is None else f"{bar(v)} {v:.0f}%")
         if "fps" in self.rows:
             v = si.fps(); self.rows["fps"].setText("—" if v is None else f"{v:.0f}")
+            self.rows["fps"].setToolTip("게임 FPS는 관리자 권한 도구(PresentMon)가 있어야 잴 수 있어서 아직 '—'예요")
         if "bat" in self.rows:
             b = si.battery(); self.rows["bat"].setText("없음 (데스크톱)" if b is None else f"{b[0]}%{' ⚡' if b[1] else ''}")
 

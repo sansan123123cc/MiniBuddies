@@ -1,6 +1,6 @@
 {
-"build": 29940978,
-"version": "26.12.05.1718",
+"build": 29940981,
+"version": "26.12.05.1721",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -22310,7 +22310,7 @@
 "minibuddies/controllers/sprites.py": "343b1fd7f6ab280c6e2b1b866439fb046382de6b6e4c50a15cd0533daa8504f3",
 "minibuddies/controllers/usage.py": "f393e8359273ca9eb5359cd8addeb3bbeca0b3d0d81a7e8824ae1f392602e0b4",
 "minibuddies/controllers/wallpaper.py": "f833cdf5a615377a9e468933191bd19df340e071317c2811c52c917dbcf7d206",
-"minibuddies/controllers/widgets.py": "1c632791af2f0d5e7e9774f5511856cf59f87f383330d4864cfeae78848c06f1",
+"minibuddies/controllers/widgets.py": "fd5da3fe991cec5f067739a80d50bdc3ec2b0fc1f8307f37bf4e9c5c1c4eaef0",
 "minibuddies/controllers/windows.py": "6ee12867714489385d7d68c1e068b7e36520b65bbab9d742bc4a58c06f1751f4",
 "minibuddies/desktop.py": "120e09dc42fcea13e8dc89d188bb9a7481bf518b43bc823028467bb6037247c6",
 "minibuddies/effects.py": "7c83f01c8763c27286bc6b08044410a9f909406fb8cca0fe200b58639af9e4eb",
@@ -22377,8 +22377,8 @@
 "minibuddies/wallpaper/library.py": "2f8ab599ffcd97f9aebd3b3cce9c400cbdceba4d4f78870342e5f9571c14a24b",
 "minibuddies/widgets/__init__.py": "79a601c2f31d11a2fda834aa6ef72deb612246b55f6ab5448f38514f2e74c770",
 "minibuddies/widgets/calendar_feed.py": "de9751bfbcb7fc39c95840f7293197276b7159c69ba8a71e001fb5cff540db28",
-"minibuddies/widgets/desk.py": "2e4f120575369e4bcb229a7657ca467311c76d3693d33ee3272920ead1ecef63",
-"minibuddies/widgets/sysinfo.py": "481a15a8989b0b152fb1e7ef0faf88e749acdb751a606a84f57355b8121e35ae",
+"minibuddies/widgets/desk.py": "a349c7644162405f83e7391b67e69ce5fd9631d6ee5614c0d7cdae49f47ac48a",
+"minibuddies/widgets/sysinfo.py": "394a607eda76758e1132e1b0ba8b5738adc57492081b069c38186c16eb508d22",
 "pet_mcp.py": "d7e3ccca6dda4857f50e453b2add63906513b46a4ce4b7d6592dd73fbcd329bb",
 "roster.txt": "1e2c2d8e4c4babadb3b5512e1c13c71cb5548e244a7c58cb197fa8bdf73d8139",
 "settings_banner.png": "48c4bf900db0cfa89c0128b7351861bb16f821e6cdb10af1259aa2a01e0109c8",
