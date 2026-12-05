@@ -178,7 +178,7 @@ CHAR_BIO["dorothy_ld"] = ("필그림 도로시를 게임 원본 스파인 그대
 TOUCH_LINES["dorothy_ld"] = TOUCH_LINES.get("dorothy")
 CHAR_CALL["dorothy_gem"] = CHAR_CALL.get("dorothy", "귀하")
 CHAR_BIO["dorothy_gem"] = ("필그림 도로시 LD 원화를 제미니 영상으로 움직여 만든 테스트 캐릭터. 분홍 긴 머리에 흰 드레스 차림으로 숨 쉬고 눈 깜빡이며 대기하고, "
-                           "가끔 옆으로 걸어 다님. 말투와 성격은 도로시 그대로(귀하, 우아한 존댓말 속 냉소).")
+                           "가끔 옆으로 걸어 다님. 누르면 흰 기계 날개와 갑옷을 펼쳐 무장했다가 다시 드레스로 돌아옴. 말투와 성격은 도로시 그대로(귀하, 우아한 존댓말 속 냉소).")
 TOUCH_LINES["dorothy_gem"] = TOUCH_LINES.get("dorothy")
 LD_ALIAS = {"marian_ld": ("marian@lastaffection", "marian"), "dorothy_ld": ("dorothy@basic", "dorothy"), "dorothy_gem": ("dorothy@basic", "dorothy")}     # 대사는 원래 캐릭터 것을 빌려 씀 (모습별 → 캐릭터 순)
 
