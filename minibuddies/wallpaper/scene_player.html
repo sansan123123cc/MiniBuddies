@@ -542,7 +542,7 @@ function drawParticles(sys) {
 }
 
 // ── 장면 읽기 ──
-let W = 1920, H = 1080, ZOOM = 1, cam = [0, 0], par = {on: false, amt: 0.5, inf: 0.5}, mouse = [0.5, 0.5], sm = [0.5, 0.5];
+let W = 1920, H = 1080, ZOOM = 1, CLEAR = [0, 0, 0], cam = [0, 0], par = {on: false, amt: 0.5, inf: 0.5}, mouse = [0.5, 0.5], sm = [0.5, 0.5];
 const layers = []; const t0 = performance.now(); let paused = false;
 
 async function loadEffect(ob, ef) {
@@ -590,6 +590,7 @@ async function load() {
   const op = g.orthogonalprojection || {};
   W = op.width || 1920; H = op.height || 1080;
   ZOOM = Math.max(0.1, nums(g.zoom)?.[0] || 1);
+  if (g.clearenabled !== false && g.clearcolor != null) { const c = v3(g.clearcolor, [0, 0, 0]); CLEAR = [c[0], c[1], c[2]]; }   // 장면 바탕색 (그림이 안 덮는 곳)
   cam = [0, 0];                                  // 카메라 위치값은 안 씀 (월페이퍼 엔진도 2D 장면에선 무시 → 쓰면 그림이 한쪽으로 밀리고 까만 띠)
   par = {on: !!g.cameraparallax, amt: g.cameraparallaxamount ?? 0.5, inf: g.cameraparallaxmouseinfluence ?? 0.5};
   partSetup();
@@ -729,7 +730,7 @@ function frame() {
   gl.bindVertexArray(quad);
   const outs = layers.map(L => L.effects && L.effects.length ? (() => { try { return runEffects(L); } catch (e) { log("run " + e.message); L.effects = []; return null; } })() : null);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(CLEAR[0], CLEAR[1], CLEAR[2], 1); gl.clear(gl.COLOR_BUFFER_BIT);
   const k = Math.max(cv.width / W, cv.height / H) * ZOOM;          // 화면을 꽉 채움 (남는 쪽은 잘림 — 월페이퍼 엔진과 같게) × 장면 확대값
   const vw = W * k, vh = H * k, ox = (cv.width - vw) / 2, oy = (cv.height - vh) / 2;
   gl.viewport(ox | 0, oy | 0, Math.round(vw), Math.round(vh));
