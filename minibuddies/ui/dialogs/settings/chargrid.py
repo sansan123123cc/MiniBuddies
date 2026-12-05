@@ -74,8 +74,9 @@ class CharCard(QFrame):
         self.ck = QLabel(); self.ck.setFixedSize(18, 18); self.ck.setAlignment(Qt.AlignCenter); self.ck.setObjectName("ck")
         top.addWidget(self.ck); top.addStretch(1)
         self.mon = QLabel(); self.mon.setObjectName("mon"); self.mon.hide(); top.addWidget(self.mon)
-        self.many = QLabel(f"모습 {outfits}"); self.many.setObjectName("many"); self.many.setVisible(outfits > 1); top.addWidget(self.many)
+        self.many = QLabel(f"모습 {outfits}"); self.many.setObjectName("many"); top.addWidget(self.many)
         v.addLayout(top)
+        self.many.setVisible(outfits > 1)            # 카드에 붙은 뒤에 보이기 (먼저 하면 작은 창이 번쩍)
         self.pic = QLabel(); self.pic.setFixedHeight(THUMB); self.pic.setAlignment(Qt.AlignHCenter | Qt.AlignBottom)
         self.pic.setPixmap(thumb(app, char))
         v.addWidget(self.pic)
@@ -743,6 +744,8 @@ class CharGrid:
             elif loc[1] is None:
                 tiles = [self.tiles[(loc[0], b[5])] for f, _fi, boxes, _it in self.fr_sections if f == loc[0] for b in boxes]
         for t in self.tiles.values():
+            if t in tiles and t.parentWidget() is None:     # 부모 없는 채로 보이면 따로 창이 떴다 사라짐
+                t.setParent(self.tile_flow)
             t.setVisible(t in tiles)
         self.tile_flow.set_cards(tiles); self.tile_flow.setVisible(bool(tiles))
         any_vis = bool(tiles)
