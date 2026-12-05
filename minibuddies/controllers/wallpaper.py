@@ -99,7 +99,8 @@ class WallpaperController:
 
     def wall_boot(self):
         w = self.wcfg()
-        if not w.get("ws_moved") and not w.get("ws_move_tried"):     # 한 번: 창작마당 배경을 펫 안으로 (사용자 요청)
+        if not w.get("ws_moved") and (not w.get("ws_move_tried") or w.get("ws_move_v", 0) < 2):     # 한 번: 창작마당 배경을 펫 안으로 (사용자 요청) · v2: 못 옮긴 건 복사로 다시
+            w["ws_move_v"] = 2
             w["ws_move_tried"] = True; self.save_cfg()
             self.wall_move_workshop(then=self._wall_boot2)
             return

@@ -323,6 +323,9 @@ def move_workshop(base, folders, progress=None):
                         shutil.copytree(src, dst + ".part")
                         os.replace(dst + ".part", dst)
                         shutil.rmtree(src, ignore_errors=True)
+                    elif getattr(e, "winerror", None) == 5 or isinstance(e, PermissionError):   # Program Files 처럼 못 빼는 곳 → 복사만 (원본은 그대로)
+                        shutil.copytree(src, dst + ".part")
+                        os.replace(dst + ".part", dst)
                     else:
                         raise
                 moved += 1
