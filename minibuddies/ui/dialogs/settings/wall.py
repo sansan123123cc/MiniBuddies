@@ -300,8 +300,8 @@ class WallpaperTab:
         src.setText(src.fontMetrics().elidedText(full, Qt.ElideMiddle, 250)); src.setToolTip(full)   # 긴 경로는 가운데를 … 로 (칸 밖으로 안 넘치게)
         lay.addWidget(src)
         if it["type"] in ("scene", "application"):
-            play = "미리보기 그림으로"
-            click = "아직 안 됨"
+            play = "펫이 그림 (정지 + 마우스 깊이감)" if it["type"] == "scene" else "미리보기 그림으로"
+            click = "마우스 따라 깊이감" if it["type"] == "scene" else "아직 안 됨"
         else:
             play = "펫이 재생"
             props = it.get("props") or {}
@@ -333,13 +333,6 @@ class WallpaperTab:
             sp = QDoubleSpinBox(); sp.setRange(0.25, 2.0); sp.setSingleStep(0.25); sp.setSuffix(" 배"); sp.setValue(float(wc["speed"].get(iid, 1.0)))
             sp.valueChanged.connect(lambda x: self.wall_item_cfg(iid, "speed", float(x)))
             g.addWidget(QLabel("재생 속도"), r, 0); g.addWidget(sp, r, 1); r += 1
-        if it["type"] in ("video", "image", "gif", "scene"):
-            fit = QComboBox()
-            for k, lab in (("cover", "꽉 채우기"), ("contain", "다 보이게"), ("fill", "늘이기"), ("center", "가운데")):
-                fit.addItem(lab, k)
-            fit.setCurrentIndex(max(0, fit.findData(wc["fit"].get(iid, "cover"))))
-            fit.activated.connect(lambda _i: self.wall_item_cfg(iid, "fit", fit.currentData()))
-            g.addWidget(QLabel("맞춤"), r, 0); g.addWidget(fit, r, 1); r += 1
         props = {k: p for k, p in (it.get("props") or {}).items()
                  if isinstance(p, dict) and k != "schemecolor" and p.get("type") in ("bool", "slider", "combo", "color", "textinput")}
         if props and it["type"] == "web":

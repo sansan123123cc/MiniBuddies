@@ -155,7 +155,7 @@ class WallpaperController:
         iid = item["id"]
         props = dict(lib.default_props(item)); props.update((w["props"].get(iid) or {}))
         vol = 0 if w["mute"].get(mon) else int(w["vol"].get(iid, 0))
-        return dict(cmd="set", mon=mon, item=item, fit=w["fit"].get(iid, "cover"), volume=vol,
+        return dict(cmd="set", mon=mon, item=item, fit="contain", volume=vol,          # 원본 비율 그대로 (자르거나 늘이지 않음)
                     speed=float(w["speed"].get(iid, 1.0)), props=props)
 
     def wall_play(self, mon, item):

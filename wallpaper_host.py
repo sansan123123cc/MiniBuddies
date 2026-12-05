@@ -48,6 +48,7 @@ class _Files:
     def __init__(self):
         self.dirs = {}           # 키 → 폴더
         self.status = {}         # 모니터 키 → (받은 시각, {rs, e, t, vw, diag})
+        self.pkgs = {}           # 키 → (scene.pkg 경로, {안 파일 이름: (위치, 크기)})
         self.port = 0
         self.lock = threading.Lock()
 
@@ -77,6 +78,21 @@ class _Files:
                     self.send_response(204); self.end_headers()
                     return
                 parts = urllib.parse.unquote(self.path.split("?", 1)[0]).lstrip("/").split("/", 2)
+                if len(parts) == 3 and parts[0] == "k" and parts[1] in files.pkgs:       # 장면 배경 scene.pkg 안 파일
+                    data = files.pkg_read(parts[1], parts[2])
+                    if data is None:
+                        return self.send_error(404)
+                    self.send_response(200)
+                    self.send_header("Content-Type", mimetypes.guess_type(parts[2])[0] or "application/octet-stream")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Access-Control-Allow-Origin", "*")
+                    self.end_headers()
+                    if not head:
+                        try:
+                            self.wfile.write(data)
+                        except (ConnectionError, OSError):
+                            pass
+                    return
                 if len(parts) < 3 or parts[0] != "d" or parts[1] not in files.dirs:
                     return self.send_error(404)
                 root = os.path.realpath(files.dirs[parts[1]])
@@ -134,6 +150,38 @@ class _Files:
         self.port = srv.server_address[1]
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         log(f"files http://127.0.0.1:{self.port}")
+
+    def pkg_url(self, path):
+        """scene.pkg 를 열어 목록을 읽고 → 그 안 파일을 주는 주소 앞부분"""
+        import struct
+        if not self.port:
+            self.start()
+        key = "p" + hashlib.md5(os.path.normcase(os.path.abspath(path)).encode("utf-8")).hexdigest()[:12]
+        if key not in self.pkgs:
+            ents = {}
+            with open(path, "rb") as f:
+                n = struct.unpack("<I", f.read(4))[0]; f.read(n)
+                cnt = struct.unpack("<I", f.read(4))[0]
+                raw = []
+                for _ in range(cnt):
+                    ln = struct.unpack("<I", f.read(4))[0]
+                    name = f.read(ln).decode("utf-8", "replace")
+                    off, size = struct.unpack("<II", f.read(8))
+                    raw.append((name, off, size))
+                base = f.tell()
+            for name, off, size in raw:
+                ents[name.replace("\\", "/")] = (base + off, size)
+            with self.lock:
+                self.pkgs[key] = (path, ents)
+        return f"http://127.0.0.1:{self.port}/k/{key}"
+
+    def pkg_read(self, key, inner):
+        path, ents = self.pkgs[key]
+        e = ents.get(inner)
+        if not e:
+            return None
+        with open(path, "rb") as f:
+            f.seek(e[0]); return f.read(e[1])
 
     def url(self, path):
         if not self.port:
@@ -215,6 +263,14 @@ def media_page(item, fit, volume, speed, scheme="http", key=""):
     p = os.path.join(d, f"page_{abs(hash((item.get('id'), fit, volume, speed, scheme, key))) % 10**9}.html")
     open(p, "w", encoding="utf-8").write(doc)
     return file_url(p)
+
+
+def scene_page(item):
+    """장면 배경 그리기 페이지 주소 (minibuddies/wallpaper/scene_player.html)"""
+    player = os.path.join(os.path.dirname(os.path.abspath(__file__)), "minibuddies", "wallpaper", "scene_player.html")
+    base = FILES.pkg_url(os.path.join(item["folder"], "scene.pkg"))
+    fb = FILES.url(item["preview"]) if item.get("preview") else ""
+    return FILES.url(player) + "?pkg=" + urllib.parse.quote(base, safe="") + "&fb=" + urllib.parse.quote(fb, safe="")
 
 
 def js_fire(w, code):
@@ -324,7 +380,7 @@ class Host:
         if not slot or slot.get("w") is not w or not slot.get("item"):
             return
         it = slot["item"]
-        if it.get("type") == "web":
+        if it.get("type") in ("web", "scene"):
             try:
                 js_fire(w, WE_SHIM)
                 props = {k: {"value": v} for k, v in (slot.get("props") or {}).items()}
@@ -361,10 +417,12 @@ class Host:
                 url = file_url(item["path"])
             elif t in ("video", "image", "gif"):
                 url = media_page(item, c.get("fit", "cover"), int(c.get("volume", 0)), float(c.get("speed", 1)), key=mon)
-            else:                               # 장면·앱: 미리보기 그림으로 대신
+            elif t == "scene" and item.get("folder") and os.path.exists(os.path.join(item["folder"], "scene.pkg")):
+                url = scene_page(item)                 # 장면: 펫이 scene.pkg 를 읽어 층을 겹쳐 그림
+            else:                               # 앱 등: 미리보기 그림으로 대신 (원본 비율, 자르거나 늘이지 않음)
                 prev = dict(item, type="gif" if item.get("preview", "").lower().endswith(".gif") else "image",
                             path=item.get("preview") or "")
-                url = media_page(prev, c.get("fit", "cover"), 0, 1, key=mon)
+                url = media_page(prev, "contain", 0, 1, key=mon)
             slot["w"].load_url(url)
             if slot.get("hwnd") and dw.parent_of(slot["hwnd"]) != dw.worker_w():
                 dw.attach(slot["hwnd"], rect)
@@ -483,7 +541,7 @@ class Host:
                 continue
             for mon, slot in list(self.wins.items()):
                 l, t, r, b = slot["rect"]
-                if not (l <= pt.x < r and t <= pt.y < b) or not slot.get("item") or slot["item"].get("type") != "web":
+                if not (l <= pt.x < r and t <= pt.y < b) or not slot.get("item") or slot["item"].get("type") not in ("web", "scene"):
                     continue
                 x, y = pt.x - l, pt.y - t
                 pressed = bool(u.GetAsyncKeyState(0x01) & 0x8000)
