@@ -162,11 +162,11 @@ OUTFIT_LINES["marian@lastaffection"] = OUTFIT_LINES.get("marian@lastaffection", 
 SHOOT_LINES["marian@lastaffection"] = ("드레스 차림이라도 지켜 드릴게요.", "기도하는 동안… 잠깐만 기다려 주세요.", "이 행복, 아무도 못 빼앗아요!", "다친 데 없죠, 지휘관?")
 
 # ── LD 모음(테스트): 원화 비율 그대로 만든 큰 캐릭터 (SD 꼬마와 별개 캐릭터, chars/<이름>_ld) ──
-SQUADS["ldtest"] = ["marian_ld", "dorothy_ld", "dorothy_gem"]
+SQUADS["ldtest"] = ["marian_ld", "dorothy_ld", "dorothy_gem", "marian_gem"]
 SQUAD_NAME["ldtest"] = "LD 모음(테스트)"
 FRANCHISE.insert(0, ("LD 모음(테스트)", ["ldtest"]))                 # LD 그룹은 맨 위
 _ld_rest = {k: v for k, v in SQUADS.items() if k != "ldtest"}
-SQUADS.clear(); SQUADS["ldtest"] = ["marian_ld", "dorothy_ld", "dorothy_gem"]; SQUADS.update(_ld_rest)
+SQUADS.clear(); SQUADS["ldtest"] = ["marian_ld", "dorothy_ld", "dorothy_gem", "marian_gem"]; SQUADS.update(_ld_rest)
 DEFAULT_CALL["ldtest"] = "지휘관"
 CHAR_CALL["marian_ld"] = CHAR_CALL.get("marian", "지휘관")
 CHAR_BIO["marian_ld"] = ("마리안 : 퀸의 웨딩 코스튬 '라스트 어펙션'을 원화 비율 그대로 옮긴 LD 테스트 캐릭터. "
@@ -180,7 +180,12 @@ CHAR_CALL["dorothy_gem"] = CHAR_CALL.get("dorothy", "귀하")
 CHAR_BIO["dorothy_gem"] = ("필그림 도로시 LD 원화를 제미니 영상으로 움직여 만든 테스트 캐릭터. 분홍 긴 머리에 흰 드레스 차림으로 숨 쉬고 눈 깜빡이며 대기하고, "
                            "가끔 옆으로 걸어 다님. 누르면 흰 기계 날개와 갑옷을 펼쳐 무장했다가 다시 드레스로 돌아옴. 말투와 성격은 도로시 그대로(귀하, 우아한 존댓말 속 냉소).")
 TOUCH_LINES["dorothy_gem"] = TOUCH_LINES.get("dorothy")
-LD_ALIAS = {"marian_ld": ("marian@lastaffection", "marian"), "dorothy_ld": ("dorothy@basic", "dorothy"), "dorothy_gem": ("dorothy@basic", "dorothy")}     # 대사는 원래 캐릭터 것을 빌려 씀 (모습별 → 캐릭터 순)
+CHAR_CALL["marian_gem"] = CHAR_CALL.get("marian", "지휘관")
+CHAR_BIO["marian_gem"] = ("마리안 : 퀸의 웨딩 코스튬 '라스트 어펙션' LD 원화를 제미니 영상으로 움직여 만든 테스트 캐릭터. 한 손으로 드레스 자락을 쥐고 "
+                          "부케를 든 채 숨 쉬고 눈 깜빡이며 제자리에서 대기함. 누르면 수줍어하며 부케로 얼굴을 가렸다가 살짝 내다보고 웃음. 말투와 성격은 웨딩 마리안 그대로.")
+TOUCH_LINES["marian_gem"] = TOUCH_LINES.get("marian")
+LD_ALIAS = {"marian_ld": ("marian@lastaffection", "marian"), "dorothy_ld": ("dorothy@basic", "dorothy"), "dorothy_gem": ("dorothy@basic", "dorothy"),
+            "marian_gem": ("marian@lastaffection", "marian")}     # 대사는 원래 캐릭터 것을 빌려 씀 (모습별 → 캐릭터 순)
 
 # ── MMD 모음(테스트): MMD 3D 모델을 툰 렌더로 뽑은 큰 캐릭터 (chars/<이름>_mmd). LD 그룹보다 위 ──
 MMD_TEST = ["rapi_mmd", "anis_mmd", "marian_mmd", "alice_mmd", "diesel_mmd", "xiaoyu_mmd", "cyrene_mmd"]
