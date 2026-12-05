@@ -26,6 +26,7 @@ from minibuddies.ui.dialogs.settings.characters import CharacterTabs
 from minibuddies.ui.dialogs.settings.integrations import IntegrationTabs
 from minibuddies.ui.dialogs.settings.market import MarketPanel
 from minibuddies.ui.dialogs.settings.packs import InstalledPacks
+from minibuddies.ui.dialogs.settings.wall import WallpaperTab
 from minibuddies.ui.widgets import Bubble
 
 
@@ -126,7 +127,7 @@ class SideTabs(QTabWidget):
         self.nav.takeItem(index)
 
 
-class SettingsDialog(CharacterTabs, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
+class SettingsDialog(CharacterTabs, WallpaperTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
     """환경설정 창 — 고른 값은 [확인]/[적용]을 눌러야 반영되고 settings.json 에 저장됨"""
 
     def __init__(self, app):
@@ -152,6 +153,11 @@ class SettingsDialog(CharacterTabs, AppearanceTabs, ActivityTabs, IntegrationTab
         tabs.addTab(self._stack([("모니터 · 창 · 말풍선", self.tab_screen())]), "화면")
         tabs.addTab(self._stack([("혼자 노는 방식 · 같이 놀기", self.tab_play()),
                                  ("주변 반응 · 모드", self.tab_more())]), "움직임·놀이")
+        try:
+            tabs.addTab(self.tab_wall(), "배경화면")
+        except Exception as error:                      # 배경화면 화면이 고장 나도 환경설정은 열리게
+            from minibuddies.runtime import _crash_write
+            _crash_write(f"[환경설정 배경화면] {error}\n")
         tabs.addTab(self._stack([("알림 시각", self.tab_alarm()), ("노래 목록", self.tab_music())]), "알림·노래")
         self.tabs = tabs
         tabs.addTab(etc_w, "AI 대화")

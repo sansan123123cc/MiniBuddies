@@ -232,6 +232,15 @@ class AppMenus:
             rm_ = top.addMenu(f"예약 알림 ({len(rems)})")
             for i, r in enumerate(rems):
                 rm_.addAction(f"{r['label']}  {r['text'][:30]}  — 취소", lambda i=i: self.cancel_reminder(i))
+        wpm = top.addMenu("배경화면")                                         # 펫이 직접 트는 배경 (월페이퍼 엔진 없어도 됨)
+        _wc = self.wcfg()
+        if _wc.get("on"):
+            wpm.addAction("다른 배경 (무작위)", lambda: self.wall_random())
+            wpm.addAction("다시 재생" if getattr(self, "wall_paused", False) else "일시정지",
+                         lambda: self.wall_pause_all(not getattr(self, "wall_paused", False)))
+            wpm.addAction("배경 끄기", lambda: self.wall_off())
+            wpm.addSeparator()
+        wpm.addAction("배경 고르기…", lambda: self.open_settings("배경화면"))
         top.addAction("사용량 보기 (Claude·NovelAI…)", self.open_usage)     # 여러 서비스라 Claude 아래가 아니라 바로 보이게
         cm_ = top.addMenu("Claude")
         bm = cm_.addMenu("관심사 브리핑")
