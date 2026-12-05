@@ -87,7 +87,7 @@ def upload_file(c, key, path):
         raise
 
 
-def push(base, ids, have=None, log=print):
+def push(base, ids, have=None, log=print, dirs=()):
     """배경 폴더들을 저장소로 (같은 크기로 이미 있으면 건너뜀) → 다 올린 id 목록"""
     c = conf(base)
     if not c:
@@ -95,8 +95,8 @@ def push(base, ids, have=None, log=print):
     have = remote_list(c) if have is None else have
     done = []
     for i in ids:
-        folder = os.path.join(base, i)
-        if not os.path.isdir(folder):
+        folder = next((os.path.join(d, i) for d in (base,) + tuple(dirs or ()) if d and os.path.isdir(os.path.join(d, i))), None)
+        if not folder:                             # 내 배경 폴더 말고 더한 폴더(스팀 창작마당 등)에 있는 것도 찾음
             continue
         try:
             for rel, p in sorted(_files(folder), key=lambda x: x[0] == "project.json"):   # project.json 은 맨 끝 (다 올라간 표시)
@@ -140,7 +140,7 @@ def pull(base, skip=(), log=print):
     return n
 
 
-def sync(base, removed=(), log=print):
+def sync(base, removed=(), log=print, dirs=()):
     """펫 켤 때: .cloud_push.json 올리기 + 없는 것 받기 → (올린 수, 받은 수)"""
     c = conf(base)
     if not c:
@@ -152,7 +152,7 @@ def sync(base, removed=(), log=print):
         want = []
     up = 0
     if want:
-        done = push(base, want, log=log)
+        done = push(base, want, log=log, dirs=dirs)
         up = len(done)
         try:
             json.dump([i for i in want if i not in done], open(pf, "w", encoding="utf-8"))

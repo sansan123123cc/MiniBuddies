@@ -129,7 +129,7 @@ class WallpaperController:
 
         def work():
             try:
-                up, got = cloud.sync(base, lib.local_removed(base), log=self.ask_log)
+                up, got = cloud.sync(base, lib.local_removed(base), log=self.ask_log, dirs=tuple(self.wcfg().get("folders") or ()))
                 msg = " · ".join(x for x in (up and "배경 %d개 내 저장소에 올렸어" % up, got and "내 저장소에서 배경 %d개 받았어" % got) if x)
                 if msg:
                     self.uiq.put(lambda: (self.usage_note(msg, 8), self.wall_scan(force=True)))
