@@ -101,7 +101,7 @@ class WallpaperTab:
         self.w_search.textChanged.connect(lambda t: (setattr(self, "wq", t), self.wall_filter()))
         bar.addWidget(self.w_search, 1)
         self.w_sort = QComboBox()
-        for k, lab in (("name", "이름 순"), ("src", "출처 순"), ("char", "고른 친구 어울림 순")):
+        for k, lab in (("name", "이름 순"), ("src", "출처 순"), ("char", "내 친구 나오는 배경 먼저")):
             self.w_sort.addItem(lab, k)
         self.w_sort.activated.connect(lambda _i: self.wall_fill())
         bar.addWidget(self.w_sort)

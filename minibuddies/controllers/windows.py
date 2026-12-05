@@ -163,8 +163,14 @@ class WindowController:
             if isinstance(w, QMenu) or w.windowType() in (Qt.Popup, Qt.ToolTip):
                 pops.append(w)                           # 드롭다운 목록·메뉴는 맨 마지막에 (환경설정 창이 덮지 않게)
             elif modal is None and isinstance(w, QDialog):
-                if isinstance(w, (SettingsDialog, HistoryDialog)) and not w.isActiveWindow():
-                    self.demote(w)                   # 다른 창을 보고 있으면 환경설정은 그 창 뒤로 (항상 위 X)
+                if isinstance(w, SettingsDialog):
+                    try:
+                        set_topmost(w.winId(), False, False)   # 환경설정은 보통 창처럼 (맨 위 고정 X)
+                    except Exception:
+                        pass
+                    continue
+                if isinstance(w, HistoryDialog) and not w.isActiveWindow():
+                    self.demote(w)                   # 다른 창을 보고 있으면 그 창 뒤로 (항상 위 X)
                     continue
                 dialogs.append(w)
         # Qt does not specify the order of topLevelWidgets(). Owners go first and popups go last.

@@ -8,8 +8,10 @@
   {"cmd": "mouse", "on": true} · {"cmd": "quit"}
 """
 
+import html
 import json
 import os
+import queue
 import sys
 import threading
 import time
@@ -66,29 +68,50 @@ WE_SHIM = r"""
 def media_page(item, fit, volume, speed):
     """동영상·그림·GIF 를 꽉 채워 보여 주는 작은 페이지 (임시 파일)"""
     t = item.get("type")
-    src = file_url(item["path"]) if item.get("path") else (file_url(item["preview"]) if item.get("preview") else "")
+    src = html.escape(file_url(item["path"]) if item.get("path") else (file_url(item["preview"]) if item.get("preview") else ""), quote=True)
     fitcss = {"cover": "cover", "contain": "contain", "fill": "fill", "center": "none"}.get(fit, "cover")
     if t == "video":
-        body = (f'<video id="v" src="{src}" autoplay loop playsinline {"muted" if volume <= 0 else ""}></video>'
+        pv = html.escape(file_url(item["preview"]), quote=True) if item.get("preview") else ""
+        body = (f'<video id="v" src="{src}" poster="{pv}" autoplay loop playsinline {"muted" if volume <= 0 else ""}></video>'
+                f'<img id="p" src="{pv}" style="display:none">'
                 f'<script>var v=document.getElementById("v");v.volume={max(0, min(100, volume)) / 100};v.playbackRate={speed};'
-                'v.play().catch(function(){v.muted=true;v.play()});</script>')
+                'v.addEventListener("error",function(){if(document.getElementById("p").src){v.style.display="none";'
+                'document.getElementById("p").style.display="block"}});'
+                'v.play().catch(function(){v.muted=true;v.play().catch(function(){})});</script>')
     else:
         body = f'<img src="{src}">'
-    html = ("<!DOCTYPE html><html><head><meta charset='utf-8'><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}"
+    doc = ("<!DOCTYPE html><html><head><meta charset='utf-8'><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}"
             f"video,img{{width:100%;height:100%;object-fit:{fitcss};display:block}}</style></head><body>{body}</body></html>")
     d = os.path.join(os.environ.get("TEMP") or "/tmp", "minibuddies_wall")
     os.makedirs(d, exist_ok=True)
     p = os.path.join(d, f"page_{abs(hash((item.get('id'), fit, volume, speed))) % 10**9}.html")
-    open(p, "w", encoding="utf-8").write(html)
+    open(p, "w", encoding="utf-8").write(doc)
     return file_url(p)
+
+
+def js_call(w, code, timeout=2.0):
+    """evaluate_js 가 창이 죽었을 때 영영 안 돌아오는 일이 있어서, 기다리는 시간을 정해 둠"""
+    box = {}
+
+    def run():
+        try:
+            box["v"] = w.evaluate_js(code)
+        except Exception as e:
+            box["e"] = e
+    t = threading.Thread(target=run, daemon=True); t.start(); t.join(timeout)
+    if "e" in box:
+        raise box["e"]
+    return box.get("v")
 
 
 class Host:
     def __init__(self, webview):
         self.wv = webview
-        self.wins = {}           # 모니터 이름 → {"w": window, "item": ..., "rect": ...}
+        self.wins = {}           # 모니터 이름 → {"w": window, "item": ..., "rect": ..., "hwnd": ...}
         self.mouse = False
-        self.lock = threading.Lock()
+        self.q = queue.Queue()
+        self.pending = {}        # 모니터 → 마지막 set 명령 (빨리 여러 번 눌러도 마지막 것만 틂)
+        self.plock = threading.Lock()
 
     def rect_of(self, mon):
         ms = dw.monitors()
@@ -102,29 +125,49 @@ class Host:
                 return m["rect"]
         return None
 
+    @staticmethod
+    def alive(slot):
+        if not slot or slot.get("w") is None:
+            return False
+        h = slot.get("hwnd")
+        if h:
+            return dw.is_window(h) if dw.WIN else True
+        return time.time() - slot.get("born", 0) < 10          # 아직 뜨는 중
+
+    def drop(self, mon):
+        slot = self.wins.pop(mon, None)
+        if slot and slot.get("w") is not None:
+            try:
+                slot["w"].destroy()
+            except Exception:
+                pass
+
     def window(self, mon, rect):
         slot = self.wins.get(mon)
-        if slot and slot["w"] is not None:
+        if slot and self.alive(slot) and slot["rect"] == rect:
             return slot
+        if slot:
+            log(f"window {mon} 다시 만듦 (죽었거나 자리 바뀜)")
+            self.drop(mon)
         l, t, r, b = rect
         w = self.wv.create_window(f"minibuddies-wall {mon}", html="<body style='background:#000'></body>", x=l, y=t,
                                   width=r - l, height=b - t, frameless=True, easy_drag=False, focus=False,
                                   background_color="#000000")
-        slot = {"w": w, "item": None, "rect": rect, "hwnd": None, "ready": threading.Event()}
+        slot = {"w": w, "item": None, "rect": rect, "hwnd": None, "ready": threading.Event(), "born": time.time()}
         self.wins[mon] = slot
 
         def shown():
-            for _ in range(50):
+            for _ in range(80):
                 h = self.hwnd_of(w, mon)
                 if h:
                     slot["hwnd"] = h
                     ok = dw.attach(h, rect)
-                    log(f"attach {mon} hwnd={h} ok={ok} want={rect} got={dw.window_rect(h)} parent={dw.window_rect(dw.user32.GetParent(h)) if dw.WIN else None}")
+                    log(f"attach {mon} hwnd={h} ok={ok} got={dw.window_rect(h)}")
                     break
                 time.sleep(0.1)
             slot["ready"].set()
         w.events.shown += lambda: threading.Thread(target=shown, daemon=True).start()
-        w.events.loaded += lambda: self.after_load(mon)
+        w.events.loaded += lambda: threading.Thread(target=self.after_load, args=(mon, w), daemon=True).start()
         return slot
 
     @staticmethod
@@ -139,76 +182,75 @@ class Host:
             return dw.user32.FindWindowW(None, f"minibuddies-wall {mon}") or None
         return None
 
-    def after_load(self, mon):
+    def after_load(self, mon, w):
         slot = self.wins.get(mon)
-        if not slot or not slot.get("item"):
+        if not slot or slot.get("w") is not w or not slot.get("item"):
             return
         it = slot["item"]
-        def diag():
-            time.sleep(3)
-            try:
-                info = slot["w"].evaluate_js("JSON.stringify({w:innerWidth,h:innerHeight,dpr:devicePixelRatio,"
-                                             "v:(function(v){return v?{rs:v.readyState,p:v.paused,e:v.error&&v.error.code,t:v.currentTime,vw:v.videoWidth,vh:v.videoHeight}:null})(document.querySelector('video'))})")
-                log(f"page {mon} {it.get('type')} {it.get('title')} {info} rect={dw.window_rect(slot.get('hwnd'))}")
-            except Exception as e:
-                log(f"diag {e}")
-        threading.Thread(target=diag, daemon=True).start()
         if it.get("type") == "web":
             try:
-                slot["w"].evaluate_js(WE_SHIM)
+                js_call(w, WE_SHIM)
                 props = {k: {"value": v} for k, v in (slot.get("props") or {}).items()}
                 if props:
-                    slot["w"].evaluate_js("window.__mbProps(%s)" % json.dumps(props))
-                slot["w"].evaluate_js("window.__mbVolume(%d)" % int(slot.get("volume", 0)))
+                    js_call(w, "window.__mbProps(%s)" % json.dumps(props))
+                js_call(w, "window.__mbVolume(%d)" % int(slot.get("volume", 0)))
             except Exception as e:
                 log(f"after_load {e}")
+        slot["checked"] = time.time()
 
-    def set(self, c):
+    def set(self, c, retry=True):
         mon, item = c["mon"], c["item"]
-        log(f"set {mon} {item.get('type')} {item.get('title')} monitors={dw.monitors()} origin={dw.virtual_origin()}")
+        log(f"set {mon} {item.get('type')} {item.get('title')}")
         rect = self.rect_of(mon)
         if not rect:
             return say({"ok": False, "mon": mon, "why": "모니터 없음"})
         if mon == "*span*":                     # 이어서 한 장: 모니터마다 창은 닫고 큰 창 하나
             for k in [k for k in self.wins if k != "*span*"]:
-                self.off(k)
+                self.off(k, refresh=False)
         else:
-            self.off("*span*")
+            self.off("*span*", refresh=False)
         slot = self.window(mon, rect)
-        slot["ready"].wait(6)
-        slot.update(item=item, props=c.get("props") or {}, volume=int(c.get("volume", 0)))
+        if not slot["ready"].wait(8):
+            log(f"set {mon} 창이 안 떠서 다시")
+            self.drop(mon)
+            if retry:
+                return self.set(c, retry=False)
+            return say({"ok": False, "mon": mon, "why": "창이 안 떠요"})
+        slot.update(item=item, props=c.get("props") or {}, volume=int(c.get("volume", 0)), cmd=c, bad=False,
+                    checked=0, loaded_at=time.time())
         t = item.get("type")
         try:
             if t == "web" and item.get("path"):
-                slot["w"].load_url(file_url(item["path"]))
+                url = file_url(item["path"])
             elif t in ("video", "image", "gif"):
-                slot["w"].load_url(media_page(item, c.get("fit", "cover"), int(c.get("volume", 0)), float(c.get("speed", 1))))
+                url = media_page(item, c.get("fit", "cover"), int(c.get("volume", 0)), float(c.get("speed", 1)))
             else:                               # 장면·앱: 미리보기 그림으로 대신
                 prev = dict(item, type="gif" if item.get("preview", "").lower().endswith(".gif") else "image",
                             path=item.get("preview") or "")
-                slot["w"].load_url(media_page(prev, c.get("fit", "cover"), 0, 1))
-            if slot.get("hwnd"):
+                url = media_page(prev, c.get("fit", "cover"), 0, 1)
+            slot["w"].load_url(url)
+            if slot.get("hwnd") and dw.parent_of(slot["hwnd"]) != dw.worker_w():
                 dw.attach(slot["hwnd"], rect)
             say({"ok": True, "mon": mon, "id": item.get("id")})
         except Exception as e:
-            log(f"set {e}")
-            say({"ok": False, "mon": mon, "why": str(e)})
+            log(f"set {mon} {e}".splitlines()[0])
+            self.drop(mon)
+            if retry:
+                return self.set(c, retry=False)
+            say({"ok": False, "mon": mon, "why": str(e).splitlines()[0]})
 
-    def off(self, mon):
-        slot = self.wins.pop(mon, None)
-        if slot and slot["w"] is not None:
-            try:
-                slot["w"].destroy()
-            except Exception:
-                pass
-        if not self.wins:
+    def off(self, mon, refresh=True):
+        with self.plock:
+            self.pending.pop(mon, None)
+        self.drop(mon)
+        if refresh and not self.wins:
             dw.refresh_desktop()
 
     def js(self, mon, code):
         for k, slot in list(self.wins.items()):
-            if mon in (None, k) and slot["w"] is not None:
+            if mon in (None, k) and slot.get("w") is not None and self.alive(slot):
                 try:
-                    slot["w"].evaluate_js(code)
+                    js_call(slot["w"], code, 1.5)
                 except Exception:
                     pass
 
@@ -218,6 +260,44 @@ class Host:
 
     def volume(self, mon, v):
         self.js(mon, "(window.__mbVolume||function(v){document.querySelectorAll('video').forEach(function(m){m.volume=v/100;m.muted=v<=0})})(%d)" % int(v))
+
+    # ── 2초마다: 창이 죽었으면 다시 띄움 · 붙은 자리가 바뀌었으면 다시 붙임 · 동영상을 못 틀면 알림 ──
+    def watch(self):
+        while True:
+            time.sleep(2)
+            for mon, slot in list(self.wins.items()):
+                if not slot.get("item") or not slot["ready"].is_set():
+                    continue
+                if not self.alive(slot):
+                    log(f"watch {mon} 창이 사라져서 다시 틂")
+                    self.drop(mon)
+                    self.queue_set(slot["cmd"])
+                    continue
+                if dw.WIN and slot.get("hwnd"):
+                    ww = dw.worker_w()
+                    if ww and dw.parent_of(slot["hwnd"]) != ww:
+                        log(f"watch {mon} 다시 붙임")
+                        dw.attach(slot["hwnd"], slot["rect"])
+                it = slot["item"]
+                if it.get("type") == "video" and not slot.get("bad") and time.time() - slot.get("loaded_at", 0) > 3:
+                    try:
+                        info = js_call(slot["w"], "(function(v){return v?JSON.stringify({rs:v.readyState,e:v.error&&v.error.code,"
+                                                  "t:v.currentTime,vw:v.videoWidth}):null})(document.querySelector('video'))", 1.5)
+                        v = json.loads(info) if info else None
+                    except Exception:
+                        v = None
+                    if v and v.get("e"):
+                        slot["bad"] = True
+                        log(f"bad {mon} {it.get('title')} {v}")
+                        say({"bad": it.get("id"), "mon": mon, "code": v.get("e")})
+                    elif v and not slot.get("logged"):
+                        slot["logged"] = True
+                        log(f"page {mon} {it.get('title')} {v}")
+
+    def queue_set(self, c):
+        with self.plock:
+            self.pending[c["mon"]] = c
+        self.q.put(("set", c["mon"]))
 
     # 바탕화면 클릭·마우스 움직임을 웹 배경에 넘겨주기 (펫·다른 창 위는 빼고 바탕화면 위만)
     def mouse_loop(self):
@@ -252,12 +332,13 @@ class Host:
                     calls += [("mouseup", x, y), ("click", x, y)]
                 for ty, xx, yy in calls:
                     try:
-                        slot["w"].evaluate_js("window.__mbMouse&&window.__mbMouse('%s',%d,%d,0)" % (ty, xx, yy))
+                        js_call(slot["w"], "window.__mbMouse&&window.__mbMouse('%s',%d,%d,0)" % (ty, xx, yy), 0.5)
                     except Exception:
                         pass
                 last, down = (x, y), pressed
 
     def read_loop(self):
+        """표준 입력은 계속 읽기만 (펫이 명령 보내다 막히지 않게). 실제 일은 work 가"""
         for line in sys.stdin:
             line = line.strip()
             if not line:
@@ -267,36 +348,54 @@ class Host:
             except Exception:
                 continue
             cmd = c.get("cmd")
+            if cmd == "set":
+                self.queue_set(c)
+            elif cmd == "mouse":
+                self.mouse = bool(c.get("on"))
+            elif cmd == "quit":
+                break
+            else:
+                self.q.put((cmd, c))
+        self.q.put(("quit", None))
+
+    def work(self):
+        while True:
+            cmd, c = self.q.get()
             try:
                 if cmd == "set":
-                    self.set(c)
+                    with self.plock:
+                        sc = self.pending.pop(c, None)
+                    if sc:
+                        self.set(sc)
                 elif cmd == "pause":
                     self.pause(c.get("mon"), bool(c.get("on")))
                 elif cmd == "volume":
                     self.volume(c.get("mon"), c.get("value", 0))
                 elif cmd == "off":
                     self.off(c.get("mon"))
-                elif cmd == "mouse":
-                    self.mouse = bool(c.get("on"))
                 elif cmd == "quit":
                     break
             except Exception as e:
-                log(f"{cmd}: {e}")
+                log(f"{cmd}: {str(e).splitlines()[0] if str(e) else e}")
         for k in list(self.wins):
-            self.off(k)
+            self.drop(k)
+        dw.refresh_desktop()
         os._exit(0)
 
     def loop(self):
         threading.Thread(target=self.mouse_loop, daemon=True).start()
+        threading.Thread(target=self.read_loop, daemon=True).start()
+        threading.Thread(target=self.watch, daemon=True).start()
         say({"ready": True})
-        self.read_loop()
+        self.work()
 
 
 def main():
     dw.dpi_aware()
     # 웹 배경이 자기 폴더 파일을 읽고, 동영상이 소리와 함께 바로 재생되게
     os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-                          "--allow-file-access-from-files --autoplay-policy=no-user-gesture-required --disable-features=msSmartScreenProtection")
+                          "--allow-file-access-from-files --autoplay-policy=no-user-gesture-required --disable-features=msSmartScreenProtection "
+                          "--enable-features=PlatformHEVCDecoderSupport")
     import webview
     h = Host(webview)
     # pywebview 는 창이 하나 있어야 시작 → 보이지 않는 작은 창

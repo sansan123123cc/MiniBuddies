@@ -59,19 +59,13 @@ def virtual_origin():
     return user32.GetSystemMetrics(76), user32.GetSystemMetrics(77)     # SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN
 
 
-def worker_w():
-    """배경을 붙일 창 (바탕화면 아이콘 바로 뒤). 윈도우 11 24H2 새 구조와 예전 구조 둘 다"""
-    if not WIN:
-        return None
+def _find_worker():
     progman = user32.FindWindowW("Progman", None)
     if not progman:
-        return None
-    res = wintypes.DWORD()
-    user32.SendMessageTimeoutW(progman, 0x052C, 0xD, 0x1, 0, 1000, ctypes.byref(res))     # WorkerW 만들어 달라는 신호
-    user32.SendMessageTimeoutW(progman, 0x052C, 0, 0, 0, 1000, ctypes.byref(res))
+        return None, None
     child = user32.FindWindowExW(progman, None, "WorkerW", None)                        # 24H2: Progman 안에 WorkerW
     if child:
-        return child
+        return progman, child
     found = [None]
     ENUM = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
 
@@ -80,7 +74,35 @@ def worker_w():
             found[0] = user32.FindWindowExW(None, hwnd, "WorkerW", None)
         return True
     user32.EnumWindows(ENUM(cb), 0)
-    return found[0] or progman
+    return progman, found[0]
+
+
+def worker_w():
+    """배경을 붙일 창 (바탕화면 아이콘 바로 뒤). 윈도우 11 24H2 새 구조와 예전 구조 둘 다.
+    이미 있으면 그대로 씀 — 만들어 달라는 신호를 또 보내면 윈도우가 WorkerW 를 새로 만들면서
+    거기 붙어 있던 우리 배경 창이 같이 사라짐"""
+    if not WIN:
+        return None
+    progman, w = _find_worker()
+    if not progman:
+        return None
+    if w:
+        return w
+    res = wintypes.DWORD()
+    user32.SendMessageTimeoutW(progman, 0x052C, 0xD, 0x1, 0, 1000, ctypes.byref(res))     # WorkerW 만들어 달라는 신호
+    user32.SendMessageTimeoutW(progman, 0x052C, 0, 0, 0, 1000, ctypes.byref(res))
+    _p, w = _find_worker()
+    return w or progman
+
+
+def is_window(hwnd):
+    return bool(WIN and hwnd and user32.IsWindow(hwnd))
+
+
+def parent_of(hwnd):
+    if not WIN or not hwnd:
+        return None
+    return user32.GetParent(hwnd)
 
 
 def attach(hwnd, rect):

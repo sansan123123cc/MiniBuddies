@@ -99,17 +99,29 @@ class WallpaperController:
                 continue
             if m.get("ok") is False:
                 self.ask_log("wallpaper: %s" % m)
+            if m.get("bad"):
+                self.uiq.put(lambda m=m: self.wall_bad(m["mon"], m["bad"], m.get("code")))
 
     def wall_send(self, **cmd):
+        """명령은 줄에 넣고 따로 도는 일꾼이 보냄 — 재생기가 바빠도 펫·환경설정 창이 멈추지 않게"""
         p = self.wall_host()
         if p is None:
             return False
-        try:
-            p.stdin.write(json.dumps(cmd, ensure_ascii=False) + "\n"); p.stdin.flush()
-            return True
-        except Exception:
-            self.wall_proc = None
-            return False
+        q = getattr(self, "wall_q", None)
+        if q is None or getattr(self, "wall_q_proc", None) is not p:
+            import queue
+            q = self.wall_q = queue.Queue(); self.wall_q_proc = p
+            threading.Thread(target=self._wall_writer, args=(p, q), daemon=True).start()
+        q.put(json.dumps(cmd, ensure_ascii=False) + "\n")
+        return True
+
+    def _wall_writer(self, p, q):
+        while True:
+            line = q.get()
+            try:
+                p.stdin.write(line); p.stdin.flush()
+            except Exception:
+                return
 
     def wall_stop(self):
         p = getattr(self, "wall_proc", None)
@@ -141,7 +153,8 @@ class WallpaperController:
         """한 모니터에 틀기 (장면은 엔진이 있으면 엔진에게)"""
         w = self.wcfg()
         exe = lib.engine_exe(getattr(self, "wall_engine", None))
-        if item["type"] in ("scene", "application") and exe and w.get("scene") == "we":
+        bad = item["type"] == "video" and str(item["id"]) in (w.get("bad") or {})
+        if (item["type"] in ("scene", "application") or bad) and exe and w.get("scene") == "we":
             self.wall_send(cmd="off", mon=mon)
             dw.we_control(exe, "openWallpaper", "-file", item["project"], "-monitor", str(self._we_index(mon)))
             self.wall_we = getattr(self, "wall_we", set()) | {mon}
@@ -173,6 +186,7 @@ class WallpaperController:
         """설정 창·메뉴에서: 모니터(또는 모두)에 배경 틀기"""
         w = self.wcfg()
         w["on"] = True
+        (w.get("bad") or {}).pop(str(iid), None)        # 직접 고르면 펫 재생기로 한 번 더 시도
         mons = [m[0] for m in self.wall_monitors()]
         if w.get("mode") == "span":
             w["span"] = iid
@@ -182,7 +196,28 @@ class WallpaperController:
         else:
             w["mon"][mon] = iid
         self.save_cfg()
-        self.wall_apply_all()
+        if w.get("mode") == "span":
+            return self.wall_apply_all()
+        it = self.wall_item(iid)
+        if not it:
+            return
+        for m in (mons if (w.get("mode") == "dup" or mon == "*all*") else [mon]):
+            self.wall_play(m, it)                       # 바꾼 모니터만 다시 틂 (다른 모니터는 그대로)
+
+    def wall_bad(self, mon, iid, code=None):
+        """재생기가 이 동영상을 못 틂 → 월페이퍼 엔진이 있으면 엔진에게, 없으면 미리보기 그림으로 (재생기가 이미 바꿔 둠)"""
+        w = self.wcfg()
+        bad = w.setdefault("bad", {})
+        bad[str(iid)] = int(code or 4); self.save_cfg()
+        it = self.wall_item(iid)
+        exe = lib.engine_exe(getattr(self, "wall_engine", None))
+        if it and exe and w.get("scene") == "we" and mon != "*span*" and it.get("project"):
+            self.wall_send(cmd="off", mon=mon)
+            dw.we_control(exe, "openWallpaper", "-file", it["project"], "-monitor", str(self._we_index(mon)))
+            self.wall_we = getattr(self, "wall_we", set()) | {mon}
+            self.usage_note("이 영상은 펫이 직접 못 틀어서 월페이퍼 엔진한테 맡겼어")
+        else:
+            self.usage_note("이 영상은 이 PC에서 직접 못 틀어서 그림으로 대신했어")
 
     def wall_off(self, mon=None):
         w = self.wcfg()
