@@ -240,7 +240,7 @@ class AppMenus:
         bon = bm.addAction("매일 자동으로 받기")
         bon.setCheckable(True); bon.setChecked(self.cfg.get("brief_on", False))
         bon.triggered.connect(lambda on: (self.cfg.__setitem__("brief_on", bool(on)), self.save_cfg()))
-        bm.addAction("키워드·시간 설정…", lambda: self.open_settings("Claude"))
+        bm.addAction("키워드·시간 설정…", lambda: self.open_settings("AI 대화"))
         top.addSeparator()
         self.passthru_menu(top)             # 터치 OFF · 투명도
         # 켜고 끄는 옵션(마중·수다·커서·항상 위·수면·제자리 …)은 환경설정 '화면·움직임' / 'AI 연결' 탭으로 옮김
@@ -385,6 +385,7 @@ class AppMenus:
         if tab:
             try:
                 tw = self.settings_dlg.tabs
+                tab = {"에디터": "만들기", "Claude": "AI 대화", "AI 연결": "AI 대화", "화면·움직임": "화면"}.get(tab, tab)   # 예전 탭 이름
                 for i in range(tw.count()):
                     if tw.tabText(i) == tab:
                         tw.setCurrentIndex(i)

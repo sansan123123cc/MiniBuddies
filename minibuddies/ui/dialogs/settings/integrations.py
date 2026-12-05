@@ -200,7 +200,7 @@ class IntegrationTabs:
         ub = QPushButton("사용량 창 띄우기")
         ub.clicked.connect(lambda: self.app.open_usage())
         ugl.addWidget(ub)
-        f.addRow(ug)
+        self.usage_box = ug                     # → '연결·도구' 카테고리
         box = QGroupBox("Claude 연결 (MCP)")
         g = QVBoxLayout(box)
         self.mcp_on = QCheckBox("Claude 가 펫을 움직일 수 있게 하기 (이 컴퓨터 안에서만)")
@@ -214,7 +214,7 @@ class IntegrationTabs:
         bt.clicked.connect(self.install_mcp)
         g.addWidget(bt)
         g.addWidget(QLabel("누르면 Claude 데스크톱을 잠깐 껐다 켜면서 알아서 연결해요."))
-        f.addRow(box)
+        self.mcp_box = box                      # → '연결·도구' 카테고리
         return w
 
     # 업데이트: GitHub 에서 새 버전 자동으로 받기

@@ -21,7 +21,6 @@ class ActivityTabs:
     def tab_more(self):
         """예전 우클릭에 있던 켜고 끄기 + 자동 실행 + 자리 비움 마중"""
         w = QWidget(); v = QVBoxLayout(w)
-        v.addWidget(self.au)
         self.cp_cb = QCheckBox("커서랑 놀기 (쫓아오기·어지러움)")
         self.cp_cb.setChecked(self.app.cfg.get("cursor_play", True))
         self.sy_cb = QCheckBox("컴퓨터 상태에 반응 (배터리·인터넷·늦은 밤)")

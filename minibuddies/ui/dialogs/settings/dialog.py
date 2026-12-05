@@ -97,7 +97,33 @@ QScrollBar::handle:horizontal{background:#f0c3d6;border-radius:4px;min-width:30p
 QScrollBar::add-line,QScrollBar::sub-line{height:0;width:0;}
 QListWidget,QTableWidget,QTextBrowser{background:white;border:1px solid #f0c3d6;border-radius:8px;}
 QHeaderView::section{background:#fbe3ee;color:#9a4d6e;border:none;padding:4px;}
+QListWidget#nav{background:#fffafc;border:1px solid #f3c6d8;border-radius:12px;padding:6px;outline:0;font-size:10.5pt;}
+QListWidget#nav::item{padding:9px 12px;border-radius:9px;color:#9a4d6e;margin:1px 0;}
+QListWidget#nav::item:hover{background:#fbe3ee;}
+QListWidget#nav::item:selected{background:#e86a9b;color:white;font-weight:bold;}
 """ % {"ck": ck, "up": up, "dn": dn}
+
+
+class SideTabs(QTabWidget):
+    """탭 대신 왼쪽 카테고리 목록 (QTabWidget 그대로라 검색·스크롤 감싸기 코드는 그대로 씀)"""
+
+    def __init__(self):
+        super().__init__()
+        from PyQt5.QtWidgets import QListWidget
+        self.tabBar().hide()
+        self.nav = QListWidget(); self.nav.setObjectName("nav"); self.nav.setFixedWidth(176)
+        self.nav.currentRowChanged.connect(lambda i: i >= 0 and self.setCurrentIndex(i))
+        self.currentChanged.connect(lambda i: self.nav.currentRow() != i and self.nav.setCurrentRow(i))
+
+    def tabInserted(self, index):
+        super().tabInserted(index)
+        self.nav.insertItem(index, self.tabText(index))
+        if self.currentIndex() == index:
+            self.nav.setCurrentRow(index)
+
+    def tabRemoved(self, index):
+        super().tabRemoved(index)
+        self.nav.takeItem(index)
 
 
 class SettingsDialog(CharacterTabs, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
@@ -108,29 +134,28 @@ class SettingsDialog(CharacterTabs, AppearanceTabs, ActivityTabs, IntegrationTab
         self.app = app
         self.setWindowTitle(f"환경설정 — {APP_NAME}")
         self.setWindowFlags(Qt.Dialog | Qt.WindowCloseButtonHint | Qt.WindowMinimizeButtonHint)   # 항상 위 X (보고 있을 때만 펫보다 위)
-        self.setMinimumWidth(640)
+        self.setMinimumWidth(900)
         self.setStyleSheet(settings_qss())
-        tabs = QTabWidget()
+        tabs = SideTabs()
         self.picks = {}
         self.group_btns = []
         self.group_scr = []
         self.outfit_box = {}
-        # 탭 5개: 캐릭터 · 화면·움직임 · 알림·노래 · Claude · 업데이트 (예전 8개 탭을 묶음)
-        etc_w = self.tab_etc()                 # AI 연결 탭 (여기서 만든 자동 실행·자리 비움 마중은 '화면·움직임'으로)
-        parts = []
+        # 왼쪽 카테고리: 캐릭터 · 화면 · 움직임·놀이 · 알림·노래 · AI 대화 · 연결·도구 · 만들기 · 업데이트
+        etc_w = self.tab_etc()                 # AI 대화 (여기서 만든 사용량 창·MCP·자동 실행은 '연결·도구'로)
         if app.one_each and len(app.roster) >= 2:
-            parts.append(("부를 친구", self.tab_chars()))
-        if app.outfits:
-            parts.append(("의상", self.tab_outfit()))
-        if parts:
-            tabs.addTab(self._stack(parts), "캐릭터")
-        tabs.addTab(self._stack([("화면", self.tab_screen()), ("움직임", self.tab_play()),
-                                 ("그 밖에", self.tab_more())]), "화면·움직임")
+            tabs.addTab(self.tab_chars(), "캐릭터")
+            if app.outfits:
+                tabs.addTab(self._stack([("의상", self.tab_outfit())]), "의상")
+        elif app.outfits:
+            tabs.addTab(self._stack([("의상", self.tab_outfit())]), "캐릭터")
+        tabs.addTab(self._stack([("모니터 · 창 · 말풍선", self.tab_screen())]), "화면")
+        tabs.addTab(self._stack([("혼자 노는 방식 · 같이 놀기", self.tab_play()),
+                                 ("주변 반응 · 모드", self.tab_more())]), "움직임·놀이")
         tabs.addTab(self._stack([("알림 시각", self.tab_alarm()), ("노래 목록", self.tab_music())]), "알림·노래")
         self.tabs = tabs
-        tabs.addTab(etc_w, "AI 연결")
-        tabs.addTab(self._stack([("", self.tab_update()),
-                                 ("", QLabel("설정은 프로그램 폴더의 settings.json 에 저장돼요."))]), "업데이트")
+        tabs.addTab(etc_w, "AI 대화")
+        tabs.addTab(self._stack([("시작", self.au), ("", self.usage_box), ("", self.mcp_box)]), "연결·도구")
         editor_button = QPushButton("제작 에디터 열기…")
         editor_button.clicked.connect(self.open_pack_editor)
         editor_page = QWidget(); editor_layout = QVBoxLayout(editor_page)
@@ -146,7 +171,9 @@ class SettingsDialog(CharacterTabs, AppearanceTabs, ActivityTabs, IntegrationTab
         self.installed_packs.installed.connect(self.market.fill)
         editor_layout.addWidget(self.market)
         editor_layout.addStretch()
-        tabs.addTab(editor_page, "에디터")
+        tabs.addTab(editor_page, "만들기")
+        tabs.addTab(self._stack([("", self.tab_update()),
+                                 ("", QLabel("설정은 프로그램 폴더의 settings.json 에 저장돼요."))]), "업데이트")
         # 탭 내용이 길어도 창이 모니터 밖으로 넘치지 않게 — 탭마다 스크롤 영역으로 감싸기
         from PyQt5.QtWidgets import QScrollArea, QFrame
         _nat = tabs.sizeHint()
@@ -161,7 +188,7 @@ class SettingsDialog(CharacterTabs, AppearanceTabs, ActivityTabs, IntegrationTab
             tabs.insertTab(_i, _sa, _t)
         tabs.setCurrentIndex(0)
         tabs.currentChanged.connect(
-            lambda index: (self.installed_packs.refresh(), self.market.ensure_loaded()) if tabs.tabText(index) == "에디터" else None)
+            lambda index: (self.installed_packs.refresh(), self.market.ensure_loaded()) if tabs.tabText(index) == "만들기" else None)
         ok, cancel, apply_ = QPushButton("확인"), QPushButton("취소"), QPushButton("적용")
         ok.setDefault(True)
         ok.clicked.connect(lambda: (self.apply(), self.close()))
@@ -179,7 +206,8 @@ class SettingsDialog(CharacterTabs, AppearanceTabs, ActivityTabs, IntegrationTab
             self.banner.setStyleSheet("border-radius:10px;")
             lay.addWidget(self.banner)
         lay.addLayout(self.search_bar(tabs))
-        lay.addWidget(tabs); lay.addLayout(bot)
+        body = QHBoxLayout(); body.addWidget(tabs.nav); body.addWidget(tabs, 1)
+        lay.addLayout(body, 1); lay.addLayout(bot)
         self.adjustSize()
         cur = target_screen().availableGeometry()
         # 모니터 해상도·배율에 맞춰 창 크기를 화면 안으로 제한 (넘치는 부분은 스크롤)
@@ -338,11 +366,10 @@ class SettingsDialog(CharacterTabs, AppearanceTabs, ActivityTabs, IntegrationTab
             cfg["music_player"] = self.music_player.currentData() or "hidden"
         except Exception:
             pass
-        # 그룹별 모니터
+        # 친구별 모니터 (그룹 칸·자세히·모니터 배치에서 고른 값)
         moved = []
-        for mem, mc in self.group_scr:
-            want = mc.currentData() or ""
-            for c in mem:
+        for c, want in getattr(self, "char_mon", {}).items():
+            if True:
                 if c in app.chars and CHAR_SCREEN.get(c, "") != want:
                     moved.append(c)
                     if want:

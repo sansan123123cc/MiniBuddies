@@ -58,7 +58,7 @@ class PackEditorIntegrationTest(unittest.TestCase):
         ):
             app = application.App()
         self.addCleanup(app.lock.close)
-        app.open_settings("에디터")
+        app.open_settings("만들기")
         settings = app.settings_dlg
         self.addCleanup(settings.close)
         manager = settings.installed_packs
@@ -248,9 +248,9 @@ class PackEditorIntegrationTest(unittest.TestCase):
                 patch.object(sys, "argv", [str(directory / "buddies.py")]):
             app = application.App()
         self.addCleanup(app.lock.close)
-        app.open_settings("에디터")
+        app.open_settings("만들기")
         settings = app.settings_dlg
-        self.assertEqual(settings.tabs.tabText(settings.tabs.currentIndex()), "에디터")
+        self.assertEqual(settings.tabs.tabText(settings.tabs.currentIndex()), "만들기")
         self.addCleanup(settings.close)
         launched = []
         with patch.object(editor_ui.PackEditor, "exec_", lambda editor: launched.append(editor) or QDialog.Rejected):

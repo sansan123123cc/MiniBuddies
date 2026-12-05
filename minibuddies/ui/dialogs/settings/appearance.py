@@ -65,8 +65,10 @@ class AppearanceTabs:
             self.sz.addItem(f"{lab} ({v})", v)
         self.sz.addItem("직접 지정", 0)
         self.sl = QSlider(Qt.Horizontal); self.sl.setRange(48, 800); self.sl.setSingleStep(4); self.sl.setPageStep(20)
-        self.sl_lab = QLabel()
-        self.sl_lab.setMinimumWidth(48)
+        from PyQt5.QtWidgets import QSpinBox
+        self.sl_lab = QSpinBox(); self.sl_lab.setRange(48, 800); self.sl_lab.setSuffix(" px")   # 숫자로 바로 넣기
+        self.sl_lab.setKeyboardTracking(False)
+        self.sl_lab.valueChanged.connect(lambda v: self.sl.value() != v and self.sl.setValue(v))
         self.sz.activated.connect(lambda i: self.sz.itemData(i) and self.sl.setValue(self.sz.itemData(i)))
         self.sl.valueChanged.connect(self.size_moved)
         self.sl.setValue(self.app.size); self.size_moved(self.app.size)
@@ -113,6 +115,7 @@ class AppearanceTabs:
         f.addRow("말풍선 글자 크기", self.bpx)
 
     def size_moved(self, v):
-        self.sl_lab.setText(f"{v}px")
+        if self.sl_lab.value() != v:
+            self.sl_lab.blockSignals(True); self.sl_lab.setValue(v); self.sl_lab.blockSignals(False)
         i = self.sz.findData(v)
         self.sz.setCurrentIndex(i if i >= 0 else self.sz.count() - 1)
