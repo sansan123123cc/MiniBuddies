@@ -188,10 +188,11 @@ class WallpaperController:
         w = self.wcfg()
         mons = [m[0] for m in self.wall_monitors()]
         for m in ([mon] if mon else mons + ["*span*"]):
-            w["mon"].pop(m, None)
+            if mon:
+                w["mon"].pop(m, None)                 # 한 모니터만 끄면 그 모니터 고른 것도 지움
             self.wall_send(cmd="off", mon=m)
         if not mon:
-            w["on"] = False; w.pop("span", None)
+            w["on"] = False                          # 전체 끄기는 고른 배경을 남겨 둠 (다시 켜면 그대로)
             exe = lib.engine_exe(getattr(self, "wall_engine", None))
             for m in list(getattr(self, "wall_we", set())):
                 dw.we_control(exe, "closeWallpaper", "-monitor", str(self._we_index(m)))

@@ -134,7 +134,7 @@ class SettingsDialog(CharacterTabs, WallpaperTab, AppearanceTabs, ActivityTabs, 
         super().__init__()
         self.app = app
         self.setWindowTitle(f"환경설정 — {APP_NAME}")
-        self.setWindowFlags(Qt.Dialog | Qt.WindowCloseButtonHint | Qt.WindowMinimizeButtonHint)   # 항상 위 X (보고 있을 때만 펫보다 위)
+        self.setWindowFlags(Qt.Dialog | Qt.WindowCloseButtonHint | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint)   # 항상 위 X (보고 있을 때만 펫보다 위)
         self.setMinimumWidth(900)
         self.setStyleSheet(settings_qss())
         tabs = SideTabs()
@@ -217,8 +217,8 @@ class SettingsDialog(CharacterTabs, WallpaperTab, AppearanceTabs, ActivityTabs, 
         self.adjustSize()
         cur = target_screen().availableGeometry()
         # 모니터 해상도·배율에 맞춰 창 크기를 화면 안으로 제한 (넘치는 부분은 스크롤)
-        _w = min(max(self.width(), _nat.width() + 40), cur.width() - 40)
-        _h = min(max(self.height(), _nat.height() + 90), cur.height() - 70)
+        _w = min(max(self.width(), _nat.width() + 40, 1240), cur.width() - 40)
+        _h = min(max(self.height(), _nat.height() + 90, 900), cur.height() - 70)
         self.resize(_w, _h)
         self.move(max(cur.left() + 10, cur.center().x() - _w // 2), max(cur.top() + 30, cur.center().y() - _h // 2))
 

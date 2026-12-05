@@ -183,7 +183,7 @@ class WallpaperTab:
             self.wsel_mon = mons[0][0] if mons else None
         for name, lab, res in mons:
             iid = wc["mon"].get(name) if wc.get("mode") == "each" else (wc.get("span") if wc.get("mode") == "span" else wc["mon"].get(mons[0][0]))
-            item = app.wall_item(iid) if iid and wc.get("on") else None
+            item = app.wall_item(iid) if iid else None
             f = QFrame(); f.setObjectName("disp"); f.setFixedSize(220, 128)
             f.setProperty("on", wc.get("mode") != "each" or name == self.wsel_mon)
             f.setCursor(Qt.PointingHandCursor)
@@ -192,7 +192,10 @@ class WallpaperTab:
             if cov is not None:
                 pic.setPixmap(cov)
             else:
-                pic.setText(TYPE_NAME.get(item["type"], "") if item else "윈도우 기본 배경"); pic.setStyleSheet("color:white;")
+                pic.setText(TYPE_NAME.get(item["type"], "") if item else "원래 배경 (펫 배경 없음)"); pic.setStyleSheet("color:white;")
+            if item and not wc.get("on"):
+                pic.setGraphicsEffect(None)
+                off = QLabel("꺼짐", f); off.setStyleSheet("background:rgba(0,0,0,150);color:white;padding:2px 8px;border-radius:6px;"); off.move(170, 6); off.adjustSize()
             tl = QLabel(f"{res}, {lab}", f); tl.setObjectName("dlab"); tl.move(2, 2); tl.adjustSize()
             mute = bool(wc["mute"].get(name))
             sb = QPushButton("🔇" if mute else "🔊", f); sb.setGeometry(6, 98, 30, 24); sb.setToolTip("이 모니터 배경 소리")

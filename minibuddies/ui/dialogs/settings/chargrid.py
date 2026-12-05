@@ -172,8 +172,12 @@ class Flow(QWidget):
         self.cards = cards
         self.relayout(force=True)
 
+    avail = None                                   # 보이는 폭을 알려 주는 함수 (스크롤 창)
+
     def relayout(self, force=False):
-        w = max(1, self.width() or self.parentWidget().width() if self.parentWidget() else 600)
+        w = self.avail() if self.avail else 0
+        if w <= 0:
+            w = max(1, self.width() or (self.parentWidget().width() if self.parentWidget() else 600))
         cols = max(1, (w + 8) // (CARD_W + 8))
         if cols == self.cols and not force:
             return
@@ -444,8 +448,13 @@ class CharGrid:
         self.pick_none = QLabel("찾는 친구가 없어요. 이름 일부나 초성으로도 찾아 보세요.")
         self.pick_none.setStyleSheet("color:#a07890;padding:30px;"); self.pick_none.setAlignment(Qt.AlignCenter); self.pick_none.hide()
         self.pick_page.addWidget(self.pick_none); self.pick_page.addStretch(1)
-        self.pick_scroll = QScrollArea(); self.pick_scroll.setWidgetResizable(True); self.pick_scroll.setWidget(page)
-        self.pick_scroll.setMinimumHeight(360)
+        self.pick_scroll = _Scroll(self._relayout_cards); self.pick_scroll.setWidgetResizable(True); self.pick_scroll.setWidget(page)
+        self.pick_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.pick_scroll.setMinimumHeight(420)
+        avail = lambda: self.pick_scroll.viewport().width() - 16
+        for _fn, _fi, _boxes, _it in self.fr_sections:
+            for _h, _flow, _m, _c, _mc in _boxes:
+                _flow.avail = avail
         body.addWidget(self.pick_scroll, 1)
         lay.addLayout(body, 1)
         self.fr_list.itemClicked.connect(self.pick_jump)
@@ -469,6 +478,12 @@ class CharGrid:
         self.pick_note = QLabel(""); self.pick_note.setStyleSheet("color:#b0476f;"); lay.addWidget(self.pick_note)
         self.pick_filter()
         return w
+
+    def _relayout_cards(self):
+        for _fn, _fi, boxes, _it in getattr(self, "fr_sections", []):
+            for _h, flow, _m, _c, _mc in boxes:
+                if flow.isVisible():
+                    flow.relayout()
 
     # 보기
     def set_view(self, key):
@@ -576,6 +591,18 @@ class CharGrid:
     def open_char_detail(self, c):
         CharDetail(self, c).exec_()
         self.group_labels()
+
+
+class _Scroll(QScrollArea):
+    """폭이 바뀌면 카드 칸 수 다시 맞추기"""
+
+    def __init__(self, on_resize):
+        super().__init__()
+        self.on_resize = on_resize
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.on_resize()
 
 
 class _Only:
