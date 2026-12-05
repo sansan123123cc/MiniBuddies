@@ -376,6 +376,13 @@ class Host:
     def watch(self):
         while True:
             time.sleep(2)
+            try:
+                self.watch_once()
+            except Exception as e:             # 지켜보기가 죽으면 복구도 안 되니 절대 안 멈추게
+                log(f"watch 오류 {type(e).__name__}: {e}")
+
+    def watch_once(self):
+        if True:
             for mon, slot in list(self.wins.items()):
                 if not slot.get("item") or not slot["ready"].is_set():
                     continue
