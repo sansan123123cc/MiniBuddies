@@ -7,7 +7,7 @@ from PyQt5.QtGui import QColor, QIcon, QPainter, QPixmap
 from PyQt5.QtWidgets import (
     QButtonGroup, QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QGroupBox,
     QHBoxLayout, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QSlider, QSpinBox,
-    QVBoxLayout, QWidget,
+    QVBoxLayout, QWidget, QMenu, QWidgetAction,
 )
 
 from minibuddies.runtime import BASE
@@ -201,16 +201,39 @@ class WallpaperTab:
             if tl.width() > 214:                                 # 칸보다 길면 … 로 줄임
                 tl.setText(tl.fontMetrics().elidedText(f"{lab} · {res}", Qt.ElideRight, 200)); tl.setFixedWidth(214)
             tl.setToolTip(f"{lab} · {res}")
-            mute = bool(wc["mute"].get(name))
-            sb = QPushButton("🔇" if mute else "🔊", f); sb.setGeometry(6, 98, 30, 24); sb.setToolTip("이 모니터 배경 소리")
-            sb.clicked.connect(lambda _=False, n=name, m=mute: (app.wall_mute(n, not m), self.wall_disp()))
+            skey = "*span*" if wc.get("mode") == "span" else name      # 한 장으로 걸치기면 소리는 하나
+            mute = bool(wc["mute"].get(skey))
+            v = app.wall_vol(skey)
+            sb = QPushButton(("🔇" if mute or not v else "🔊") + ("" if mute else f" {v}"), f); sb.setGeometry(6, 98, 54, 24)
+            sb.setToolTip("이 화면 소리 — 누르면 크기 조절")
+            sb.setStyleSheet("font-size:8pt;padding:0;")
+            sb.clicked.connect(lambda _=False, k=skey, b=sb: self.wall_vol_menu(k, b))
             if item:
                 nm = QLabel(f); nm.setStyleSheet("color:white;font-size:8pt;background:rgba(0,0,0,110);padding:0 4px;")
-                nm.setText(nm.fontMetrics().elidedText(item["title"], Qt.ElideRight, 160)); nm.setToolTip(item["title"])
-                nm.setMaximumWidth(172); nm.move(42, 104); nm.adjustSize()
+                nm.setText(nm.fontMetrics().elidedText(item["title"], Qt.ElideRight, 140)); nm.setToolTip(item["title"])
+                nm.setMaximumWidth(150); nm.move(64, 104); nm.adjustSize()
             f.mousePressEvent = lambda e, n=name: (setattr(self, "wsel_mon", n), self.wall_disp())
             self.w_disp_row.addWidget(f)
         self.w_disp_row.addStretch(1)
+
+    def wall_vol_menu(self, key, btn):
+        """화면(모니터)마다 소리 크기 — 칸의 🔊 누르면 뜨는 작은 막대"""
+        app = self.app
+        m = QMenu(self)
+        box = QWidget(); hl = QHBoxLayout(box); hl.setContentsMargins(10, 6, 10, 6)
+        sl = QSlider(Qt.Horizontal); sl.setRange(0, 100); sl.setFixedWidth(160)
+        sl.setValue(app.wall_vol(key))
+        lab = QLabel(f"{sl.value()}%"); lab.setFixedWidth(40)
+        mt = QPushButton("🔇" if app.wcfg()["mute"].get(key) else "🔈"); mt.setFixedWidth(34); mt.setToolTip("음소거")
+
+        def changed(v):
+            lab.setText(f"{v}%"); app.wall_set_vol(key, v)
+        sl.valueChanged.connect(changed)
+        mt.clicked.connect(lambda: (app.wall_mute(key, not app.wcfg()["mute"].get(key)), m.close()))
+        hl.addWidget(mt); hl.addWidget(sl); hl.addWidget(lab)
+        wa = QWidgetAction(m); wa.setDefaultWidget(box); m.addAction(wa)
+        m.aboutToHide.connect(lambda: QTimer.singleShot(0, self.wall_disp))
+        m.exec(btn.mapToGlobal(btn.rect().bottomLeft()))
 
     # ── 격자 ──
     def wall_fill(self, rescan=False):
@@ -330,9 +353,8 @@ class WallpaperTab:
         g = QGridLayout(); r = 0
         g.addWidget(QLabel("<b style='color:#d0588a'>이 배경 설정</b>"), r, 0, 1, 2); r += 1
         if it["type"] in ("video", "web"):
-            vol = QSpinBox(); vol.setRange(0, 100); vol.setSuffix(" %"); vol.setValue(int(wc["vol"].get(iid, 0)))
-            vol.valueChanged.connect(lambda x: self.wall_item_cfg(iid, "vol", int(x), live="volume"))
-            g.addWidget(QLabel("소리"), r, 0); g.addWidget(vol, r, 1); r += 1
+            g.addWidget(QLabel("소리"), r, 0)
+            g.addWidget(QLabel("<span style='color:#888'>위 화면 칸의 🔊 에서 화면마다 따로</span>"), r, 1); r += 1
         if it["type"] in ("video",):
             sp = QDoubleSpinBox(); sp.setRange(0.25, 2.0); sp.setSingleStep(0.25); sp.setSuffix(" 배"); sp.setValue(float(wc["speed"].get(iid, 1.0)))
             sp.valueChanged.connect(lambda x: self.wall_item_cfg(iid, "speed", float(x)))

@@ -28,7 +28,7 @@ class WallpaperController:
     def wcfg(self):
         w = self.cfg.setdefault("wallpaper", {})
         for k, v in (("on", False), ("mode", "each"), ("mon", {}), ("fit", {}), ("vol", {}), ("speed", {}), ("props", {}),
-                     ("mute", {}), ("pause_fullscreen", True), ("pause_battery", True), ("mouse", True),
+                     ("mute", {}), ("mvol", {}), ("pause_fullscreen", True), ("pause_battery", True), ("mouse", True),
                      ("rotate", False), ("rotate_min", 60), ("match", True), ("folders", [])):
             w.setdefault(k, v)
         if not w.get("folders_v2"):                  # 예전엔 받은 배경 폴더를 알아서 찾았음 → 그 폴더를 '더한 폴더'로 한 번만 옮겨 둠
@@ -175,7 +175,7 @@ class WallpaperController:
         w = self.wcfg()
         iid = item["id"]
         props = dict(lib.default_props(item)); props.update((w["props"].get(iid) or {}))
-        vol = 0 if w["mute"].get(mon) else int(w["vol"].get(iid, 0))
+        vol = 0 if w["mute"].get(mon) else self.wall_vol(mon, iid)
         return dict(cmd="set", mon=mon, item=item, fit="contain", volume=vol,          # 원본 비율 그대로 (자르거나 늘이지 않음)
                     speed=float(w["speed"].get(iid, 1.0)), props=props)
 
@@ -264,11 +264,27 @@ class WallpaperController:
         self.wall_paused = on
         self.wall_send(cmd="pause", mon=None, on=on)
 
+    def wall_vol(self, mon, iid=None):
+        """모니터(화면)마다 소리 크기. 아직 안 정했으면 예전 '배경마다' 값을 씀"""
+        w = self.wcfg()
+        if mon in w["mvol"]:
+            return int(w["mvol"][mon])
+        if iid is None:
+            iid = w.get("span") if mon == "*span*" else w["mon"].get(mon)
+        return int(w["vol"].get(iid, 0))
+
+    def wall_set_vol(self, mon, val):
+        w = self.wcfg()
+        w["mvol"][mon] = int(val)
+        if int(val) > 0:
+            w["mute"].pop(mon, None)
+        self.save_cfg()
+        self.wall_send(cmd="volume", mon=mon, value=0 if w["mute"].get(mon) else int(val))
+
     def wall_mute(self, mon, on):
         w = self.wcfg()
         w["mute"][mon] = bool(on); self.save_cfg()
-        iid = w["mon"].get(mon)
-        self.wall_send(cmd="volume", mon=mon, value=0 if on else int(w["vol"].get(iid, 0)))
+        self.wall_send(cmd="volume", mon=mon, value=0 if on else self.wall_vol(mon))
 
     # ── 2초마다: 게임·전체화면이면 그 모니터만 멈춤, 배터리면 멈춤 ──
     def wall_poll(self):
