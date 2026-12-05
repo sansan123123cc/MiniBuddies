@@ -214,3 +214,44 @@ def import_engine_assets(base, src, progress=None):
         shutil.rmtree(dst, ignore_errors=True)
     os.replace(tmp, dst)
     return n
+
+
+def is_workshop(folder):
+    p = os.path.normcase(os.path.abspath(folder)).replace("/", "\\")
+    return p.rstrip("\\").endswith("\\workshop\\content\\431960")
+
+
+def move_workshop(base, folders, progress=None):
+    """창작마당(월페이퍼 엔진)에서 받은 배경 폴더들을 펫 배경 폴더로 옮김. 이름(번호) 그대로라 설정은 안 바뀜.
+    → (옮긴 수, 건너뛴 수, 실패 [(이름, 이유)])"""
+    dst_root = my_folder(base)
+    os.makedirs(dst_root, exist_ok=True)
+    moved, skipped, failed = 0, 0, []
+    for ws in folders or []:
+        if not is_workshop(ws) or not os.path.isdir(ws):
+            continue
+        for n in sorted(os.listdir(ws)):
+            src = os.path.join(ws, n)
+            if not os.path.isdir(src) or not os.path.isfile(os.path.join(src, "project.json")):
+                continue
+            dst = os.path.join(dst_root, n)
+            if os.path.exists(dst):
+                skipped += 1
+                continue
+            try:
+                try:
+                    os.rename(src, dst)                     # 같은 드라이브면 바로
+                except OSError as e:
+                    if getattr(e, "winerror", None) == 17 or getattr(e, "errno", None) == 18:   # 다른 드라이브 → 복사 후 지움
+                        shutil.copytree(src, dst + ".part")
+                        os.replace(dst + ".part", dst)
+                        shutil.rmtree(src, ignore_errors=True)
+                    else:
+                        raise
+                moved += 1
+                if progress:
+                    progress(moved)
+            except Exception as e:
+                shutil.rmtree(dst + ".part", ignore_errors=True)
+                failed.append((n, str(e)))
+    return moved, skipped, failed

@@ -504,7 +504,17 @@ class WallpaperTab:
             sub.addAction("탐색기로 열기", lambda d=d: os.startfile(d) if hasattr(os, "startfile") else None)
         m.addSeparator(); m.addAction("+ 폴더 더하기…", self.wall_add_folder)
         m.addAction("장면 배경 부품 다시 가져오기", lambda: self.app.wall_engine_import(force=True))
+        m.addAction("창작마당 배경을 펫 폴더로 옮기기", self.wall_move_ws)
         m.exec_(QCursor.pos())
+
+    def wall_move_ws(self):
+        app = self.app
+        if getattr(app, "wall_moving", False):
+            return
+        for m in [x[0] for x in app.wall_monitors()] + ["*span*"]:
+            app.wall_send(cmd="off", mon=m)                # 틀고 있는 파일은 못 옮기니 잠깐 끔
+        self.w_status.setText("창작마당 배경을 펫 폴더로 옮기는 중…")
+        QTimer.singleShot(2000, lambda: app.wall_move_workshop(then=lambda: (app.wall_apply_all(), self.wall_fill(True))))
 
     def wall_add_folder(self):
         d = QFileDialog.getExistingDirectory(self, "배경 폴더 더하기 (안의 동영상·그림·웹 배경을 목록에)")

@@ -69,7 +69,43 @@ class WallpaperController:
         return out
 
     # ── 재생기 프로세스 ──
+    def wall_move_workshop(self, then=None):
+        """창작마당 받은 배경 → 펫 배경 폴더로 옮기기 (배경을 틀기 전에, 파일이 안 잡혀 있을 때)"""
+        w = self.wcfg()
+        if getattr(self, "wall_moving", False):
+            return
+        if not any(lib.is_workshop(f) for f in w.get("folders") or []):
+            if then:
+                then()
+            return
+        self.wall_moving = True
+
+        def work():
+            try:
+                n, sk, bad = lib.move_workshop(BASE, w.get("folders"))
+                self.ask_log("workshop move: %d moved %d skipped %d failed %s" % (n, sk, len(bad), bad[:5]))
+                msg = "창작마당 배경 %d개를 펫 폴더로 옮겼어" % n if n else ""
+                if bad:
+                    msg += (" — " if msg else "") + "%d개는 못 옮겼어(쓰는 중일 수 있음, 다음에 다시 해 봐)" % len(bad)
+                w["ws_moved"] = not bad
+                self.uiq.put(lambda: (self.save_cfg(), msg and self.usage_note(msg, 8), then and then()))
+            except Exception as e:
+                self.ask_log("workshop move: %s" % e)
+                if then:
+                    self.uiq.put(then)
+            finally:
+                self.wall_moving = False
+        threading.Thread(target=work, daemon=True).start()
+
     def wall_boot(self):
+        w = self.wcfg()
+        if not w.get("ws_moved") and not w.get("ws_move_tried"):     # 한 번: 창작마당 배경을 펫 안으로 (사용자 요청)
+            w["ws_move_tried"] = True; self.save_cfg()
+            self.wall_move_workshop(then=self._wall_boot2)
+            return
+        self._wall_boot2()
+
+    def _wall_boot2(self):
         w = self.wcfg()
         if w.get("on") and (w.get("mon") or w.get("span")):
             self.wall_apply_all()
