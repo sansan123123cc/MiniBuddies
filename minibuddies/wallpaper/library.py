@@ -83,6 +83,8 @@ def scan_folder(folder, src="my", depth=2):
     except OSError:
         return out
     for n in names:
+        if n.startswith("."):                     # .engine_assets 같은 숨은 폴더는 배경이 아님
+            continue
         p = os.path.join(folder, n)
         if os.path.isdir(p):
             if os.path.exists(os.path.join(p, "project.json")):
@@ -145,3 +147,70 @@ def mentions(item, names):
     """제목·태그에 고른 친구 이름이 들어 있나 (어울리는 배경 먼저)"""
     hay = (item.get("title", "") + " " + " ".join(item.get("tags") or [])).lower()
     return any(n and n.lower() in hay for n in names)
+
+
+# ── 장면 배경용 엔진 부품 (셰이더·효과·기본 그림·파티클 설정) — 펫 폴더 안에 둠 ──
+# 이 PC 에 깔린 월페이퍼 엔진에서 한 번 복사해 와서, 그 뒤엔 엔진을 지워도 장면 배경이 돌게.
+# 펫 폴더(wallpapers/.engine_assets)에만 있고 업데이트·공유용(깃허브)에는 안 올라감 (엔진 쪽 파일이라).
+ENGINE_PARTS = ("shaders", "effects", "materials", "particles", "models", "scripts")
+ENGINE_EXT = (".json", ".frag", ".vert", ".geom", ".h", ".tex", ".tex-json", ".js")
+ENGINE_VER = "1"
+
+
+def engine_assets_dir(base):
+    return os.path.join(my_folder(base), ".engine_assets")
+
+
+def engine_assets_ready(base):
+    try:
+        return open(os.path.join(engine_assets_dir(base), "VERSION"), encoding="utf-8").read().strip() == ENGINE_VER
+    except OSError:
+        return False
+
+
+def find_engine_assets(folders):
+    """더한 폴더(창작마당 받은 곳) 위치로 이 PC 의 월페이퍼 엔진 assets 폴더 찾기 (없으면 None)"""
+    cands = []
+    for f in folders or []:
+        p = os.path.abspath(f)
+        for _ in range(6):
+            if os.path.basename(p).lower() == "steamapps":
+                cands.append(os.path.join(p, "common", "wallpaper_engine", "assets"))
+                break
+            p = os.path.dirname(p)
+    cands += [r"C:\Program Files (x86)\Steam\steamapps\common\wallpaper_engine\assets",
+              r"C:\Program Files\Steam\steamapps\common\wallpaper_engine\assets"]
+    for c in cands:
+        if os.path.isdir(os.path.join(c, "shaders")):
+            return c
+    return None
+
+
+def import_engine_assets(base, src, progress=None):
+    """src(엔진 assets) → 펫 폴더로 복사. 미리보기(preview) 폴더는 빼고. → 복사한 파일 수"""
+    dst = engine_assets_dir(base)
+    tmp = dst + ".tmp"
+    if os.path.isdir(tmp):
+        shutil.rmtree(tmp, ignore_errors=True)
+    n = 0
+    for part in ENGINE_PARTS:
+        root = os.path.join(src, part)
+        if not os.path.isdir(root):
+            continue
+        for d, dirs, files in os.walk(root):
+            dirs[:] = [x for x in dirs if x.lower() not in ("preview", "editor")]
+            rel = os.path.relpath(d, src)
+            for fn in files:
+                if not fn.lower().endswith(ENGINE_EXT):
+                    continue
+                os.makedirs(os.path.join(tmp, rel), exist_ok=True)
+                shutil.copy2(os.path.join(d, fn), os.path.join(tmp, rel, fn))
+                n += 1
+                if progress and n % 200 == 0:
+                    progress(n)
+    with open(os.path.join(tmp, "VERSION"), "w", encoding="utf-8") as f:
+        f.write(ENGINE_VER)
+    if os.path.isdir(dst):
+        shutil.rmtree(dst, ignore_errors=True)
+    os.replace(tmp, dst)
+    return n

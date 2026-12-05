@@ -163,6 +163,10 @@ class WallpaperTab:
         nf = len(app.wcfg().get("folders") or [])
         txt = ("<b>동영상·그림·GIF·웹 배경을 펫이 직접 틀어요.</b><br>"
                + f"내 배경 {n_my}개" + (f" + 더한 폴더 {nf}곳에서 {n_f}개" if nf else " · '+ 폴더'로 배경 폴더를 더할 수 있어요"))
+        if lib.engine_assets_ready(BASE):
+            txt += "<br>장면 배경 효과·파티클 부품: <b>펫 안에 있음</b> — 월페이퍼 엔진을 지워도 장면 배경이 돌아가요 (받은 배경 파일은 지우면 같이 없어지니 그대로 두세요)"
+        elif getattr(app, "wall_importing", False):
+            txt += "<br>장면 배경 부품을 펫 안으로 가져오는 중…"
         if not ready:
             txt += "<br><span style='color:#c8467e'>배경을 틀려면 작은 브라우저 부품(pywebview)을 한 번 설치해야 해요 →</span>"
         self.w_status.setText(txt)
@@ -477,6 +481,7 @@ class WallpaperTab:
             sub.addAction("목록에서 빼기 (파일은 그대로)", lambda d=d: (fl.remove(d), self.app.save_cfg(), self.wall_fill(True)))
             sub.addAction("탐색기로 열기", lambda d=d: os.startfile(d) if hasattr(os, "startfile") else None)
         m.addSeparator(); m.addAction("+ 폴더 더하기…", self.wall_add_folder)
+        m.addAction("장면 배경 부품 다시 가져오기", lambda: self.app.wall_engine_import(force=True))
         m.exec_(QCursor.pos())
 
     def wall_add_folder(self):

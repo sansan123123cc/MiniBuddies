@@ -279,10 +279,13 @@ def scene_page(item):
     player = os.path.join(os.path.dirname(os.path.abspath(__file__)), "minibuddies", "wallpaper", "scene_player.html")
     base = FILES.pkg_url(os.path.join(item["folder"], "scene.pkg"))
     fb = FILES.url(item["preview"]) if item.get("preview") else ""
-    # 효과 셰이더·기본 그림: 이 PC 에 월페이퍼 엔진이 깔려 있으면 그 assets 폴더를 읽기만 함 (…/steamapps/common/wallpaper_engine/assets)
+    # 효과 셰이더·기본 그림: 펫 폴더 안 부품 → 없으면(아직 안 가져왔으면) 이 PC 월페이퍼 엔진 assets 폴더
     assets = ""
-    p = os.path.abspath(item["folder"])
-    for _ in range(6):
+    own = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wallpapers", ".engine_assets")
+    if os.path.isfile(os.path.join(own, "VERSION")):          # 펫 안에 가져온 부품이 있으면 그것만 씀 (엔진 없어도 됨)
+        assets = FILES.dir_url(own)
+    p = "" if assets else os.path.abspath(item["folder"])
+    for _ in range(6 if p else 0):
         p = os.path.dirname(p)
         if os.path.basename(p).lower() == "steamapps":
             a = os.path.join(p, "common", "wallpaper_engine", "assets")

@@ -73,9 +73,30 @@ class WallpaperController:
         w = self.wcfg()
         if w.get("on") and (w.get("mon") or w.get("span")):
             self.wall_apply_all()
+        self.wall_engine_import()
         self.wall_poll_t = QTimer(timeout=self.wall_poll); self.wall_poll_t.start(2000)
         self.wall_rot_t = QTimer(timeout=self.wall_rotate_tick); self.wall_rot_t.start(60 * 1000)
         self.wall_rot_left = int(w.get("rotate_min", 60))
+
+    def wall_engine_import(self, force=False):
+        """장면 배경 부품(셰이더·효과·파티클·기본 그림)을 펫 폴더로 한 번 복사 — 그 뒤엔 월페이퍼 엔진을 지워도 됨"""
+        if getattr(self, "wall_importing", False) or (lib.engine_assets_ready(BASE) and not force):
+            return
+        src = lib.find_engine_assets(self.wcfg().get("folders"))
+        if not src:
+            return
+        self.wall_importing = True
+
+        def work():
+            try:
+                n = lib.import_engine_assets(BASE, src)
+                self.ask_log("engine assets copied: %d" % n)
+                self.uiq.put(lambda: self.usage_note("장면 배경 부품을 펫 안으로 가져왔어 — 이제 월페이퍼 엔진을 지워도 장면 배경이 돌아가", 6))
+            except Exception as e:
+                self.ask_log("engine assets: %s" % e)
+            finally:
+                self.wall_importing = False
+        threading.Thread(target=work, daemon=True).start()
 
     def wall_host(self):
         p = getattr(self, "wall_proc", None)
