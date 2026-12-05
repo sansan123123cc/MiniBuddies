@@ -53,7 +53,15 @@ def read_project(folder):
         "src": "folder",
         "props": props if isinstance(props, dict) else {},
         "project": pj,
+        "mtime": _mtime(folder),
     }
+
+
+def _mtime(p):
+    try:
+        return os.path.getmtime(p)
+    except OSError:
+        return 0
 
 
 def file_item(path, src="my"):
@@ -62,7 +70,7 @@ def file_item(path, src="my"):
         return None
     return {"id": "file:" + os.path.normcase(os.path.abspath(path)), "title": os.path.basename(path), "type": t,
             "path": path, "folder": os.path.dirname(path), "preview": path if t in ("image", "gif") else "",
-            "tags": [], "src": src, "props": {}, "project": ""}
+            "tags": [], "src": src, "props": {}, "project": "", "mtime": _mtime(path)}
 
 
 def scan_folder(folder, src="my", depth=2):

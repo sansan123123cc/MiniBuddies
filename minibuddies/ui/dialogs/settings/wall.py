@@ -101,9 +101,10 @@ class WallpaperTab:
         self.w_search.textChanged.connect(lambda t: (setattr(self, "wq", t), self.wall_filter()))
         bar.addWidget(self.w_search, 1)
         self.w_sort = QComboBox()
-        for k, lab in (("name", "이름 순"), ("src", "출처 순"), ("char", "내 친구 나오는 배경 먼저")):
+        for k, lab in (("new", "최신 순"), ("old", "오래된 순"), ("name", "이름 순"), ("src", "출처 순"), ("char", "내 친구 나오는 배경 먼저")):
             self.w_sort.addItem(lab, k)
-        self.w_sort.activated.connect(lambda _i: self.wall_fill())
+        self.w_sort.setCurrentIndex(max(0, self.w_sort.findData(app.wcfg().get("sort", "new"))))
+        self.w_sort.activated.connect(lambda _i: (app.wcfg().__setitem__("sort", self.w_sort.currentData()), app.save_cfg(), self.wall_fill()))
         bar.addWidget(self.w_sort)
         for lab, fn in (("+ 파일", self.wall_add_files), ("+ 폴더", self.wall_add_folder), ("📁 폴더 관리", self.wall_folders_menu),
                         ("↻", lambda: self.wall_fill(True))):
@@ -129,6 +130,7 @@ class WallpaperTab:
         self.w_det_l = QVBoxLayout(self.w_det)
         det_sa = QScrollArea(); det_sa.setWidgetResizable(True); det_sa.setWidget(self.w_det)
         det_sa.setFixedWidth(300); det_sa.setMinimumHeight(420); det_sa.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.w_det.setMaximumWidth(284)                     # 내용이 길어도 칸 폭 안에서 줄어들게 (오른쪽이 잘리지 않게)
         self.w_grid.setMinimumHeight(420)
         body.addWidget(det_sa)
         v.addLayout(body, 1)
@@ -191,13 +193,17 @@ class WallpaperTab:
             if item and not wc.get("on"):
                 pic.setGraphicsEffect(None)
                 off = QLabel("꺼짐", f); off.setStyleSheet("background:rgba(0,0,0,150);color:white;padding:2px 8px;border-radius:6px;"); off.move(170, 6); off.adjustSize()
-            tl = QLabel(f"{res}, {lab}", f); tl.setObjectName("dlab"); tl.move(2, 2); tl.adjustSize()
+            tl = QLabel(f, objectName="dlab"); tl.setText(f"{lab} · {res}"); tl.move(2, 2); tl.adjustSize()
+            if tl.width() > 214:                                 # 칸보다 길면 … 로 줄임
+                tl.setText(tl.fontMetrics().elidedText(f"{lab} · {res}", Qt.ElideRight, 200)); tl.setFixedWidth(214)
+            tl.setToolTip(f"{lab} · {res}")
             mute = bool(wc["mute"].get(name))
             sb = QPushButton("🔇" if mute else "🔊", f); sb.setGeometry(6, 98, 30, 24); sb.setToolTip("이 모니터 배경 소리")
             sb.clicked.connect(lambda _=False, n=name, m=mute: (app.wall_mute(n, not m), self.wall_disp()))
             if item:
-                nm = QLabel(item["title"], f); nm.setStyleSheet("color:white;font-size:8pt;background:rgba(0,0,0,110);padding:0 4px;")
-                nm.setMaximumWidth(170); nm.move(42, 104); nm.adjustSize()
+                nm = QLabel(f); nm.setStyleSheet("color:white;font-size:8pt;background:rgba(0,0,0,110);padding:0 4px;")
+                nm.setText(nm.fontMetrics().elidedText(item["title"], Qt.ElideRight, 160)); nm.setToolTip(item["title"])
+                nm.setMaximumWidth(172); nm.move(42, 104); nm.adjustSize()
             f.mousePressEvent = lambda e, n=name: (setattr(self, "wsel_mon", n), self.wall_disp())
             self.w_disp_row.addWidget(f)
         self.w_disp_row.addStretch(1)
@@ -207,7 +213,9 @@ class WallpaperTab:
         app = self.app
         items = list(app.wall_scan(force=rescan))
         key = self.w_sort.currentData()
-        if key == "src":
+        if key in ("new", "old"):                       # 받은(더한) 때 기준
+            items.sort(key=lambda it: (it.get("mtime", 0), it["title"].lower()), reverse=(key == "new"))
+        elif key == "src":
             items.sort(key=lambda it: (it["src"] != "my", it["title"].lower()))
         elif key == "char":
             names = [app.chars[c]["label"] for c in app.team if c in app.chars] + list(app.team)
@@ -287,7 +295,10 @@ class WallpaperTab:
         big.setPixmap(cov if cov is not None else _ph(TYPE_NAME.get(it["type"], ""), 256, 160))
         lay.addWidget(big)
         t = QLabel(f"<b>{it['title']}</b>"); t.setWordWrap(True); lay.addWidget(t)
-        lay.addWidget(QLabel("<span style='color:#a08494'>" + ("📁 " + it["folder"] if it["src"] == "folder" else "📁 내 배경") + "</span>"))
+        src = QLabel(); src.setStyleSheet("color:#a08494;")
+        full = ("📁 " + it["folder"]) if it["src"] == "folder" else "📁 내 배경"
+        src.setText(src.fontMetrics().elidedText(full, Qt.ElideMiddle, 250)); src.setToolTip(full)   # 긴 경로는 가운데를 … 로 (칸 밖으로 안 넘치게)
+        lay.addWidget(src)
         if it["type"] in ("scene", "application"):
             play = "미리보기 그림으로"
             click = "아직 안 됨"
@@ -298,9 +309,11 @@ class WallpaperTab:
             if any("mouse" in k.lower() or "parallax" in k.lower() for k in props):
                 click = "마우스 따라 움직임"
         tags = QHBoxLayout(); tags.setSpacing(4)
-        for txt, ok in ((TYPE_NAME.get(it["type"], it["type"]), False), (play, False), ("클릭·반응: " + click, click not in ("없음", "아직 안 됨"))):
-            lb = QLabel(txt); lb.setObjectName("tagok" if ok else "tag"); tags.addWidget(lb)
-        tags.addStretch(1); lay.addLayout(tags)
+        tags2 = QHBoxLayout(); tags2.setSpacing(4)                        # 두 줄로 (한 줄이면 칸 밖으로 넘침)
+        for i, (txt, ok) in enumerate(((TYPE_NAME.get(it["type"], it["type"]), False), (play, False),
+                                       ("클릭·반응: " + click, click not in ("없음", "아직 안 됨")))):
+            lb = QLabel(txt); lb.setObjectName("tagok" if ok else "tag"); (tags if i < 2 else tags2).addWidget(lb)
+        tags.addStretch(1); lay.addLayout(tags); tags2.addStretch(1); lay.addLayout(tags2)
         btns = QHBoxLayout()
         mode = app.wcfg().get("mode", "each")
         b1 = QPushButton("모든 모니터에 틀기" if mode != "each" else f"이 모니터에 틀기"); b1.setDefault(True)
