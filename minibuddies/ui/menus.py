@@ -232,8 +232,8 @@ class AppMenus:
             rm_ = top.addMenu(f"예약 알림 ({len(rems)})")
             for i, r in enumerate(rems):
                 rm_.addAction(f"{r['label']}  {r['text'][:30]}  — 취소", lambda i=i: self.cancel_reminder(i))
+        top.addAction("사용량 보기 (Claude·NovelAI…)", self.open_usage)     # 여러 서비스라 Claude 아래가 아니라 바로 보이게
         cm_ = top.addMenu("Claude")
-        cm_.addAction("사용량 보기", self.open_usage)
         bm = cm_.addMenu("관심사 브리핑")
         bm.addAction("지금 브리핑 받기", lambda: self.start_briefing(force=True))
         bm.addAction("오늘 브리핑 보기", self.open_briefing)
@@ -344,7 +344,7 @@ class AppMenus:
             tm.addAction("코덱무관플레이어", lambda: self.open_app("player"))
             tm.addAction("이름표 (이미지 파일명 편집기)", lambda: self.open_app("nametag"))
             tm.addAction("Claude 이력 관리…", self.open_claude_history)
-            tm.addAction("Claude 사용량 보기", self.open_usage)
+            tm.addAction("사용량 보기", self.open_usage)
             tm.addSeparator()
             tm.addAction("종료", self.qapp.quit)
             self.tray_menu = tm

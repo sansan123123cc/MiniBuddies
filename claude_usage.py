@@ -366,7 +366,10 @@ input.tx{flex:1;min-width:0;border:1px solid var(--ln);border-radius:6px;padding
 <label><input type="checkbox" id="oc" onchange="setShow('claude',this.checked)">Claude 사용량</label>
 <label><input type="checkbox" id="on" onchange="setShow('nai',this.checked)">NovelAI 사용량</label>
 <label><input type="checkbox" id="og" onchange="setShow('gpt',this.checked)">ChatGPT 사용량 <span class="s">(크롬 필요)</span></label>
-<label><input type="checkbox" id="om" onchange="setShow('gem',this.checked)">Gemini 사용량 <span class="s">(크롬 필요)</span></label></div>
+<label><input type="checkbox" id="om" onchange="setShow('gem',this.checked)">Gemini 사용량 <span class="s">(크롬 필요)</span></label>
+<div class="s" style="margin-top:6px">창 진하기 <b id="opv">100%</b></div>
+<input type="range" id="op" min="30" max="100" step="5" value="100" style="width:100%" oninput="opSet(this.value,false)" onchange="opSet(this.value,true)">
+<label><input type="checkbox" id="oh" checked onchange="opSet(document.getElementById('op').value,true)">마우스를 올리면 잠깐 진하게</label></div>
 <div class="sec" id="sc"><div class="st"><span class="tt" onclick="tog('sc')" title="눌러서 접기/펴기"><i id="ar_sc">▾</i>Claude 사용량<em id="sm_sc"></em></span><button id="ab" onclick="addOpen()" title="Claude 계정 하나 더 추가">＋ 계정</button></div>
 <div id="add" class="row" hidden><input class="tx" id="an" maxlength="16" placeholder="이 계정 이름 (예: 회사·개인)"><button onclick="addGo()">추가</button><button class="no" onclick="addOpen(false)">취소</button></div>
 <div id="accs" class="col"><div class="s">불러오는 중…</div></div></div>
@@ -389,6 +392,9 @@ function sums(d){var a=(d.accounts||[]).map(function(x){return pc(x.rows)}).join
   var n=(d.nais||[]).map(function(x){return (x.need_login||x.pct==null)?'–':x.pct+'% 남음'}).join(' · ');
   var ai=d.ai||{},x=[];if(SH.gpt)x.push('GPT '+pc(ai.gpt&&ai.gpt.rows));if(SH.gem)x.push('Gemini '+pc(ai.gem&&ai.gem.rows));
   return {sc:a,sn:n,sx:x.join(' · ')}}
+function opSet(v,save){document.getElementById('opv').textContent=v+'%';try{pywebview.api.set_opacity(parseInt(v),document.getElementById('oh').checked)}catch(e){}}
+document.addEventListener('mouseenter',function(){try{pywebview.api.hover(true)}catch(e){}});
+document.addEventListener('mouseleave',function(){try{pywebview.api.hover(false)}catch(e){}});
 function togSet(){var e=document.getElementById('set');e.hidden=!e.hidden;fit()}
 function setShow(k,on){SH[k]=on;if(!SH.claude&&!SH.nai&&!SH.gpt&&!SH.gem){SH.claude=true}D.show={claude:SH.claude,nai:SH.nai,gpt:SH.gpt,gem:SH.gem};pywebview.api.set_show(D.show);paint()}
 function naddOpen(on){var e=document.getElementById('nadd');e.hidden=(on===false)?true:!e.hidden;if(!e.hidden){document.getElementById('nan').value='';document.getElementById('nat').value='';document.getElementById('nan').focus()}fit()}
@@ -495,6 +501,7 @@ function paint(){
 }
 function takeShow(s){SH.claude=s.claude!==false;SH.nai=s.nai!==false;SH.gpt=!!s.gpt;SH.gem=!!s.gem}
 function render(d){D=d;if(d.show)takeShow(d.show);
+  if(d.opacity!=null&&document.activeElement!==document.getElementById('op')){document.getElementById('op').value=d.opacity;document.getElementById('opv').textContent=d.opacity+'%';document.getElementById('oh').checked=d.hover_full!==false}
   var a=document.activeElement;if(a&&(a.id==='rn'||a.id==='an')){renderNai(d.nais);return}paint()}
 </script></body></html>"""
 
@@ -513,6 +520,8 @@ class Widget:
         sh = load_json(SHOW) or {}
         self.show = {"claude": sh.get("claude", True) is not False, "nai": sh.get("nai", True) is not False,
                      "gpt": sh.get("gpt") is True, "gem": sh.get("gem") is True}
+        self.opacity = int(sh.get("opacity", 100) or 100)          # 창 진하기 % (30~100)
+        self.hover_full = sh.get("hover_full", True) is not False  # 마우스 올리면 잠깐 진하게
         self.kick = threading.Event()
         self.alive = True
         self.lock = threading.RLock()
@@ -574,9 +583,41 @@ class Widget:
         self.ui = self.wv.create_window("사용량", html=UI_HTML, js_api=Api(self), width=270, height=self.height(),
                                         x=pos.get("x"), y=pos.get("y"), frameless=True, easy_drag=False,
                                         on_top=True, resizable=False, background_color="#FFF7FA")
-        self.ui.events.loaded += lambda: self.push()
+        self.ui.events.loaded += lambda: (self.push(), self.apply_opacity())
+        self.ui.events.shown += lambda: self.apply_opacity()
         self.ui.events.moved += lambda x, y: save_json(WIN, {"x": x, "y": y})
         self.ui.events.closed += self.quit
+
+    def hwnd(self):
+        """사용량 창의 윈도우 핸들 (윈도우에서만)"""
+        try:
+            h = self.ui.native.Handle
+            return int(h.ToInt64()) if hasattr(h, "ToInt64") else int(h)
+        except Exception:
+            pass
+        try:
+            import ctypes
+            return ctypes.windll.user32.FindWindowW(None, "사용량") or 0
+        except Exception:
+            return 0
+
+    def apply_opacity(self, pct=None):
+        """창 전체 투명도 (윈도우 계층 창 알파). pct 를 안 주면 저장된 값"""
+        pct = self.opacity if pct is None else pct
+        pct = max(30, min(100, int(pct)))
+        try:
+            import ctypes
+            u = ctypes.windll.user32
+            h = self.hwnd()
+            if not h:
+                return
+            GWL_EXSTYLE, WS_EX_LAYERED, LWA_ALPHA = -20, 0x80000, 0x2
+            ex = u.GetWindowLongW(h, GWL_EXSTYLE)
+            if not ex & WS_EX_LAYERED:
+                u.SetWindowLongW(h, GWL_EXSTYLE, ex | WS_EX_LAYERED)
+            u.SetLayeredWindowAttributes(h, 0, int(255 * pct / 100), LWA_ALPHA)
+        except Exception:
+            pass
 
     def make_nw(self):
         self.nw = self.wv.create_window("NovelAI 로그인 (사용량 위젯 전용)", NAI_URL, width=980, height=780, hidden=True)
@@ -767,7 +808,8 @@ class Widget:
                     opened = self.rb is not None and self.rb.mode == "login"
                     ai = {k: dict(s, login=self.ai_lg == k, lopen=self.ai_lg == k and opened) for k, s in self.ai.items()}
                     bn = self.rb.name if self.rb is not None else "크롬"
-                    payload = {"accounts": accs, "nais": nais, "ai": ai, "show": self.show, "browser": bn}
+                    payload = {"accounts": accs, "nais": nais, "ai": ai, "show": self.show, "browser": bn,
+                               "opacity": self.opacity, "hover_full": self.hover_full}
                 self.ui.evaluate_js("render(%s)" % json.dumps(payload, ensure_ascii=False))
         except Exception:
             pass
@@ -1163,6 +1205,21 @@ class Api:
         except Exception:
             pass
 
+    def set_opacity(self, pct, hover_full=None):
+        w = self._w
+        w.opacity = max(30, min(100, int(pct or 100)))
+        if hover_full is not None:
+            w.hover_full = bool(hover_full)
+        sh = load_json(SHOW) or {}
+        sh.update(opacity=w.opacity, hover_full=w.hover_full)
+        save_json(SHOW, sh)
+        w.apply_opacity()
+
+    def hover(self, on):
+        w = self._w
+        if w.opacity < 100 and w.hover_full:
+            w.apply_opacity(100 if on else None)
+
     def set_show(self, sh):
         w = self._w
         sh = sh if isinstance(sh, dict) else {}
@@ -1174,7 +1231,7 @@ class Api:
                 w.ai_first.add(k)
                 w.ai_now = True
         w.show = new
-        save_json(SHOW, w.show)
+        save_json(SHOW, dict(w.show, opacity=w.opacity, hover_full=w.hover_full))
         w.ai_kick.set()
         if not w.show["claude"]:
             if w.main and w.main.shown:
