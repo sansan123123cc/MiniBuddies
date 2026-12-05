@@ -99,6 +99,19 @@ class WallpaperController:
 
     def wall_boot(self):
         w = self.wcfg()
+        if w.get("ws_moved") and not w.get("ws_back"):   # 옮겼던 창작마당 배경을 월페이퍼 엔진으로 돌려놓기 (엔진 목록에서 사라져서). 펫은 그 폴더를 그대로 읽음
+            try:
+                n, bad = lib.unmove_workshop(BASE, w.get("folders"))
+                self.ask_log("workshop back: %d back %d failed %s" % (n, len(bad), bad[:5]))
+                if not bad:
+                    w["ws_back"] = True
+                self.save_cfg()
+                if n:
+                    self.usage_note("창작마당 배경 %d개를 월페이퍼 엔진 폴더로 돌려놨어" % n, 8)
+            except Exception as e:
+                self.ask_log("workshop back: %s" % e)
+            self._wall_boot2()
+            return
         if not w.get("ws_moved") and (not w.get("ws_move_tried") or w.get("ws_move_v", 0) < 2):     # 한 번: 창작마당 배경을 펫 안으로 (사용자 요청) · v2: 못 옮긴 건 복사로 다시
             w["ws_move_v"] = 2
             w["ws_move_tried"] = True; self.save_cfg()

@@ -298,6 +298,37 @@ def is_workshop(folder):
     return p.rstrip("\\").endswith("\\workshop\\content\\431960")
 
 
+def unmove_workshop(base, folders):
+    """move_workshop 되돌리기: 펫 폴더로 옮겨 왔던 창작마당 배경(번호 폴더)을 월페이퍼 엔진 폴더로 돌려놓음.
+    같은 드라이브면 이름만 바꿔서 바로 (용량 안 늘어남). 이미 거기 있으면 건너뜀. → (돌려놓은 수, 실패 [(이름, 이유)])"""
+    src_root = my_folder(base)
+    ws = next((f for f in folders or [] if is_workshop(f) and os.path.isdir(f)), None)
+    if not ws:
+        return 0, []
+    back, failed = 0, []
+    for n in sorted(os.listdir(src_root)):
+        src = os.path.join(src_root, n)
+        if not n.isdigit() or not os.path.isfile(os.path.join(src, "project.json")):
+            continue
+        dst = os.path.join(ws, n)
+        if os.path.exists(dst):
+            continue
+        try:
+            try:
+                os.rename(src, dst)
+            except OSError as e:
+                if getattr(e, "winerror", None) == 17 or getattr(e, "errno", None) == 18:   # 다른 드라이브 → 복사 (펫 쪽도 남김)
+                    shutil.copytree(src, dst + ".part")
+                    os.replace(dst + ".part", dst)
+                else:
+                    raise
+            back += 1
+        except Exception as e:
+            shutil.rmtree(dst + ".part", ignore_errors=True)
+            failed.append((n, str(e)))
+    return back, failed
+
+
 def move_workshop(base, folders, progress=None):
     """창작마당(월페이퍼 엔진)에서 받은 배경 폴더들을 펫 배경 폴더로 옮김. 이름(번호) 그대로라 설정은 안 바뀜.
     → (옮긴 수, 건너뛴 수, 실패 [(이름, 이유)])"""

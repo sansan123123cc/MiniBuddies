@@ -137,14 +137,19 @@ def _fetch(base, i, files, get, log):
         return False
 
 
-def pull(base, skip=(), log=print):
+def _have(base, i, dirs=()):
+    """이 PC 에 그 배경이 있나 (내 배경 폴더 + 더한 폴더들 — 창작마당 폴더에 있는 것도 다시 안 받게)"""
+    return any(d and os.path.isdir(os.path.join(d, i)) for d in (base,) + tuple(dirs or ()))
+
+
+def pull(base, skip=(), log=print, dirs=()):
     """저장소에 있고 이 PC에 없는 배경 받기 → 받은 개수"""
     c = conf(base)
     if not c:
         return 0
     n = 0
     for i, files in remote_list(c).items():
-        if i in skip or os.path.isdir(os.path.join(base, i)) or "project.json" not in files:
+        if i in skip or _have(base, i, dirs) or "project.json" not in files:
             continue
         if _fetch(base, i, files, lambda k: _req(c, "GET", "/f/" + urllib.parse.quote(k)), log):
             n += 1
@@ -175,7 +180,7 @@ def pub_set(base, log=print):
     log("cloud public set %d" % len(want))
 
 
-def pull_public(base, skip=(), log=print):
+def pull_public(base, skip=(), log=print, dirs=()):
     """기본 세트(키 없이): 한 번도 안 받은 것만 받음 (받은 뒤 지우면 다시 안 받음) → 받은 개수"""
     def get(path):
         r = urllib.request.Request(PUBLIC_URL + path, headers={"user-agent": "MiniBuddies"})
@@ -194,7 +199,7 @@ def pull_public(base, skip=(), log=print):
     for i, fl in files.items():
         if i in got or i in skip or "project.json" not in fl:
             continue
-        if not os.path.isdir(os.path.join(base, i)):
+        if not _have(base, i, dirs):
             if not _fetch(base, i, fl, lambda k: get("/pub/f/" + urllib.parse.quote(k)), log):
                 continue
             n += 1
@@ -216,7 +221,7 @@ def sync(base, removed=(), log=print, dirs=()):
     """펫 켤 때: .cloud_push.json 올리기 + 없는 것 받기 → (올린 수, 받은 수, 기본 세트 받은 수)"""
     pub = 0
     try:
-        pub = pull_public(base, skip=set(removed), log=log)
+        pub = pull_public(base, skip=set(removed), log=log, dirs=dirs)
     except Exception as e:
         log("cloud public: %s" % e)
     c = conf(base)
@@ -239,5 +244,5 @@ def sync(base, removed=(), log=print, dirs=()):
             json.dump([i for i in want if i not in done], open(pf, "w", encoding="utf-8"))
         except OSError:
             pass
-    got = pull(base, skip=set(removed), log=log)
+    got = pull(base, skip=set(removed), log=log, dirs=dirs)
     return up, got, pub
