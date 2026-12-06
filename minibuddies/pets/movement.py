@@ -557,7 +557,7 @@ class PetMovement:
             touching = getattr(self, "touch_at", None) is not None or getattr(self, "touch_req", False)
             if walk and not touching and random.random() < 0.45:      # 누른 장면이 나오는 동안엔 걷지 않음
                 size = ((self.app.chars.get(self.char) or {}).get("cycle_size") or {}).get("walk", 0.5)
-                wt = int(((self.app.chars.get(self.char) or {}).get("walk_ticks")) or 2)   # 한 장에 몇 틱 (제미니 영상 15장/초 = 4틱 → 실제 속도)
+                wt = float(((self.app.chars.get(self.char) or {}).get("walk_ticks")) or 2)   # 한 장에 몇 틱 (영상 24장/초 = 2.5틱, 15장/초 = 4틱 → 실제 속도)
                 self.vx = random.choice([-1, 1]) * size * self.S / (len(walk) * wt)   # wt틱에 정확히 한 장씩 (장이 고르게 넘어가 버벅이지 않음)
                 self.face = 1 if self.vx > 0 else -1
                 self.set("walk", random.randint(180, 480))
