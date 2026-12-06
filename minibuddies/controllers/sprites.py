@@ -41,14 +41,64 @@ class SpriteCache:
         sprite = self.plugins.sprites.get(frame)
         return sprite.bounds if sprite else self.chars[char]["meta"].get(frame, {})
 
+    # ── 미리 준비: 곧 쓸 그림을 뒤에서 읽고 줄여 둠 (처음 나오는 동작이 그림 읽느라 버벅이지 않게) ──
+    def _frame_path(self, char, f):
+        frame = self.resolve(char, f)
+        sprite = self.plugins.sprites.get(frame)
+        return str(sprite.path) if sprite else os.path.join(self.chars[char]["dir"], f"{frame}.png")
+
+    def prefetch(self, char, frames, S, face, dpr=1.0):
+        """frames 를 화면 크기로 미리 줄여 둠 — 그리는 줄(화면)은 안 막고 뒤 일꾼이 함"""
+        import threading, queue
+        if not hasattr(self, "_pre"):
+            self._pre, self._pre_q, self._pre_set = {}, queue.Queue(), set()
+            threading.Thread(target=self._pre_worker, daemon=True).start()
+        for f in dict.fromkeys(frames):
+            key = (char, f, S, face, dpr)
+            if key in self._spix or key in self._pre or key in self._pre_set:
+                continue
+            if len(self._pre_set) + len(self._pre) > 600:
+                break
+            try:
+                path = self._frame_path(char, f)
+            except Exception:
+                continue
+            self._pre_set.add(key)
+            self._pre_q.put((key, path))
+
+    def _pre_worker(self):
+        from PyQt5.QtGui import QImage
+        while True:
+            key, path = self._pre_q.get()
+            try:
+                char, f, S, face, dpr = key
+                img = QImage(path)
+                if not img.isNull():
+                    px = max(1, int(round(S * dpr)))
+                    img = img.scaled(px, px, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+                    if face < 0:
+                        img = img.mirrored(True, False)
+                    self._pre[key] = img
+            except Exception:
+                pass
+            finally:
+                self._pre_set.discard(key)
+
     def spix(self, f, char, S, face, dpr=1.0):
         """크기·방향에 맞춰 미리 부드럽게 줄여 둔 그림 (그릴 때마다 줄이지 않게)"""
         key = (char, f, S, face, dpr)
         pm = self._spix.get(key)
+        pre = getattr(self, "_pre", None)
         if pm is not None:
             self._spix.move_to_end(key)
+        elif pre is not None and key in pre:              # 뒤에서 미리 줄여 둔 것 → 바로 씀
+            while len(self._spix) > 900 or (len(self._spix) > 8 and _bytes(self._spix) > SPIX_BUDGET):
+                self._spix.popitem(last=False)
+            pm = QPixmap.fromImage(pre.pop(key))
+            pm.setDevicePixelRatio(dpr)
+            self._spix[key] = pm
         else:
-            while len(self._spix) > 700 or (len(self._spix) > 8 and _bytes(self._spix) > SPIX_BUDGET):   # 큰 그림(제미니판 등)은 장수 대신 용량으로
+            while len(self._spix) > 900 or (len(self._spix) > 8 and _bytes(self._spix) > SPIX_BUDGET):   # 큰 그림(제미니판 등)은 장수 대신 용량으로
                 self._spix.popitem(last=False)
             from PyQt5.QtGui import QTransform
             src = self.pix(f, char)

@@ -264,11 +264,16 @@ class PetAnimation:
             nxt = getattr(self, "act_next", None)
             if nxt is None:
                 self.act_next = nxt = self.anim + random.randint(15, 40) * 60
+            pend = getattr(self, "act_pend", None)
+            if pend not in acts:                                        # 다음에 할 동작을 미리 정하고 그림을 뒤에서 준비
+                pend = self.act_pend = random.choice(acts)
+                self.warm(self.cycle(pend) or [], 1)
             if self.anim < nxt:
                 return None
             if (self.anim - getattr(self, "idle_off", 0)) % len(idle_cycle) != 0:     # 시작 자세가 올 때까지 기다림
                 return None
-            self.act_name = random.choice(acts)
+            self.act_name = pend
+            self.act_pend = None
             self.act_at = at = self.anim
         frames = self.cycle(getattr(self, "act_name", "")) or []
         i = self.anim - at
@@ -303,9 +308,25 @@ class PetAnimation:
         return int(getattr(self, "phase", 0.0) / stride) % count
 
     # ── 그리기 ────────────────────────────
+    def warm(self, frames, face=1):
+        """곧 쓸 그림들을 뒤에서 미리 화면 크기로 준비 (큰 그림 캐릭터만)"""
+        try:
+            if frames and int((self.app.chars.get(self.char) or {}).get("cell") or 0) >= 512 or len(frames) > 60:
+                self.app.prefetch(self.char, frames, self.S, face, self.devicePixelRatioF())
+        except Exception:
+            pass
+
     def frame(self):
         st = self.state
         idle_cycle = self.cycle("idle")
+        wk = (self.char, self.S)
+        if getattr(self, "_warmed", None) != wk and idle_cycle:         # 크기·캐릭터가 바뀌면 대기·누르기·걷기 그림을 미리 준비
+            self._warmed = wk
+            self.warm(idle_cycle, 1)
+            self.warm(self.cycle("touch") or [], 1)
+            wl = self.cycle("walk") or []
+            self.warm(wl, 1)
+            self.warm(wl, -1)
         touch = self.touch_frame(idle_cycle)
         if touch is not None:
             self.act_at = None
