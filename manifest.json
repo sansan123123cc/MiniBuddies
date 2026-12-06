@@ -1,6 +1,6 @@
 {
-"build": 29942959,
-"version": "26.12.07.0219",
+"build": 29942987,
+"version": "26.12.07.0247",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -8101,7 +8101,7 @@
 "chars/dorothy_gem/994.png": "23cb893471515edeb01ea3c0b167577746a1a49c81facecb2f17b8cf9277b423",
 "chars/dorothy_gem/996.png": "b817e5d7caf53bd336ac61e0488d9136b929f01d358b46f793506f37a1b06900",
 "chars/dorothy_gem/998.png": "ac81d6705a8e68ab3eb413b819b6bbe8ce9079975c3e9adb72968e99d3b0aa60",
-"chars/dorothy_gem/meta.json": "d22bf57120a24061522dad810e234316e1c63a314eaa0cf6fd35b45a72184f3e",
+"chars/dorothy_gem/meta.json": "d6e6c5e0157880e372581e26cc530d3cc5d8ef71ed03f210d21f501f395b61c9",
 "chars/dorothy_gem/name.txt": "51a22a5cfa434bc32fc262ba8b7ed5ecd5f77e093023bb10e23b501354b8d8a6",
 "chars/dorothy_ld/0.png": "1b415e9cbfb0c86bc27e5cdcacfcc81cdd7b4daa43ed9e3cdfbe455ab19fa4e9",
 "chars/dorothy_ld/1.png": "1b415e9cbfb0c86bc27e5cdcacfcc81cdd7b4daa43ed9e3cdfbe455ab19fa4e9",
@@ -15873,7 +15873,7 @@
 "chars/marian_gem/767.png": "880025150bbf2d69360645727b91a736508da0991a33cc6b385e1bec379e8f81",
 "chars/marian_gem/768.png": "d98cac25a5044a3ad691133b8bc57900f752f78d1e8cba64fc5f1e3888ef50a5",
 "chars/marian_gem/769.png": "140f89e71a3f7125b3cc62be901f83d117cb831c12db1f3b76fbe34b7c39f61f",
-"chars/marian_gem/meta.json": "5c510280bc9bb4008f193a8e40bfbd9931461fcba41149b5bf956bb633f79bc4",
+"chars/marian_gem/meta.json": "1254a889a19f5c4bf6cd7013fb7135afb65d0cebb276f4a9d0d8cc1e48987eef",
 "chars/marian_gem/name.txt": "0e2b02b7eb4c9061ac4866971a1f0c3013aa3da217119507f00a05140b74ac40",
 "chars/marian_ld/0.png": "69b100429022887bf867ae422abc3f2ccb90ef32959faf3e326bf269beda9ddb",
 "chars/marian_ld/1.png": "69b100429022887bf867ae422abc3f2ccb90ef32959faf3e326bf269beda9ddb",
