@@ -1,6 +1,6 @@
 {
-"build": 29942937,
-"version": "26.12.07.0157",
+"build": 29942951,
+"version": "26.12.07.0211",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -24991,7 +24991,7 @@
 "minibuddies/controllers/music.py": "48eeea88e1f6b7aa828a0e3172303a6b8751738763a09ae7ac38e3db12b1572e",
 "minibuddies/controllers/outfits.py": "e6c5aa06dbaa9c96467ee381f1c0a7c0bf75e27ec25f850efa986b5989a031c3",
 "minibuddies/controllers/roster.py": "008bcf23a4ec2bc2c8d1bb57602a37b0ae02c876323a2cbc095ff91f21c32113",
-"minibuddies/controllers/sprites.py": "e79f12ec1530a83ccd0d68b8ae8cf9683ad2827e10cde3b94c6f0fab2dd5cdea",
+"minibuddies/controllers/sprites.py": "d8bdc767aaaede17676a485cab3f46592bf14da0a69d45459785effa60a446d9",
 "minibuddies/controllers/usage.py": "9564e136e4d724ea95d98379fb0aafa924f62398a00a74adc7c14ad057e25f63",
 "minibuddies/controllers/wallpaper.py": "8b22f5ea6f7af8c5a75e9513eabe9a7d45294d8ba856bb9fa8db473133219522",
 "minibuddies/controllers/widgets.py": "fd5da3fe991cec5f067739a80d50bdc3ec2b0fc1f8307f37bf4e9c5c1c4eaef0",
@@ -25010,7 +25010,7 @@
 "minibuddies/features/weather.py": "3c22c425eddef13a0a4f78944dd839b9d76f9bdba6aee313f4a07e881e7a73ac",
 "minibuddies/group_hooks.py": "40717a3e5dc188986aece28b661b0bcac4296751120d7ac2c23658fa6adbf626",
 "minibuddies/pets/__init__.py": "a804ba5ef6fc91071841ad133583ac734cce7018da5a686faf3d7c5d36a7527e",
-"minibuddies/pets/animation.py": "139328d0f7224f53367dbdefcd407381627f2ec11a16327f2ebeaceb728fb9a2",
+"minibuddies/pets/animation.py": "bf769f841e442921d75e8d852e7fe6d15dc58959f81ea51a2695ce937615b82d",
 "minibuddies/pets/buddy.py": "ba85862b339ff4308b5ea3c123c470525afc356e81ab7a9f1ff7ca769cbdb777",
 "minibuddies/pets/input.py": "3a2f746be44283fcdf366c32f74b161c2562c26dc498b5eda07ff51a208f3564",
 "minibuddies/pets/movement.py": "62d3a33fb50137beb0630ed651d04043d6214a57ef5a529f2b3053b0590f901b",

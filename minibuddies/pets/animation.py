@@ -4,7 +4,7 @@ import bisect
 import math
 import os
 import random
-from PyQt5.QtCore import QTimer
+from PyQt5.QtCore import QTimer, QPointF
 from PyQt5.QtGui import QPainter
 from minibuddies.catalog import F, SHOOT_LINES, SUMMON, TICK, voice_filter
 from minibuddies.ui.widgets import Bubble
@@ -411,4 +411,7 @@ class PetAnimation:
                 p.scale(1 - sq * 0.6 - br * 0.3, 1 + sq + br)
                 p.translate(-self.S / 2, -foot)
             face = 1 if self.stay_art() and f not in (self.cycle("walk") or ()) else self.face   # 정면 LD 는 뒤집지 않음 (옆모습 걷기만 방향 따라)
-            p.drawPixmap(0, 0, self.app.spix(f, self.char, self.S, face, self.devicePixelRatioF()))
+            dpr = self.devicePixelRatioF()
+            pm = self.app.spix(f, self.char, self.S, face, dpr)
+            ox, oy = self.app.spos(f, self.char, self.S, face, dpr)
+            p.drawPixmap(QPointF(ox, oy), pm)

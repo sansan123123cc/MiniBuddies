@@ -41,6 +41,31 @@ class SpriteCache:
         sprite = self.plugins.sprites.get(frame)
         return sprite.bounds if sprite else self.chars[char]["meta"].get(frame, {})
 
+    # ── 큰 그림(제미니판 등): 그림 둘레 빈칸을 잘라 보관 → 메모리 40% 쯤, 더 많은 장이 보관에 남음 ──
+    def _crop_rect(self, char, f, px, face):
+        """화면 크기(px)로 줄인 그림에서 실제 그림이 있는 칸 (x, y, w, h) — 작은 캐릭터는 자르지 않음(None)"""
+        try:
+            if int((self.chars.get(char) or {}).get("cell") or 0) < 512:
+                return None
+            b = self.frame_bounds(char, f) or {}
+            l, r, t, btm = b["left"], b["right"], b["top"], b["bottom"]
+        except Exception:
+            return None
+        m = 0.012
+        l, r = max(0.0, l - m), min(1.0, r + m)
+        t, btm = max(0.0, t - m), min(1.0, btm + m)
+        if face < 0:
+            l, r = 1.0 - r, 1.0 - l
+        x0, x1 = int(l * px), min(px, int(r * px + 0.999))
+        y0, y1 = int(t * px), min(px, int(btm * px + 0.999))
+        if x1 - x0 < 2 or y1 - y0 < 2:
+            return None
+        return x0, y0, x1 - x0, y1 - y0
+
+    def spos(self, f, char, S, face, dpr=1.0):
+        """spix 그림을 그릴 자리 (잘라 둔 만큼 옮김)"""
+        return getattr(self, "_soff", {}).get((char, f, S, face, dpr), (0.0, 0.0))
+
     # ── 미리 준비: 곧 쓸 그림을 뒤에서 읽고 줄여 둠 (처음 나오는 동작이 그림 읽느라 버벅이지 않게) ──
     def _frame_path(self, char, f):
         frame = self.resolve(char, f)
@@ -48,28 +73,33 @@ class SpriteCache:
         return str(sprite.path) if sprite else os.path.join(self.chars[char]["dir"], f"{frame}.png")
 
     def prefetch(self, char, frames, S, face, dpr=1.0):
-        """frames 를 화면 크기로 미리 줄여 둠 — 그리는 줄(화면)은 안 막고 뒤 일꾼이 함"""
+        """frames 를 화면 크기로 미리 줄여 둠 — 보관 한도 안에서만, 뒤 일꾼이 천천히"""
         import threading, queue
         if not hasattr(self, "_pre"):
             self._pre, self._pre_q, self._pre_set = {}, queue.Queue(), set()
             threading.Thread(target=self._pre_worker, daemon=True).start()
+        px = max(1, int(round(S * dpr)))
+        room = SPIX_BUDGET - _bytes(self._spix) - sum(im.width() * im.height() * 4 for im in list(self._pre.values()))
         for f in dict.fromkeys(frames):
             key = (char, f, S, face, dpr)
             if key in self._spix or key in self._pre or key in self._pre_set:
                 continue
-            if len(self._pre_set) + len(self._pre) > 600:
+            rc = self._crop_rect(char, f, px, face)
+            room -= (rc[2] * rc[3] if rc else px * px) * 4
+            if room < SPIX_BUDGET * 0.1 or len(self._pre_set) + len(self._pre) > 400:   # 한도를 넘겨 가며 미리 읽지 않음
                 break
             try:
                 path = self._frame_path(char, f)
             except Exception:
                 continue
             self._pre_set.add(key)
-            self._pre_q.put((key, path))
+            self._pre_q.put((key, path, rc))
 
     def _pre_worker(self):
+        import time
         from PyQt5.QtGui import QImage
         while True:
-            key, path = self._pre_q.get()
+            key, path, rc = self._pre_q.get()
             try:
                 char, f, S, face, dpr = key
                 img = QImage(path)
@@ -78,36 +108,47 @@ class SpriteCache:
                     img = img.scaled(px, px, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
                     if face < 0:
                         img = img.mirrored(True, False)
+                    if rc:
+                        img = img.copy(*rc)
                     self._pre[key] = img
             except Exception:
                 pass
             finally:
                 self._pre_set.discard(key)
+            time.sleep(0.004)                       # 그리는 줄(화면)이 끼어들 틈을 줌
 
     def spix(self, f, char, S, face, dpr=1.0):
-        """크기·방향에 맞춰 미리 부드럽게 줄여 둔 그림 (그릴 때마다 줄이지 않게)"""
+        """크기·방향에 맞춰 미리 부드럽게 줄여 둔 그림 (그릴 때마다 줄이지 않게) · 큰 그림은 빈 둘레를 잘라 둠(spos)"""
         key = (char, f, S, face, dpr)
         pm = self._spix.get(key)
-        pre = getattr(self, "_pre", None)
         if pm is not None:
             self._spix.move_to_end(key)
-        elif pre is not None and key in pre:              # 뒤에서 미리 줄여 둔 것 → 바로 씀
-            while len(self._spix) > 900 or (len(self._spix) > 8 and _bytes(self._spix) > SPIX_BUDGET):
-                self._spix.popitem(last=False)
-            pm = QPixmap.fromImage(pre.pop(key))
-            pm.setDevicePixelRatio(dpr)
-            self._spix[key] = pm
+            return pm
+        if not hasattr(self, "_soff"):
+            self._soff = {}
+        while len(self._spix) > 1500 or (len(self._spix) > 8 and _bytes(self._spix) > SPIX_BUDGET):   # 큰 그림은 장수 대신 용량으로
+            old, _ = self._spix.popitem(last=False)
+            self._soff.pop(old, None)
+        px = max(1, int(round(S * dpr)))
+        rc = self._crop_rect(char, f, px, face)
+        pre = getattr(self, "_pre", None)
+        img = pre.pop(key, None) if pre is not None else None
+        if img is not None:                         # 뒤에서 미리 줄여 둔 것 → 바로 씀
+            pm = QPixmap.fromImage(img)
         else:
-            while len(self._spix) > 900 or (len(self._spix) > 8 and _bytes(self._spix) > SPIX_BUDGET):   # 큰 그림(제미니판 등)은 장수 대신 용량으로
-                self._spix.popitem(last=False)
             from PyQt5.QtGui import QTransform
             src = self.pix(f, char)
-            px = max(1, int(round(S * dpr)))
             pm = src.scaled(px, px, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
             if face < 0:
                 pm = pm.transformed(QTransform().scale(-1, 1))
-            pm.setDevicePixelRatio(dpr)
-            self._spix[key] = pm
+            if rc:
+                pm = pm.copy(*rc)
+        pm.setDevicePixelRatio(dpr)
+        self._spix[key] = pm
+        if rc:
+            self._soff[key] = (rc[0] / dpr, rc[1] / dpr)
+        else:
+            self._soff.pop(key, None)
         return pm
 
     def pix(self, f, char):
