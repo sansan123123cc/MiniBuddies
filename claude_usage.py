@@ -406,8 +406,8 @@ def cf_fetch(acct, token):
                     b += n
                 else:
                     a += n
-            rows.append(cf_row("R2 쓰기(A)", a, 1e6, CF_MON))
-            rows.append(cf_row("R2 읽기(B)", b, 1e7, CF_MON))
+            rows.append(cf_row("R2 쓰기", a, 1e6, CF_MON))
+            rows.append(cf_row("R2 읽기", b, 1e7, CF_MON))
         return [r for r in rows if r], "", acct
     except CFAuth:
         e = CF_ERR["msg"].lower()
@@ -619,7 +619,7 @@ class ClaudeSession:
 UI_HTML = """<!doctype html><html><head><meta charset="utf-8"><style>
 :root{--bg:rgba(255,247,250,.97);--fg:#4a3a44;--sub:#9a8592;--bar:#eadde4;--ok:#5b8def;--warn:#f0a030;--hot:#e5484d;--pk:#d0588a;--ln:#f3c6d8}
 *{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;overflow:hidden;background:#FFF7FA;font:13px 'Malgun Gothic',sans-serif;color:var(--fg)}
-#p{margin:0;background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:8px 12px 8px;display:flex;flex-direction:column;gap:8px}
+#p{max-height:100vh;overflow-y:auto;margin:0;background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:8px 12px 8px;display:flex;flex-direction:column;gap:8px}
 #h{display:flex;align-items:center;gap:5px;color:var(--sub);font-size:11px}
 #h span{flex:1}
 button{white-space:nowrap;flex:none;border:0;background:#fbe3ee;color:#b0476f;border-radius:7px;padding:2px 7px;font:12px 'Malgun Gothic',sans-serif;cursor:pointer}
@@ -716,7 +716,8 @@ function cfHtml(a,i,n){
     h+='<button class="ic" title="계정 삭제" onclick="UI.cdel=\\''+a.id+'\\';UI.cren=null;paint()">🗑</button></div>';
   }
   if(UI.cdel===a.id)h+='<div class="ask"><div class="s" style="color:#a0474b">「'+esc(nm)+'」 계정을 지울까요? 저장한 토큰도 같이 지워져요.</div><div class="t"><button class="del" onclick="UI.cdel=null;pywebview.api.cf_delete('+q+')">삭제</button><button class="no" onclick="cancel()">취소</button></div></div>';
-  rows.forEach(function(r){var p=r.pct;h+=bar(r.label,esc(r.val)+' <b>'+p+'%</b>',Math.min(100,p),p>=95?'var(--hot)':p>=80?'var(--warn)':'',r.reset)});
+  rows.forEach(function(r){var p=r.pct;h+='<div title="'+esc(r.reset||'')+'">'+bar(r.label+(r.reset_kind==='day'?' · 오늘':/한 달/.test(r.reset||'')?' · 이번 달':''),esc(r.val)+' <b>'+p+'%</b>',Math.min(100,p),p>=95?'var(--hot)':p>=80?'var(--warn)':'','')+'</div>'});
+  if(rows.length)h+='<div class="s">오늘 = 매일 오전 9시 · 이번 달 = 매달 1일 초기화 · 저장 용량은 넘으면 요금</div>';
   if(!rows.length)h+='<div class="s">'+esc(a.status||'읽는 중…')+'</div>';
   else if(a.status)h+='<div class="warn">'+esc(a.status)+'</div>';
   if(!a.acct||/계정 ID|이 계정을 못/.test(a.status||''))h+='<div class="row"><input id="ca_'+a.id+'" class="tx" placeholder="계정 ID (32글자)" value="'+esc(a.acct||'')+'"><button onclick="var v=document.getElementById(\\'ca_'+a.id+'\\').value.trim();if(v)pywebview.api.cf_acct('+q+',v)">저장</button></div>';
@@ -1674,7 +1675,15 @@ class Api:
     def fit(self, h):
         """화면 내용 높이에 맞춰 창 크기 조절 (켠 항목·줄 수에 따라 달라짐)"""
         try:
-            h = max(60, min(1000, int(h)))
+            cap = 1000
+            try:                                    # 화면(작업 표시줄 뺀) 높이보다 크면 창 안에서 스크롤
+                import ctypes, ctypes.wintypes as wt
+                r = wt.RECT()
+                if ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0):
+                    cap = min(cap, r.bottom - r.top - 16)
+            except Exception:
+                pass
+            h = max(60, min(cap, int(h)))
             if getattr(self._w, "_h", None) != h:
                 self._w._h = h
                 self._w.ui.resize(270, h)
