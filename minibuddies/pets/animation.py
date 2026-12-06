@@ -207,6 +207,8 @@ class PetAnimation:
             return tc[i]
         self.touch_at = None
         self.idle_off = self.anim                                   # 끝나면 대기 동작을 첫 장부터
+        self.act_at = None                                          # 눌린 동작 끝나자마자 비슷한 혼자 동작이 또 나와서 '연속 재생'처럼 보이지 않게
+        self.act_next = self.anim + random.randint(20, 50) * 60
         return None
 
     def act_frame(self, idle_cycle):
