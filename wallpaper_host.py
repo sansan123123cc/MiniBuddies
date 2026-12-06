@@ -496,7 +496,7 @@ class Host:
         else:
             self.off("*span*", refresh=False)
         slot = self.window(mon, rect)
-        if not slot["ready"].wait(8):
+        if not slot["ready"].wait(20 if retry else 35):     # 펫 켜질 때는 다른 일(그림 읽기 등)로 느려서 창 뜨는 데 8초 넘게 걸리기도 함
             log(f"set {mon} 창이 안 떠서 다시")
             self.drop(mon)
             if retry:

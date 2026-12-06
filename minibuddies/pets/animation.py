@@ -182,10 +182,48 @@ class PetAnimation:
             return True
         return False
 
+    def toggle_info(self):
+        """meta.json "touch_toggle": {"on": n, "hold": [a, b]} — 누르면 변신해서 그대로 있다가, 다시 누르면 거꾸로 돌아옴 (도로시 제미니)"""
+        return (self.app.chars.get(self.char) or {}).get("touch_toggle")
+
+    def toggle_frame(self, tc):
+        tg = self.toggle_info()
+        uniq = list(dict.fromkeys(tc))
+        ticks = max(1, round(len(tc) / max(1, len(uniq))))
+        on = min(int(tg.get("on", len(uniq) // 3)), len(uniq) - 1)
+        seq = [f for f in uniq[:on + 1] for _ in range(ticks)]
+        at = getattr(self, "touch_at", None)
+        if at is not None:
+            i = self.anim - at
+            back = getattr(self, "touch_back", False)
+            if 0 <= i < len(seq):
+                return seq[::-1][i] if back else seq[i]
+            self.touch_at = None
+            self.tf = not back                                       # 변신 끝 → 변신 상태 유지 / 되돌리기 끝 → 원래대로
+            self.idle_off = self.anim
+            self.act_at = None
+            self.act_next = self.anim + random.randint(20, 50) * 60
+        if getattr(self, "tf", False):                               # 변신한 채로: 변신 장면의 가만히 있는 부분을 앞뒤로 천천히
+            a, b = (tg.get("hold") or [on, on])[:2]
+            a, b = max(0, min(a, len(uniq) - 1)), max(0, min(b, len(uniq) - 1))
+            n = max(1, b - a)
+            k = (self.anim // (ticks * 2)) % (2 * n)
+            return uniq[a + (k if k <= n else 2 * n - k)]
+        return None
+
     def touch_frame(self, idle_cycle):
         tc = self.cycle("touch")
         if not tc:
             return None
+        if self.toggle_info():
+            if getattr(self, "touch_req", False):
+                self.touch_req = False
+                self.touch_back = bool(getattr(self, "tf", False))
+                self.tf = False if self.touch_back else getattr(self, "tf", False)
+                self.touch_at = self.anim
+                if self.touch_back:
+                    self.tf = True                                   # 되돌리는 중에도 끝날 때까지는 변신 상태로 침
+            return self.toggle_frame(tc)
         if getattr(self, "touch_req", False):
             rest = int((self.app.chars.get(self.char) or {}).get("touch_rest") or 0)
             k = (self.anim - getattr(self, "idle_off", 0)) % (len(idle_cycle) if idle_cycle else 1)
@@ -216,7 +254,7 @@ class PetAnimation:
         대기 동작이 첫 장(시작 자세)으로 돌아왔을 때 이어 붙이고, 끝나면 대기 동작을 첫 장부터 → 끊김 없이 이어짐"""
         rec = self.app.chars.get(self.char) or {}
         acts = [k for k in (rec.get("cycles") or {}) if k.startswith("act")]
-        if not acts or not idle_cycle or self.drag is not None:
+        if not acts or not idle_cycle or self.drag is not None or getattr(self, "tf", False) or getattr(self, "touch_at", None) is not None:
             self.act_at = None
             return None
         at = getattr(self, "act_at", None)

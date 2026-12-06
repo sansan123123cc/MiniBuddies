@@ -76,7 +76,7 @@ class PetMovement:
             return
         if self.state not in ("idle", "walk") and self.stay_art():   # LD: 대기·걷기 말고는 하지 않음 (단체 놀이 등이 직접 바꿔도 바닥에 바로 세움)
             self.ld_settle()
-        if self.state in ("walk", "run") and (getattr(self, "act_at", None) is not None or (self.stay_art() and (
+        if self.state in ("walk", "run") and (getattr(self, "act_at", None) is not None or getattr(self, "tf", False) or (self.stay_art() and (
                 getattr(self, "touch_at", None) is not None or getattr(self, "touch_req", False)))):
             self.vx = 0; self.set("idle", 240)      # 누른 동작·혼자 하는 동작(갸웃 등) 중엔 제자리 (미끄러지지 않게)
         if self.state == "tower":               # 인간 탑: 앱이 위치를 정함
