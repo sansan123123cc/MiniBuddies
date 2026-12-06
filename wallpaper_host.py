@@ -745,7 +745,10 @@ def main():
                           "--disable-features=msSmartScreenProtection,CalculateNativeWinOcclusion "
                           "--disable-backgrounding-occluded-windows --disable-renderer-backgrounding "
                           "--disable-background-media-suspend --disable-background-timer-throttling "
-                          "--enable-features=PlatformHEVCDecoderSupport")
+                          "--enable-features=PlatformHEVCDecoderSupport "
+                          # 메모리: 모니터마다 따로 뜨던 그리기 프로그램을 하나로 (배경은 모니터마다 그대로 다르게 틀 수 있음)
+                          "--renderer-process-limit=1 --disable-extensions --disable-component-update --disable-sync "
+                          "--disable-background-networking")
     _sweep_others("wallpaper_host.py")              # 예전 펫이 남긴 재생기가 있으면 정리 (끄기가 안 먹던 원인)
     import webview
     h = Host(webview)
