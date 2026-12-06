@@ -31,6 +31,10 @@ COLORS = ["#5b8def", "#e0679a", "#2fb380", "#f09a30", "#8b6cf0", "#1fb5c9", "#c9
 MAIN = "main"
 NAI_ACCTS = os.path.join(DATA, "nai_accounts.json")   # NovelAI 계정 목록 [{id, name, color}]
 NAI_TOK_DIR = os.path.join(DATA, "nai_tokens")         # 추가 NovelAI 계정 토큰 (<id>.txt)
+CF_ACCTS = os.path.join(DATA, "cf_accounts.json")      # Cloudflare 계정 목록 [{id, name, color, acct}]
+CF_TOK_DIR = os.path.join(DATA, "cf_tokens")           # Cloudflare '분석 읽기' API 토큰 (<id>.txt) — 이 PC 에만 저장
+CF_API = "https://api.cloudflare.com/client/v4"
+CF_EVERY = 600                   # 클라우드플레어는 10분마다
 try:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from usage_browser import RealBrowser, SITES as AI_SITES
@@ -206,6 +210,198 @@ def nai_fetch(token):
         except Exception:
             pass
     return None, last
+
+
+# ── Cloudflare 무료 한도 사용량 (GraphQL 분석 API, 'Account Analytics 읽기' 토큰) ──
+CF_DAY = "하루 한도 · 매일 오전 9시 초기화"
+CF_MON = "한 달 한도 · 매달 1일 오전 9시 초기화"
+
+
+def cf_tok_path(aid):
+    return os.path.join(CF_TOK_DIR, re.sub(r"[^A-Za-z0-9_-]", "", aid) + ".txt")
+
+
+def cf_token(aid):
+    try:
+        with open(cf_tok_path(aid), encoding="utf-8") as f:
+            return f.read().strip()
+    except Exception:
+        return ""
+
+
+def set_cf_token(aid, tok):
+    p = cf_tok_path(aid)
+    try:
+        if tok:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(tok)
+        elif os.path.exists(p):
+            os.remove(p)
+    except Exception:
+        pass
+
+
+def load_cf_accounts():
+    a = load_json(CF_ACCTS)
+    lst = a.get("list") if isinstance(a, dict) else None
+    out, seen = [], set()
+    for i, x in enumerate(lst if isinstance(lst, list) else []):
+        if not isinstance(x, dict) or not x.get("id") or x["id"] in seen:
+            continue
+        seen.add(x["id"])
+        out.append({"id": str(x["id"]), "name": str(x.get("name") or "")[:16], "acct": str(x.get("acct") or "")[:64],
+                    "color": x.get("color") if x.get("color") in COLORS else COLORS[(i + 3) % len(COLORS)]})
+    return out
+
+
+class CFAuth(Exception):
+    pass
+
+
+def cf_req(token, path, body=None):
+    import urllib.request, urllib.error
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(CF_API + path, data=data, headers={
+        "Authorization": "Bearer " + token, "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0 (DesktopPet usage widget)"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            raise CFAuth()
+        raise
+
+
+def cf_account_id(token):
+    """계정 ID 를 안 넣었으면 토큰으로 볼 수 있는 첫 계정"""
+    try:
+        j = cf_req(token, "/accounts?per_page=5")
+        for a in j.get("result") or []:
+            if a.get("id"):
+                return a["id"]
+    except Exception:
+        pass
+    return ""
+
+
+def cf_q(token, acct, ds, fields, start, end, extra=""):
+    """한 데이터셋 묻기 — 필터 이름이 데이터셋마다 달라서(datetime/date) 차례로 시도. 못 읽으면 None"""
+    tries = [("datetime_geq", "datetime_leq", start.strftime("%Y-%m-%dT%H:%M:%SZ"), end.strftime("%Y-%m-%dT%H:%M:%SZ")),
+             ("date_geq", "date_leq", start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"))]
+    for a, b, s, e in tries:
+        q = ('query{viewer{accounts(filter:{accountTag:"%s"}){%s(limit:10000,filter:{%s:"%s",%s:"%s"}%s){%s}}}}'
+             % (acct, ds, a, s, b, e, extra, fields))
+        try:
+            j = cf_req(token, "/graphql", {"query": q})
+        except CFAuth:
+            raise
+        except Exception:
+            return None
+        if j.get("errors"):
+            msg = json.dumps(j["errors"])[:300].lower()
+            if "authz" in msg or "not authorized" in msg or "permission" in msg:
+                if ds in ("workersInvocationsAdaptive",):
+                    raise CFAuth()
+                return None
+            continue
+        try:
+            return j["data"]["viewer"]["accounts"][0][ds] or []
+        except Exception:
+            return []
+    return None
+
+
+def cf_num(v, unit=""):
+    v = float(v or 0)
+    if unit == "B":
+        for u, k in (("GB", 1e9), ("MB", 1e6), ("KB", 1e3)):
+            if v >= k:
+                return ("%.1f" % (v / k)).rstrip("0").rstrip(".") + u
+        return "%dB" % v
+    if v >= 1e8:
+        return ("%.1f" % (v / 1e8)).rstrip("0").rstrip(".") + "억"
+    if v >= 1e4:
+        return ("%.1f" % (v / 1e4)).rstrip("0").rstrip(".") + "만"
+    return "{:,}".format(int(v))
+
+
+def cf_row(label, used, limit, reset, unit="", always=False):
+    if not used and not always:
+        return None
+    pct = int(round(100.0 * float(used or 0) / limit)) if limit else 0
+    return {"label": label, "pct": pct, "reset_kind": "day" if reset == CF_DAY else "", "val": "%s/%s" % (cf_num(used, unit), cf_num(limit, unit)), "reset": reset}
+
+
+def cf_fetch(acct, token):
+    """→ (rows, 상태 글자, 계정ID). 무료 한도 대비 사용량 — 하루 한도(오늘)·한 달 한도(이번 달)·저장 용량"""
+    now = datetime.datetime.utcnow().replace(microsecond=0)
+    day = now.replace(hour=0, minute=0, second=0)
+    mon = day.replace(day=1)
+    try:
+        if not acct:
+            acct = cf_account_id(token)
+            if not acct:
+                return [], "계정 ID 를 찾지 못했어요 — 계정 ID 도 같이 넣어 주세요", ""
+        sm = lambda rs, k: sum(float((r.get("sum") or {}).get(k) or 0) for r in (rs or []))
+        rows = []
+        w = cf_q(token, acct, "workersInvocationsAdaptive", "sum{requests}", day, now)
+        p = cf_q(token, acct, "pagesFunctionsInvocationsAdaptiveGroups", "sum{requests}", day, now)
+        if w is None and p is None:
+            return [], "분석 정보를 못 읽었어요 — 토큰 권한(계정 분석 읽기)을 확인해 주세요", acct
+        rows.append(cf_row("Workers 요청", sm(w, "requests") + sm(p, "requests"), 100000, CF_DAY, always=True))
+        kv = cf_q(token, acct, "kvOperationsAdaptiveGroups", "sum{requests}dimensions{actionType}", day, now)
+        if kv:
+            by = {}
+            for r in kv:
+                t = ((r.get("dimensions") or {}).get("actionType") or "").lower()
+                by[t] = by.get(t, 0) + float((r.get("sum") or {}).get("requests") or 0)
+            rows.append(cf_row("KV 읽기", by.get("read", 0), 100000, CF_DAY))
+            rows.append(cf_row("KV 쓰기", by.get("write", 0), 1000, CF_DAY))
+            rows.append(cf_row("KV 지우기", by.get("delete", 0), 1000, CF_DAY))
+            rows.append(cf_row("KV 목록", by.get("list", 0), 1000, CF_DAY))
+        d1 = cf_q(token, acct, "d1AnalyticsAdaptiveGroups", "sum{rowsRead rowsWritten}", day, now)
+        if d1:
+            rows.append(cf_row("D1 읽은 줄", sm(d1, "rowsRead"), 5000000, CF_DAY))
+            rows.append(cf_row("D1 쓴 줄", sm(d1, "rowsWritten"), 100000, CF_DAY))
+        d1s = cf_q(token, acct, "d1StorageAdaptiveGroups", "max{databaseSizeBytes}dimensions{databaseId}", now - datetime.timedelta(days=2), now)
+        if d1s:
+            by = {}
+            for r in d1s:
+                k = (r.get("dimensions") or {}).get("databaseId")
+                by[k] = max(by.get(k, 0), float((r.get("max") or {}).get("databaseSizeBytes") or 0))
+            rows.append(cf_row("D1 저장 용량", sum(by.values()), 5e9, "저장 한도", "B"))
+        do = cf_q(token, acct, "durableObjectsInvocationsAdaptiveGroups", "sum{requests}", day, now)
+        rows.append(cf_row("DO 요청", sm(do, "requests"), 100000, CF_DAY))
+        r2s = cf_q(token, acct, "r2StorageAdaptiveGroups", "max{payloadSize metadataSize}dimensions{bucketName}",
+                   now - datetime.timedelta(days=2), now)
+        if r2s is not None:
+            by = {}
+            for r in r2s:
+                k = (r.get("dimensions") or {}).get("bucketName")
+                m = r.get("max") or {}
+                by[k] = max(by.get(k, 0), float(m.get("payloadSize") or 0) + float(m.get("metadataSize") or 0))
+            rows.append(cf_row("R2 저장 용량", sum(by.values()), 10e9, "저장 한도 · 넘으면 그만큼 요금", "B", always=bool(r2s)))
+        r2o = cf_q(token, acct, "r2OperationsAdaptiveGroups", "sum{requests}dimensions{actionType}", mon, now)
+        if r2o:
+            a = b = 0.0
+            for r in r2o:
+                t = (r.get("dimensions") or {}).get("actionType") or ""
+                n = float((r.get("sum") or {}).get("requests") or 0)
+                if t.startswith(("Delete", "Abort")):
+                    continue
+                if t.startswith(("Get", "Head")) or t == "UsageSummary":
+                    b += n
+                else:
+                    a += n
+            rows.append(cf_row("R2 쓰기(A)", a, 1e6, CF_MON))
+            rows.append(cf_row("R2 읽기(B)", b, 1e7, CF_MON))
+        return [r for r in rows if r], "", acct
+    except CFAuth:
+        return [], "토큰이 맞지 않아요 — '계정 분석 읽기' 권한 토큰을 다시 넣어 주세요", acct
+    except Exception:
+        return [], "Cloudflare 에 연결을 못 했어요", acct
 
 
 def parse(text):
@@ -453,6 +649,7 @@ input.tx{flex:1;min-width:0;border:1px solid var(--ln);border-radius:6px;padding
 <label><input type="checkbox" id="on" onchange="setShow('nai',this.checked)">NovelAI 사용량</label>
 <label><input type="checkbox" id="og" onchange="setShow('gpt',this.checked)">ChatGPT 사용량 <span class="s">(크롬 필요)</span></label>
 <label><input type="checkbox" id="om" onchange="setShow('gem',this.checked)">Gemini 사용량 <span class="s">(크롬 필요)</span></label>
+<label><input type="checkbox" id="of" onchange="setShow('cf',this.checked)">Cloudflare 무료 한도</label>
 <div class="s" style="margin-top:6px">창 진하기 <b id="opv">100%</b></div>
 <input type="range" id="op" min="30" max="100" step="5" value="100" style="width:100%" oninput="opSet(this.value,false)" onchange="opSet(this.value,true)">
 <label><input type="checkbox" id="oh" checked onchange="opSet(document.getElementById('op').value,true)">마우스를 올리면 잠깐 진하게</label></div>
@@ -464,10 +661,16 @@ input.tx{flex:1;min-width:0;border:1px solid var(--ln);border-radius:6px;padding
 <div class="row"><input class="tx" id="nat" type="password" placeholder="pst-… 영구 API 토큰"><button onclick="naddGo()">추가</button><button class="no" onclick="naddOpen(false)">취소</button></div>
 <div class="s">토큰: NovelAI → 설정(⚙) → Account → Get Persistent API Token</div></div>
 <div id="nai" class="col"></div></div>
+<div class="sec" id="sf"><div class="st"><span class="tt" onclick="tog('sf')" title="눌러서 접기/펴기"><i id="ar_sf">▾</i>Cloudflare 무료 한도<em id="sm_sf"></em></span><button onclick="caddOpen()" title="Cloudflare 계정 추가 (분석 읽기 토큰으로)">＋ 계정</button></div>
+<div id="cadd" class="col" hidden><div class="row"><input class="tx" id="can" maxlength="16" placeholder="이 계정 이름 (예: 챗봇·펫)"></div>
+<div class="row"><input class="tx" id="caa" placeholder="계정 ID (비워 두면 토큰으로 찾아요)"></div>
+<div class="row"><input class="tx" id="cat" type="password" placeholder="API 토큰"><button onclick="caddGo()">추가</button><button class="no" onclick="caddOpen(false)">취소</button></div>
+<div class="s">토큰: Cloudflare → 내 프로필 → API 토큰 → 토큰 만들기 → 사용자 지정 토큰 → 권한 <b>계정 · 계정 분석 · 읽기</b></div></div>
+<div id="cf" class="col"></div></div>
 <div class="sec" id="sx"><div class="st"><span class="tt" onclick="tog('sx')" title="눌러서 접기/펴기"><i id="ar_sx">▾</i>ChatGPT · Gemini<em id="sm_sx"></em></span></div><div id="ai" class="col"></div></div>
 <div id="f"></div></div>
 <script>
-var D={},SH={claude:true,nai:true,gpt:false,gem:false},UI={del:null,ren:null,ndel:null,nren:null};
+var D={},SH={claude:true,nai:true,gpt:false,gem:false,cf:true},UI={del:null,ren:null,ndel:null,nren:null,cdel:null,cren:null};
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function bar(label,val,pct,c,sub){return '<div class="r"><div class="t"><b>'+esc(label)+'</b><span>'+val+'</span></div><div class="k"><i style="width:'+pct+'%'+(c?';background:'+c:'')+'"></i></div>'+(sub?'<div class="s">'+esc(sub)+'</div>':'')+'</div>'}
 function fit(){setTimeout(function(){try{pywebview.api.fit(Math.ceil(document.getElementById('p').getBoundingClientRect().height)+2)}catch(e){}},30)}
@@ -477,12 +680,41 @@ function pc(rows){return (rows&&rows.length)?rows[0].pct+'%':'–'}
 function sums(d){var a=(d.accounts||[]).map(function(x){return pc(x.rows)}).join(' · ');
   var n=(d.nais||[]).map(function(x){return (x.need_login||x.pct==null)?'–':x.pct+'% 남음'}).join(' · ');
   var ai=d.ai||{},x=[];if(SH.gpt)x.push('GPT '+pc(ai.gpt&&ai.gpt.rows));if(SH.gem)x.push('Gemini '+pc(ai.gem&&ai.gem.rows));
-  return {sc:a,sn:n,sx:x.join(' · ')}}
+  var f=(d.cfs||[]).map(function(x){var m=null;(x.rows||[]).forEach(function(r){if(m==null||r.pct>m)m=r.pct});return m==null?'–':'최고 '+m+'%'}).join(' · ');
+  return {sc:a,sn:n,sx:x.join(' · '),sf:f}}
 function opSet(v,save){document.getElementById('opv').textContent=v+'%';try{pywebview.api.set_opacity(parseInt(v),document.getElementById('oh').checked)}catch(e){}}
 document.addEventListener('mouseenter',function(){try{pywebview.api.hover(true)}catch(e){}});
 document.addEventListener('mouseleave',function(){try{pywebview.api.hover(false)}catch(e){}});
 function togSet(){var e=document.getElementById('set');e.hidden=!e.hidden;fit()}
-function setShow(k,on){SH[k]=on;if(!SH.claude&&!SH.nai&&!SH.gpt&&!SH.gem){SH.claude=true}D.show={claude:SH.claude,nai:SH.nai,gpt:SH.gpt,gem:SH.gem};pywebview.api.set_show(D.show);paint()}
+function setShow(k,on){SH[k]=on;if(!SH.claude&&!SH.nai&&!SH.gpt&&!SH.gem&&!SH.cf){SH.claude=true}D.show={claude:SH.claude,nai:SH.nai,gpt:SH.gpt,gem:SH.gem,cf:SH.cf};pywebview.api.set_show(D.show);paint()}
+function caddOpen(on){var e=document.getElementById('cadd');e.hidden=(on===false)?true:!e.hidden;if(!e.hidden){['can','caa','cat'].forEach(function(i){document.getElementById(i).value=''});document.getElementById('can').focus()}fit()}
+function caddGo(){var n=document.getElementById('can'),c=document.getElementById('caa'),t=document.getElementById('cat');if(!(t.value||'').trim()){t.focus();return}
+  pywebview.api.cf_add((n.value||'').trim(),(c.value||'').trim(),(t.value||'').trim());n.value=c.value=t.value='';document.getElementById('cadd').hidden=true;fit()}
+function cfTok(id){var i=document.getElementById('ct_'+id);var v=(i&&i.value||'').trim();if(!v)return;i.value='';pywebview.api.cf_token(id,v)}
+function cfHtml(a,i,n){
+  var nm=a.name||('계정 '+(i+1)),q="\\'"+a.id+"\\'",rows=a.rows||[],h='<div class="acc" style="--c:'+a.color+'"><div class="ah">';
+  h+='<button class="dot" title="색 바꾸기" onclick="pywebview.api.cf_color('+q+')"></button>';
+  if(UI.cren===a.id){
+    h+='<input class="tx" id="crn" maxlength="16" value="'+esc(a.name)+'" placeholder="계정 '+(i+1)+'" onkeydown="if(event.key===\\'Enter\\'){pywebview.api.cf_rename('+q+',this.value.trim());UI.cren=null}if(event.key===\\'Escape\\')cancel()"><button onclick="pywebview.api.cf_rename('+q+',document.getElementById(\\'crn\\').value.trim());UI.cren=null">저장</button><button class="no" onclick="cancel()">취소</button></div>';
+  }else{
+    h+='<span class="tag">'+(n>1?'<span class="no2">'+(i+1)+'</span>':'')+'<u title="'+esc(nm)+'">'+esc(nm)+'</u></span>';
+    h+='<button class="ic" title="이름 바꾸기" onclick="UI.cren=\\''+a.id+'\\';UI.cdel=null;paint()">✎</button>';
+    h+='<button class="ic" title="계정 삭제" onclick="UI.cdel=\\''+a.id+'\\';UI.cren=null;paint()">🗑</button></div>';
+  }
+  if(UI.cdel===a.id)h+='<div class="ask"><div class="s" style="color:#a0474b">「'+esc(nm)+'」 계정을 지울까요? 저장한 토큰도 같이 지워져요.</div><div class="t"><button class="del" onclick="UI.cdel=null;pywebview.api.cf_delete('+q+')">삭제</button><button class="no" onclick="cancel()">취소</button></div></div>';
+  rows.forEach(function(r){var p=r.pct;h+=bar(r.label,esc(r.val)+' <b>'+p+'%</b>',Math.min(100,p),p>=95?'var(--hot)':p>=80?'var(--warn)':'',r.reset)});
+  if(!rows.length)h+='<div class="s">'+esc(a.status||'읽는 중…')+'</div>';
+  else if(a.status)h+='<div class="warn">'+esc(a.status)+'</div>';
+  if(a.need||!a.tok)h+='<div class="row"><input id="ct_'+a.id+'" class="tx" type="password" placeholder="API 토큰 다시 붙여넣기" onkeydown="if(event.key===\\'Enter\\')cfTok('+q+')"><button onclick="cfTok('+q+')">저장</button></div>';
+  if(a.time)h+='<div class="s" style="text-align:right;margin-top:-3px">갱신 '+esc(a.time)+' · 10분마다</div>';
+  return h+'</div>';
+}
+function renderCf(list){
+  var x=document.activeElement;if(x&&/^(ct_|crn|can|caa|cat)/.test(x.id||'')&&x.value)return;
+  list=list||[];var h='';list.forEach(function(a,i){h+=cfHtml(a,i,list.length)});
+  if(!list.length)h='<div class="s">＋ 계정으로 추가하면 Workers·R2·KV·D1 무료 한도를 몇 % 썼는지 보여 줘요. 80% 넘으면 펫이 알려 줘요.</div>';
+  document.getElementById('cf').innerHTML=h;
+}
 function naddOpen(on){var e=document.getElementById('nadd');e.hidden=(on===false)?true:!e.hidden;if(!e.hidden){document.getElementById('nan').value='';document.getElementById('nat').value='';document.getElementById('nan').focus()}fit()}
 function naddGo(){var n=document.getElementById('nan'),t=document.getElementById('nat');pywebview.api.nai_add((n.value||'').trim(),(t.value||'').trim());n.value=t.value='';document.getElementById('nadd').hidden=true;fit()}
 function nrenOpen(id){UI.nren=id;UI.ndel=null;paint();var i=document.getElementById('nrn');if(i){i.focus();i.select()}}
@@ -495,7 +727,7 @@ function renOpen(id){UI.ren=id;UI.del=null;paint();var i=document.getElementById
 function renGo(id){var i=document.getElementById('rn');pywebview.api.acc_rename(id,(i&&i.value||'').trim());UI.ren=null}
 function delOpen(id){UI.del=id;UI.ren=null;paint()}
 function delGo(id){UI.del=null;pywebview.api.acc_delete(id)}
-function cancel(){UI.del=UI.ren=UI.ndel=UI.nren=null;paint()}
+function cancel(){UI.del=UI.ren=UI.ndel=UI.nren=UI.cdel=UI.cren=null;paint()}
 function accHtml(a,i,n,dup){
   var nm=a.name||('계정 '+(i+1)),rows=a.rows||[],h='';
   h+='<div class="acc" style="--c:'+a.color+'"><div class="ah">';
@@ -571,24 +803,26 @@ function paint(){
   var d=D,accs=d.accounts||[];
   if(d.show)takeShow(d.show);
   document.getElementById('oc').checked=SH.claude;document.getElementById('on').checked=SH.nai;
-  document.getElementById('og').checked=SH.gpt;document.getElementById('om').checked=SH.gem;
+  document.getElementById('og').checked=SH.gpt;document.getElementById('om').checked=SH.gem;document.getElementById('of').checked=SH.cf;
+  document.getElementById('sf').hidden=!SH.cf;
   document.getElementById('sc').hidden=!SH.claude;document.getElementById('sn').hidden=!SH.nai;
   document.getElementById('sx').hidden=!(SH.gpt||SH.gem);
-  var sm=sums(d);['sc','sn','sx'].forEach(function(id){var c=!!CL[id];document.getElementById(id).classList.toggle('cl',c);
+  var sm=sums(d);['sc','sn','sx','sf'].forEach(function(id){var c=!!CL[id];document.getElementById(id).classList.toggle('cl',c);
     document.getElementById('ar_'+id).textContent=c?'▸':'▾';document.getElementById('sm_'+id).textContent=c&&sm[id]?' '+sm[id]:''});
   var seen={},h='';
   accs.forEach(function(a,i){var e=(a.email||'').toLowerCase(),dup=!!(e&&seen[e]);if(e)seen[e]=1;h+=accHtml(a,i,accs.length,dup)});
   if(!accs.length)h='<div class="s">등록된 계정이 없어요 — ＋ 계정으로 추가해 주세요</div>';
   document.getElementById('accs').innerHTML=h;
   renderNai(d.nais);
+  renderCf(d.cfs);
   var ai=d.ai||{},x='';['gpt','gem'].forEach(function(k){if(SH[k])x+=aiHtml(k,ai[k])});
   document.getElementById('ai').innerHTML=x;
   fit();
 }
-function takeShow(s){SH.claude=s.claude!==false;SH.nai=s.nai!==false;SH.gpt=!!s.gpt;SH.gem=!!s.gem}
+function takeShow(s){SH.claude=s.claude!==false;SH.nai=s.nai!==false;SH.gpt=!!s.gpt;SH.gem=!!s.gem;SH.cf=s.cf!==false}
 function render(d){D=d;if(d.show)takeShow(d.show);
   if(d.opacity!=null&&document.activeElement!==document.getElementById('op')){document.getElementById('op').value=d.opacity;document.getElementById('opv').textContent=d.opacity+'%';document.getElementById('oh').checked=d.hover_full!==false}
-  var a=document.activeElement;if(a&&(a.id==='rn'||a.id==='an')){renderNai(d.nais);return}paint()}
+  var a=document.activeElement;if(a&&(a.id==='rn'||a.id==='an')){renderNai(d.nais);renderCf(d.cfs);return}paint()}
 </script></body></html>"""
 
 
@@ -605,7 +839,7 @@ class Widget:
         self.data = load_json(OUT) or {}
         sh = load_json(SHOW) or {}
         self.show = {"claude": sh.get("claude", True) is not False, "nai": sh.get("nai", True) is not False,
-                     "gpt": sh.get("gpt") is True, "gem": sh.get("gem") is True}
+                     "gpt": sh.get("gpt") is True, "gem": sh.get("gem") is True, "cf": sh.get("cf", True) is not False}
         self.opacity = int(sh.get("opacity", 100) or 100)          # 창 진하기 % (30~100)
         self.hover_full = sh.get("hover_full", True) is not False  # 마우스 올리면 잠깐 진하게
         self.kick = threading.Event()
@@ -637,6 +871,11 @@ class Widget:
             if a["id"] == MAIN and not oldn and isinstance(self.data.get("nai"), dict):
                 n = self.data.get("nai")
             self.nst[a["id"]] = dict(n) if isinstance(n, dict) and n else {"need_login": True}
+        # Cloudflare 계정들 (무료 한도 대비 사용량)
+        self.caccs = load_cf_accounts()
+        oldc = self.data.get("cf") if isinstance(self.data.get("cf"), dict) else {}
+        self.cst = {a["id"]: dict(oldc.get(a["id"]) or {}) for a in self.caccs}
+        self.cf_kick = threading.Event()
         # ChatGPT·Gemini (진짜 브라우저로 읽음)
         olda = self.data.get("ai") if isinstance(self.data.get("ai"), dict) else {}
         self.ai = {k: dict(blank_state(), **(olda.get(k) or {})) for k in AI_SITES}
@@ -871,11 +1110,20 @@ class Widget:
                 for r in s.get("rows") or []:
                     rows.append(dict(r, svc=AI_SITES[k]["name"]))
                 ts = max(ts, float(s.get("ts") or 0))
+            if self.show.get("cf", True):
+                many_c = len(self.caccs) > 1
+                for i, a in enumerate(self.caccs):
+                    c = self.cst.get(a["id"]) or {}
+                    nm = a["name"] or "계정 %d" % (i + 1)
+                    for r in c.get("rows") or []:
+                        rows.append(dict(r, label=(nm + " · " + r["label"]) if many_c else r["label"], svc="Cloudflare"))
+                    ts = max(ts, float(c.get("ts") or 0))
             first = self.nst.get(MAIN) or (self.nst.get(self.naccs[0]["id"]) if self.naccs else None)
             out = dict(self.data, rows=rows, ts=ts or self.data.get("ts", 0),
                        accounts={a["id"]: self.st.get(a["id"]) or {} for a in self.accounts},
                        nai=first, nai_accts={a["id"]: self.nst.get(a["id"]) or {} for a in self.naccs},
-                       ai={k: {x: v for x, v in s.items() if x != "login"} for k, s in self.ai.items()})
+                       ai={k: {x: v for x, v in s.items() if x != "login"} for k, s in self.ai.items()},
+                       cf={a["id"]: self.cst.get(a["id"]) or {} for a in self.caccs})
             out.pop("cw", None)
             self.data = out
             save_json(OUT, out)
@@ -885,6 +1133,8 @@ class Widget:
         extra = 0
         if self.show.get("nai"):
             extra += 40 + 110 * max(1, len(self.naccs))
+        if self.show.get("cf", True):
+            extra += 40 + sum(60 + 46 * max(1, len((self.cst.get(a["id"]) or {}).get("rows") or [])) for a in self.caccs)
         for k in AI_SITES:
             if self.show.get(k):
                 extra += 40 + 46 * max(1, len(self.ai[k].get("rows") or []))
@@ -913,7 +1163,13 @@ class Widget:
                     opened = self.rb is not None and self.rb.mode == "login"
                     ai = {k: dict(s, login=self.ai_lg == k, lopen=self.ai_lg == k and opened) for k, s in self.ai.items()}
                     bn = self.rb.name if self.rb is not None else "크롬"
-                    payload = {"accounts": accs, "nais": nais, "ai": ai, "show": self.show, "browser": bn,
+                    cfs = []
+                    for a in self.caccs:
+                        c = dict(self.cst.get(a["id"]) or {})
+                        c.update(a)
+                        c["tok"] = bool(cf_token(a["id"]))
+                        cfs.append(c)
+                    payload = {"accounts": accs, "nais": nais, "ai": ai, "cfs": cfs, "show": self.show, "browser": bn,
                                "opacity": self.opacity, "hover_full": self.hover_full}
                 ok = self.ui.evaluate_js("(typeof render==='function'&&document.body&&document.body.children.length>0)?render(%s)||1:0"
                                          % json.dumps(payload, ensure_ascii=False))
@@ -1144,6 +1400,83 @@ class Widget:
         self.ai_kick.wait(sec)
         self.ai_kick.clear()
 
+    # ── Cloudflare ─────────────────────────
+    def cf_loop(self):
+        """클라우드플레어 계정들을 10분마다 (토큰으로 직접 물어봄 — 브라우저 안 씀)"""
+        last = 0
+        while self.alive:
+            if self.show.get("cf", True) and (time.time() - last >= CF_EVERY or self.cf_kick.is_set()):
+                self.cf_kick.clear()
+                last = time.time()
+                for a in list(self.caccs):
+                    self.read_cf(a["id"])
+            self.cf_kick.wait(20)
+
+    def read_cf(self, aid):
+        a = next((x for x in self.caccs if x["id"] == aid), None)
+        if not a:
+            return
+        tok = cf_token(aid)
+        if not tok:
+            self.set_cf(aid, {"rows": [], "need": True, "status": "'계정 분석 읽기' API 토큰을 넣어 주세요"})
+            return
+        rows, st, acct = cf_fetch(a.get("acct") or "", tok)
+        if acct and acct != a.get("acct"):
+            with self.lock:
+                a["acct"] = acct
+                save_json(CF_ACCTS, {"list": self.caccs})
+        if rows or not st:
+            self.set_cf(aid, {"rows": rows, "status": st, "ts": time.time()})
+        else:
+            old = self.cst.get(aid) or {}
+            self.set_cf(aid, {"rows": old.get("rows") or [], "status": st, "need": "토큰" in st, "ts": old.get("ts", 0)})
+
+    def set_cf(self, aid, c):
+        c = dict(c)
+        c["time"] = datetime.datetime.now().strftime("%H:%M")
+        with self.lock:
+            if not any(a["id"] == aid for a in self.caccs):
+                return
+            self.cst[aid] = c
+        self.save()
+        self.push()
+
+    def cf_add(self, name, acct, tok):
+        with self.lock:
+            used = {a["color"] for a in self.caccs}
+            color = next((c for c in COLORS[3:] + COLORS[:3] if c not in used), COLORS[len(self.caccs) % len(COLORS)])
+            aid = "c%d" % int(time.time() * 1000)
+            self.caccs.append({"id": aid, "name": (name or "")[:16],
+                               "acct": re.sub(r"[^0-9a-fA-F]", "", acct or "")[:64], "color": color})
+            self.cst[aid] = {"rows": [], "status": "확인 중…"}
+            save_json(CF_ACCTS, {"list": self.caccs})
+            set_cf_token(aid, tok)
+        self.save()
+        self.push()
+        self.read_cf(aid)
+
+    def cf_edit(self, aid, key, val):
+        with self.lock:
+            for a in self.caccs:
+                if a["id"] == aid:
+                    if key == "name":
+                        a["name"] = (val or "")[:16]
+                    elif key == "color":
+                        j = COLORS.index(a["color"]) if a["color"] in COLORS else -1
+                        a["color"] = COLORS[(j + 1) % len(COLORS)]
+            save_json(CF_ACCTS, {"list": self.caccs})
+        self.save()
+        self.push()
+
+    def cf_delete(self, aid):
+        with self.lock:
+            self.caccs = [a for a in self.caccs if a["id"] != aid]
+            self.cst.pop(aid, None)
+            save_json(CF_ACCTS, {"list": self.caccs})
+        set_cf_token(aid, "")
+        self.save()
+        self.push()
+
     def ai_loop(self):
         """ChatGPT·Gemini 만 따로 도는 줄 (브라우저 띄우고 읽는 동안 Claude·NovelAI 읽기가 안 막히게)"""
         last, nudged, opened = 0, {}, None
@@ -1235,6 +1568,7 @@ class Widget:
     def loop(self):
         threading.Thread(target=self.beat, daemon=True).start()
         threading.Thread(target=self.ai_loop, daemon=True).start()
+        threading.Thread(target=self.cf_loop, daemon=True).start()
         time.sleep(1.0)
         self.push()
         last = 0
@@ -1289,6 +1623,7 @@ class Api:
         w.kick.set()
         w.ai_now = True
         w.ai_kick.set()
+        w.cf_kick.set()
 
     def acc_login(self, aid):
         w = self._w
@@ -1347,7 +1682,7 @@ class Api:
     def set_show(self, sh):
         w = self._w
         sh = sh if isinstance(sh, dict) else {}
-        new = {k: bool(sh.get(k, w.show.get(k))) for k in ("claude", "nai", "gpt", "gem")}
+        new = {k: bool(sh.get(k, w.show.get(k))) for k in ("claude", "nai", "gpt", "gem", "cf")}
         if not any(new.values()):
             new["claude"] = True
         for k in AI_SITES:
@@ -1357,6 +1692,7 @@ class Api:
         w.show = new
         save_json(SHOW, dict(w.show, opacity=w.opacity, hover_full=w.hover_full))
         w.ai_kick.set()
+        w.cf_kick.set()
         if not w.show["claude"]:
             if w.main and w.main.shown:
                 w.main.show(False)
@@ -1390,6 +1726,26 @@ class Api:
 
     def nai_delete(self, aid):
         threading.Thread(target=self._w.nai_delete, args=(aid,), daemon=True).start()
+
+    def cf_add(self, name, acct, tok):
+        tok = (tok or "").strip().strip('"').strip()
+        if tok:
+            threading.Thread(target=self._w.cf_add, args=(name, acct, tok), daemon=True).start()
+
+    def cf_token(self, aid, tok):
+        tok = (tok or "").strip().strip('"').strip()
+        set_cf_token(aid, tok)
+        self._w.set_cf(aid, {"rows": (self._w.cst.get(aid) or {}).get("rows") or [], "status": "확인 중…" if tok else ""})
+        threading.Thread(target=self._w.read_cf, args=(aid,), daemon=True).start()
+
+    def cf_rename(self, aid, name):
+        self._w.cf_edit(aid, "name", name)
+
+    def cf_color(self, aid):
+        self._w.cf_edit(aid, "color", None)
+
+    def cf_delete(self, aid):
+        threading.Thread(target=self._w.cf_delete, args=(aid,), daemon=True).start()
 
     def ai_login(self, k):
         w = self._w

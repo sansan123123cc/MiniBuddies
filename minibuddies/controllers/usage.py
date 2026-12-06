@@ -192,9 +192,19 @@ class UsageController:
             key = f"{r.get('label')}|{r.get('reset')}|{lv}"
             if not lv or key in warned:
                 continue
+            svc = r.get("svc") or "Claude"
+            if svc == "Cloudflare":                    # 클라우드플레어: 하루/한 달마다 다시 알림, 말풍선은 눌러야 닫힘
+                per = time.strftime("%Y-%m-%d" if r.get("reset_kind") == "day" else "%Y-%m", time.gmtime())
+                key = f"cf|{r.get('label')}|{lv}|{per}"
+                if key in warned:
+                    continue
+                warned.add(key)
+                kind = "막혀서 챗봇·펫 연결이 멈춰" if r.get("reset_kind") == "day" else "그만큼 요금이 나가"
+                self.usage_note(f"[알림] Cloudflare {r.get('label')} {pct}% ({r.get('val', '')})\n"
+                                f"무료 한도 넘으면 {kind}! 확인해 줘 — 누르면 닫혀", None)
+                break
             warned.add(key)
             when = f" ({r.get('reset')})" if r.get("reset") else ""
-            svc = r.get("svc") or "Claude"
             if lv == 95:
                 self.usage_note(f"{svc} {r.get('label')} 사용량 {pct}%… 거의 다 썼어!{when}", 8)
             else:
