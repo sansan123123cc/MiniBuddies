@@ -720,13 +720,13 @@ function cfHtml(a,i,n){
   if(rows.length)h+='<div class="s">오늘 = 매일 오전 9시 · 이번 달 = 매달 1일 초기화 · 저장 용량은 넘으면 요금</div>';
   if(!rows.length)h+='<div class="s">'+esc(a.status||'읽는 중…')+'</div>';
   else if(a.status)h+='<div class="warn">'+esc(a.status)+'</div>';
-  if(!a.acct||/계정 ID|이 계정을 못/.test(a.status||''))h+='<div class="row"><input id="ca_'+a.id+'" class="tx" placeholder="계정 ID (32글자)" value="'+esc(a.acct||'')+'"><button onclick="var v=document.getElementById(\\'ca_'+a.id+'\\').value.trim();if(v)pywebview.api.cf_acct('+q+',v)">저장</button></div>';
+  if(!a.acct||/계정 ID|이 계정을 못/.test(a.status||''))h+='<div class="row"><input id="ca_'+a.id+'" class="tx" placeholder="계정 ID (32글자)" value="'+esc(a.acct||'')+'" onkeydown="if(event.key===\\'Enter\\'&&this.value.trim())pywebview.api.cf_acct('+q+',this.value.trim())"><button onclick="var v=document.getElementById(\\'ca_'+a.id+'\\').value.trim();if(v)pywebview.api.cf_acct('+q+',v)">저장</button></div>';
   if(a.need||!a.tok)h+='<div class="row"><input id="ct_'+a.id+'" class="tx" type="password" placeholder="API 토큰 다시 붙여넣기" onkeydown="if(event.key===\\'Enter\\')cfTok('+q+')"><button onclick="cfTok('+q+')">저장</button></div>';
   if(a.time)h+='<div class="s" style="text-align:right;margin-top:-3px">갱신 '+esc(a.time)+' · 10분마다</div>';
   return h+'</div>';
 }
 function renderCf(list){
-  var x=document.activeElement;if(x&&/^(ct_|ca_|crn|can|caa|cat)/.test(x.id||'')&&x.value)return;
+  var x=document.activeElement;if(x&&((/^(ct_|ca_|crn|can|caa|cat)/.test(x.id||'')&&x.value)||(x.tagName==='BUTTON'&&x.closest&&x.closest('#cf'))))return;
   list=list||[];var h='';list.forEach(function(a,i){h+=cfHtml(a,i,list.length)});
   if(!list.length)h='<div class="s">＋ 계정으로 추가하면 Workers·R2·KV·D1 무료 한도를 몇 % 썼는지 보여 줘요. 80% 넘으면 펫이 알려 줘요.</div>';
   document.getElementById('cf').innerHTML=h;
