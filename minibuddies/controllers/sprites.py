@@ -6,8 +6,8 @@ from PyQt5.QtGui import QPixmap
 from minibuddies.catalog import FALLBACK
 
 
-PIX_BUDGET = 160 * 1024 * 1024        # 원본 그림 보관 한도 (메모리)
-SPIX_BUDGET = 260 * 1024 * 1024       # 화면 크기로 줄인 그림 보관 한도
+PIX_BUDGET = 64 * 1024 * 1024         # 원본 그림 보관 한도 — 줄인 그림만 있으면 되니 작게
+SPIX_BUDGET = 640 * 1024 * 1024       # 화면 크기 그림 보관 한도 — 대기·동작 한 바퀴가 다 들어가야 안 버벅임
 
 
 def _bytes(cache):

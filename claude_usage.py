@@ -886,9 +886,23 @@ class Widget:
                     bn = self.rb.name if self.rb is not None else "크롬"
                     payload = {"accounts": accs, "nais": nais, "ai": ai, "show": self.show, "browser": bn,
                                "opacity": self.opacity, "hover_full": self.hover_full}
-                self.ui.evaluate_js("render(%s)" % json.dumps(payload, ensure_ascii=False))
+                ok = self.ui.evaluate_js("(typeof render==='function'&&document.body&&document.body.children.length>0)?render(%s)||1:0"
+                                         % json.dumps(payload, ensure_ascii=False))
+                if ok in (0, None, False):      # 창이 하얗게 비었으면 (렌더 프로그램이 죽었다 살아난 경우 등) 화면을 다시 불러옴
+                    self._blank = getattr(self, "_blank", 0) + 1
+                    if self._blank >= 2:
+                        self._blank = 0
+                        self.ui.load_html(UI_HTML)
+                else:
+                    self._blank = 0
         except Exception:
-            pass
+            self._blank = getattr(self, "_blank", 0) + 1
+            if self._blank >= 3:
+                self._blank = 0
+                try:
+                    self.ui.load_html(UI_HTML)
+                except Exception:
+                    pass
 
     # ── 추가 계정 읽기 프로그램 ──────────────
     def send(self, aid, cmd):
