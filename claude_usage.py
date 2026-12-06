@@ -354,7 +354,7 @@ def cf_fetch(acct, token):
         if not acct:
             acct = cf_account_id(token)
             if not acct:
-                return [], "계정 ID 를 찾지 못했어요 — 계정 ID 도 같이 넣어 주세요", ""
+                return [], "계정 ID 를 넣어 주세요 — 대시보드 주소 dash.cloudflare.com/ 뒤의 32글자", ""
         sm = lambda rs, k: sum(float((r.get("sum") or {}).get(k) or 0) for r in (rs or []))
         rows = []
         w = cf_q(token, acct, "workersInvocationsAdaptive", "sum{requests}", day, now)
@@ -719,12 +719,13 @@ function cfHtml(a,i,n){
   rows.forEach(function(r){var p=r.pct;h+=bar(r.label,esc(r.val)+' <b>'+p+'%</b>',Math.min(100,p),p>=95?'var(--hot)':p>=80?'var(--warn)':'',r.reset)});
   if(!rows.length)h+='<div class="s">'+esc(a.status||'읽는 중…')+'</div>';
   else if(a.status)h+='<div class="warn">'+esc(a.status)+'</div>';
+  if(!a.acct||/계정 ID|이 계정을 못/.test(a.status||''))h+='<div class="row"><input id="ca_'+a.id+'" class="tx" placeholder="계정 ID (32글자)" value="'+esc(a.acct||'')+'"><button onclick="var v=document.getElementById(\\'ca_'+a.id+'\\').value.trim();if(v)pywebview.api.cf_acct('+q+',v)">저장</button></div>';
   if(a.need||!a.tok)h+='<div class="row"><input id="ct_'+a.id+'" class="tx" type="password" placeholder="API 토큰 다시 붙여넣기" onkeydown="if(event.key===\\'Enter\\')cfTok('+q+')"><button onclick="cfTok('+q+')">저장</button></div>';
   if(a.time)h+='<div class="s" style="text-align:right;margin-top:-3px">갱신 '+esc(a.time)+' · 10분마다</div>';
   return h+'</div>';
 }
 function renderCf(list){
-  var x=document.activeElement;if(x&&/^(ct_|crn|can|caa|cat)/.test(x.id||'')&&x.value)return;
+  var x=document.activeElement;if(x&&/^(ct_|ca_|crn|can|caa|cat)/.test(x.id||'')&&x.value)return;
   list=list||[];var h='';list.forEach(function(a,i){h+=cfHtml(a,i,list.length)});
   if(!list.length)h='<div class="s">＋ 계정으로 추가하면 Workers·R2·KV·D1 무료 한도를 몇 % 썼는지 보여 줘요. 80% 넘으면 펫이 알려 줘요.</div>';
   document.getElementById('cf').innerHTML=h;
@@ -1475,6 +1476,8 @@ class Widget:
                 if a["id"] == aid:
                     if key == "name":
                         a["name"] = (val or "")[:16]
+                    elif key == "acct":
+                        a["acct"] = re.sub(r"[^0-9a-fA-F]", "", val or "")[:64]
                     elif key == "color":
                         j = COLORS.index(a["color"]) if a["color"] in COLORS else -1
                         a["color"] = COLORS[(j + 1) % len(COLORS)]
@@ -1754,6 +1757,10 @@ class Api:
 
     def cf_rename(self, aid, name):
         self._w.cf_edit(aid, "name", name)
+
+    def cf_acct(self, aid, acct):
+        self._w.cf_edit(aid, "acct", acct)
+        threading.Thread(target=self._w.read_cf, args=(aid,), daemon=True).start()
 
     def cf_color(self, aid):
         self._w.cf_edit(aid, "color", None)
