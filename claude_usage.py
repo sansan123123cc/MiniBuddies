@@ -300,6 +300,8 @@ class ClaudeSession:
         if self.cw is None:
             self.make()
         try:
+            if on and (self.cw.get_current_url() or "about:blank").startswith("about:"):   # 빈 페이지로 바꿔 둔 상태면 다시 열고 보여 줌
+                self.cw.load_url(USAGE_URL)
             (self.cw.show if on else self.cw.hide)()
             self.shown = on
         except Exception:
@@ -337,6 +339,20 @@ class ClaudeSession:
             self.show(False)
 
     def read_once(self):
+        """사용량 페이지를 열어 읽고, 다 읽으면 빈 페이지로 바꿔 둠 — claude.ai 화면을 숨겨서 계속 띄워 두면 수백 MB 를 잡아먹음"""
+        try:
+            self._read_once()
+        finally:
+            self.idle_blank()
+
+    def idle_blank(self):
+        if self.cw is not None and not self.shown and self.alive:
+            try:
+                self.cw.load_url("about:blank")
+            except Exception:
+                pass
+
+    def _read_once(self):
         if self.cw is None:
             self.make()
             time.sleep(2)
@@ -709,6 +725,8 @@ class Widget:
         if self.nw is None:
             self.make_nw()
         try:
+            if on and (self.nw.get_current_url() or "about:blank").startswith("about:"):
+                self.nw.load_url(NAI_URL)
             (self.nw.show if on else self.nw.hide)()
             self.nw_shown = on
         except Exception:
@@ -716,6 +734,17 @@ class Widget:
         self.push()
 
     def read_nai(self, aid=MAIN, wait=24):
+        try:
+            return self._read_nai(aid, wait)
+        finally:                                  # 창으로 읽었으면 다 읽고 빈 페이지로 (메모리)
+            if self.nw is not None and not self.nw_shown and not (self.nst.get(MAIN) or {}).get("need_login"):
+                try:
+                    if (self.nw.get_current_url() or "") != "about:blank":
+                        self.nw.load_url("about:blank")
+                except Exception:
+                    pass
+
+    def _read_nai(self, aid=MAIN, wait=24):
         """구독 상태를 물어봄 → nst[aid]. 성공하면 True
         1) 저장한 영구 API 토큰이 있으면 그걸로 직접 (구글 로그인 계정도 됨)
         2) 없으면(첫 계정만) 위젯 전용 창의 novelai.net 로그인으로 (이메일·비밀번호 로그인만 됨)"""
