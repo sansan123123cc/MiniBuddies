@@ -259,6 +259,9 @@ class CFAuth(Exception):
     pass
 
 
+CF_ERR = {"msg": ""}                 # 마지막으로 받은 클라우드플레어 오류 (화면에 짧게 보여 줌)
+
+
 def cf_req(token, path, body=None):
     import urllib.request, urllib.error
     data = json.dumps(body).encode("utf-8") if body is not None else None
@@ -269,6 +272,12 @@ def cf_req(token, path, body=None):
         with urllib.request.urlopen(req, timeout=20) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
+        try:
+            body = e.read().decode("utf-8", "ignore")
+            msg = "; ".join(x.get("message", "") for x in (json.loads(body).get("errors") or []))
+        except Exception:
+            msg = ""
+        CF_ERR["msg"] = "HTTP %s %s" % (e.code, msg[:120])
         if e.code in (401, 403):
             raise CFAuth()
         raise
@@ -300,6 +309,7 @@ def cf_q(token, acct, ds, fields, start, end, extra=""):
         except Exception:
             return None
         if j.get("errors"):
+            CF_ERR["msg"] = "; ".join(str(x.get("message", "")) for x in j["errors"])[:160]
             msg = json.dumps(j["errors"])[:300].lower()
             if "authz" in msg or "not authorized" in msg or "permission" in msg:
                 if ds in ("workersInvocationsAdaptive",):
@@ -336,6 +346,7 @@ def cf_row(label, used, limit, reset, unit="", always=False):
 
 def cf_fetch(acct, token):
     """→ (rows, 상태 글자, 계정ID). 무료 한도 대비 사용량 — 하루 한도(오늘)·한 달 한도(이번 달)·저장 용량"""
+    CF_ERR["msg"] = ""
     now = datetime.datetime.utcnow().replace(microsecond=0)
     day = now.replace(hour=0, minute=0, second=0)
     mon = day.replace(day=1)
@@ -399,7 +410,10 @@ def cf_fetch(acct, token):
             rows.append(cf_row("R2 읽기(B)", b, 1e7, CF_MON))
         return [r for r in rows if r], "", acct
     except CFAuth:
-        return [], "토큰이 맞지 않아요 — '계정 분석 읽기' 권한 토큰을 다시 넣어 주세요", acct
+        e = CF_ERR["msg"].lower()
+        if "account" in e and ("authoriz" in e or "access" in e or "not found" in e):
+            return [], "이 토큰으로 이 계정을 못 봐요 — 계정 ID 가 맞는지, 토큰에 그 계정이 들어 있는지 확인해 주세요 (%s)" % CF_ERR["msg"][:80], acct
+        return [], "토큰이 맞지 않아요 — '계정 분석 읽기' 권한 토큰을 다시 넣어 주세요 (%s)" % CF_ERR["msg"][:80], acct
     except Exception:
         return [], "Cloudflare 에 연결을 못 했어요", acct
 
