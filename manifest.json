@@ -1,6 +1,6 @@
 {
-"build": 29942307,
-"version": "26.12.06.1527",
+"build": 29942315,
+"version": "26.12.06.1535",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -15426,7 +15426,7 @@
 "chars/marian_gem/767.png": "b3ac67c42e3f200113626577e3f2685f32fc1ec212a4e1bf8590abd20498fe92",
 "chars/marian_gem/768.png": "041f6a70beaafe64047261ea393060b51ecda17e1ea8e773eb8a11c9974f8403",
 "chars/marian_gem/769.png": "0dc16fb02705c7bfb99a5099bef9bf0983d6f62ef479f92e63776fa82a74d408",
-"chars/marian_gem/meta.json": "34e7bdedd4b486fa9b7b7f8fd305b6de66915de1f0869e0a6754196dba8f4cda",
+"chars/marian_gem/meta.json": "5fc55ba6f662f78cdedaa546753016a062c55eb6cfc2bfc1ad8f2faa16eec259",
 "chars/marian_gem/name.txt": "0e2b02b7eb4c9061ac4866971a1f0c3013aa3da217119507f00a05140b74ac40",
 "chars/marian_ld/0.png": "69b100429022887bf867ae422abc3f2ccb90ef32959faf3e326bf269beda9ddb",
 "chars/marian_ld/1.png": "69b100429022887bf867ae422abc3f2ccb90ef32959faf3e326bf269beda9ddb",
@@ -16201,7 +16201,7 @@
 "chars/marian_ld/997.png": "6f14a5c9dccfc82c10fcf1764682733e5b225ac02772bd2b6773723d152b166e",
 "chars/marian_ld/998.png": "24993b3dfabb43e803f72a5432abff089e7b6af019f7f13520a41d0a9de40105",
 "chars/marian_ld/999.png": "953dfe3dbffef70c7f6ba4fbdb144f2cf3be07967755f5725a78314b404e0f04",
-"chars/marian_ld/meta.json": "01a8906db5197fef5effe45c0b8684b83a79315b7c177079c32ee01110bd6787",
+"chars/marian_ld/meta.json": "374ce24a76ec6d52243eadbf596f8b81c72fe18d258c95712e70db4ada5933dd",
 "chars/marian_ld/name.txt": "03188dbea57bf8a85f9fd53f5204f24a4fa9ea736d0318a7219d048abf7a2617",
 "chars/marian_mmd/0.png": "8a3049add729ced0c1338091b9c5af2d941df56c8f03319984c54221635acf38",
 "chars/marian_mmd/1.png": "8a3049add729ced0c1338091b9c5af2d941df56c8f03319984c54221635acf38",
