@@ -224,7 +224,7 @@ def first_run_pick():
     dlg = CharPicker(remote["files"], set(), first=True)
     if not dlg.exec_():
         sys.exit(0)
-    uc = upd_load("update.json"); uc["chars"] = sorted(dlg.chosen())
+    uc = upd_load("update.json"); uc["chars"] = sorted(dlg.chosen()); uc["chars_known"] = upd_all_chars(remote["files"])
     madd, _mrem = dlg.market_changes()
     if madd:                                       # 창작마당 캐릭터는 펫이 켜진 뒤에 받아서 설치
         uc["market_add"] = sorted({*uc.get("market_add", []), *(p["id"] for p in madd)})

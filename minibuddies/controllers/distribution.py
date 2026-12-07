@@ -7,6 +7,7 @@ from PyQt5.QtCore import QTimer
 from PyQt5.QtWidgets import QMessageBox
 from minibuddies.ui.picker import CharPicker
 from minibuddies.updates import (
+    upd_all_chars,
     upd_apply,
     upd_check,
     upd_fetch_manifest,
@@ -32,7 +33,7 @@ class DistributionController:
             QMessageBox.information(None, "캐릭터 고르기", "설치 프로그램으로 깐 펫에서만 쓸 수 있어요.")
             return
         man = upd_load("manifest.json")
-        sel = upd_selected()
+        sel = upd_selected(man.get("files", {}))
         cur = upd_installed() if sel is None else sel
         dlg = CharPicker(man.get("files", {}), cur, content_root=self.content_root)
         if not dlg.exec_():
@@ -46,7 +47,7 @@ class DistributionController:
             if madd:
                 install_pending(self)
             return
-        uc = upd_load("update.json"); uc["chars"] = sorted(new); upd_save_cfg(uc)
+        uc = upd_load("update.json"); uc["chars"] = sorted(new); uc["chars_known"] = upd_all_chars(man.get("files", {})); upd_save_cfg(uc)
         if self.upd_busy:
             return
         self.upd_busy = True

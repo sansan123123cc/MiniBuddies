@@ -74,10 +74,21 @@ def upd_group(rel):
         return None
     return d.split("@")[0]
 
-def upd_selected():
-    """None = 전부, 아니면 받을 캐릭터 이름 set"""
-    v = upd_load("update.json").get("chars")
-    return None if v is None else set(v)
+def upd_selected(files=None):
+    """None = 전부, 아니면 받을 캐릭터 이름 set.
+    고른 뒤에 새로 나온 캐릭터는 자동으로 받음 (예전엔 고르기 목록에 없던 새 캐릭터가 안 받아지고 지워졌음).
+    '그때 있던 캐릭터' = chars_known (고를 때 저장) · 없으면 지금 깔린 manifest 의 캐릭터"""
+    uc = upd_load("update.json")
+    v = uc.get("chars")
+    if v is None:
+        return None
+    sel = set(v)
+    if files:
+        known = uc.get("chars_known")
+        if known is None:
+            known = upd_all_chars(upd_load("manifest.json").get("files", {}))
+        sel |= set(upd_all_chars(files)) - set(known)
+    return sel
 
 def upd_wanted(rel, sel):
     if sel is None:
@@ -209,7 +220,7 @@ def upd_apply(remote, progress=None):
     from concurrent.futures import ThreadPoolExecutor
     token = upd_load("update.json").get("token")
     files = remote.get("files", {})
-    sel = upd_selected()
+    sel = upd_selected(files)
     need = []
     for rel, sha in files.items():
         if rel in UPD_KEEP or rel.startswith("..") or os.path.isabs(rel):
