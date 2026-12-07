@@ -146,6 +146,64 @@ def upd_check():
         return None, "최신 버전이에요 (v%s)" % (local.get("version") or local.get("build") or "?")
     return remote, "새 버전 v%s 있음" % remote.get("version", remote.get("build"))
 
+UPD_BULK = 600          # 이만큼 넘게 바뀌면 묶음(zip) 한 번으로 받기
+
+def _prog(progress, d, t, unit=None):
+    if not progress:
+        return
+    try:
+        progress(d, t, unit) if unit else progress(d, t)
+    except TypeError:
+        progress(d, t)
+
+def upd_bulk(remote, need, stage, token, progress=None):
+    """저장소 묶음(zipball)을 한 번에 받아 필요한 파일만 꺼내 stage 에 둠 — GitHub 요청 1~2번이면 끝"""
+    import urllib.request, urllib.parse, zipfile, hashlib
+    files = remote.get("files", {})
+    left = [r for r in need if upd_sha(os.path.join(stage, r)) != files[r]]
+    if not left:
+        return 0
+    os.makedirs(stage, exist_ok=True)
+    zp = os.path.join(stage, "_bundle.zip")
+    url = "https://api.github.com/repos/%s/zipball/%s" % (remote["repo"], urllib.parse.quote(remote.get("branch", "main")))
+    req = urllib.request.Request(url, headers={"User-Agent": "stellive-pet", "X-GitHub-Api-Version": "2022-11-28",
+                                               "Authorization": "Bearer " + token})
+    with urllib.request.urlopen(req, timeout=120) as r, open(zp + ".part", "wb") as f:
+        total = int(r.headers.get("Content-Length") or 0)
+        got, last = 0, 0
+        while True:
+            b = r.read(1 << 20)
+            if not b:
+                break
+            f.write(b); got += len(b)
+            if got - last >= (8 << 20):
+                last = got
+                _prog(progress, got >> 20, max(total, got) >> 20, "MB")
+    os.replace(zp + ".part", zp)
+    want, n = set(left), 0
+    try:
+        with zipfile.ZipFile(zp) as z:
+            for info in z.infolist():
+                rel = info.filename.split("/", 1)[1] if "/" in info.filename else ""
+                if rel not in want:
+                    continue
+                data = z.read(info)
+                if hashlib.sha256(data).hexdigest() != files[rel]:
+                    continue                           # 묶음이 그새 바뀌었으면 이 파일만 따로 받음
+                out = os.path.join(stage, rel)
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                with open(out, "wb") as f:
+                    f.write(data)
+                n += 1
+                if n % 200 == 0:
+                    _prog(progress, n, len(left))
+    finally:
+        try:
+            os.remove(zp)
+        except OSError:
+            pass
+    return n
+
 def upd_apply(remote, progress=None):
     """바뀐 파일만 받아서 교체. 받기를 전부 끝낸 뒤에 한꺼번에 바꿔서, 중간에 끊겨도 펫이 망가지지 않음"""
     from concurrent.futures import ThreadPoolExecutor
@@ -208,6 +266,11 @@ def upd_apply(remote, progress=None):
         if progress:
             progress(done[0], len(need))
 
+    if token and len(need) >= UPD_BULK:                # 많이 바뀌었으면 저장소를 한 번에 통째로 받아서 꺼냄 (파일마다 요청하면 한도에 걸림)
+        try:
+            upd_bulk(remote, need, stage, token, progress)
+        except Exception as e:
+            print("update bulk fallback:", e)
     with ThreadPoolExecutor(4) as ex:
         list(ex.map(fetch, need))
     for rel in need:                                   # 다 받았으면 한꺼번에 교체

@@ -66,8 +66,14 @@ class UpdateProgress(QWidget):
     def set_version(self, version):
         self.version = version
 
-    def set_progress(self, done, total):
+    def set_progress(self, done, total, unit=None):
         now = time.time()
+        if unit:                                       # 묶음 받기: MB 로 표시
+            self.bar.setRange(0, max(1, total)); self.bar.setValue(done)
+            self.line.setText(f"한 번에 받는 중 {done} / {total} {unit}")
+            if not self.isVisible() and not getattr(self, "_hidden_by_user", False):
+                self.show()
+            return
         if self.t0 is None:
             self.t0 = now - 0.001
         self.last = now

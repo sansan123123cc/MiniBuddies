@@ -68,6 +68,20 @@ class DistributionController:
                 self.upd_busy = False
         threading.Thread(target=work, daemon=True).start()
 
+    def upd_retry_later(self, msg):
+        """GitHub 요청 한도에 걸리면 풀리는 시각(+1분)에 알아서 이어 받기"""
+        import re
+        m = re.search(r"약 (\d+)분", msg or "")
+        if not m or getattr(self, "upd_retry_on", False):
+            return
+        self.upd_retry_on = True
+        ms = (int(m.group(1)) + 1) * 60 * 1000
+
+        def go():
+            self.upd_retry_on = False
+            self.check_update(quiet=True)
+        self.uiq.put(lambda: QTimer.singleShot(ms, go))
+
     def check_update(self, quiet=False, done_cb=None):
         """백그라운드에서 확인 → 새 버전이면 받아서 교체 → 펫 다시 켜기"""
         if self.upd_busy:
@@ -95,8 +109,8 @@ class DistributionController:
         if not quiet:
             ui(lambda: win().set_stage("check"))
 
-        def progress(done, total):
-            ui(lambda: win().set_progress(done, total))
+        def progress(done, total, unit=None):
+            ui(lambda: win().set_progress(done, total, unit))
 
         def work():
             ok = False
@@ -112,6 +126,8 @@ class DistributionController:
                     ok = True
                 elif not quiet:
                     ui(lambda m=msg: (win().set_stage("done", m), QTimer.singleShot(4000, win().close)))
+                if not remote and "한도" in msg:
+                    self.upd_retry_later(msg)
                 self.upd_msg = msg
                 self.ask_log("update: " + msg)
                 if ok:
@@ -124,6 +140,7 @@ class DistributionController:
                     say(msg)
             except Exception as e:
                 self.upd_msg = f"업데이트 실패: {e}"
+                self.upd_retry_later(str(e))
                 ui(lambda m=str(e): win().set_stage("fail", m + " — 다음에 하면 받던 데서 이어 받아요"))
                 self.ask_log("update error: %s" % e)
                 if not quiet:
