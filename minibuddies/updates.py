@@ -146,7 +146,7 @@ def upd_check():
         return None, "최신 버전이에요 (v%s)" % (local.get("version") or local.get("build") or "?")
     return remote, "새 버전 v%s 있음" % remote.get("version", remote.get("build"))
 
-UPD_BULK = 600          # 이만큼 넘게 바뀌면 묶음(zip) 한 번으로 받기
+UPD_BULK = 3000         # 이만큼 넘게 바뀌면 묶음(zip, 저장소 통째 1GB+) 한 번으로 받기 — 그보다 적으면 하나씩이 더 빠름
 
 def _prog(progress, d, t, unit=None):
     if not progress:
