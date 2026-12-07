@@ -115,6 +115,14 @@ def upd_installed():
         pass
     return out
 
+def upd_missing(files):
+    """받아야 하는데 컴퓨터에 없는 파일 수 (고르기 적용이 중간에 끊겼거나 안 됐을 때)"""
+    if not files:
+        return 0
+    sel = upd_selected(files)
+    return sum(1 for rel in files if rel not in UPD_KEEP and not rel.startswith("..") and not os.path.isabs(rel)
+               and upd_wanted(rel, sel) and not os.path.exists(upd_path(rel)))
+
 def upd_fetch_manifest():
     """저장소의 최신 manifest (버전 비교 없이). 못 받으면 내 manifest"""
     local, cfg = upd_load("manifest.json"), upd_load("update.json")
@@ -154,6 +162,9 @@ def upd_check():
         return None, f"업데이트 확인 실패 ({type(e).__name__})"
     remote.setdefault("repo", repo); remote.setdefault("branch", branch)
     if int(remote.get("build", 0)) <= int(local.get("build", 0)):
+        miss = upd_missing(remote.get("files", {}))
+        if miss:                                       # 버전은 같아도 고른 캐릭터 파일이 빠져 있으면 채워 받기
+            return remote, "빠진 캐릭터 파일 %d개 받기" % miss
         return None, "최신 버전이에요 (v%s)" % (local.get("version") or local.get("build") or "?")
     return remote, "새 버전 v%s 있음" % remote.get("version", remote.get("build"))
 

@@ -1,6 +1,6 @@
 {
-"build": 29943904,
-"version": "26.12.07.1804",
+"build": 29943945,
+"version": "26.12.07.1845",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -24445,7 +24445,7 @@
 "minibuddies/controllers/assistant/history.py": "6a157489478c838bfbd68000ca81ff754b935491a8205fef456cb4194d82495c",
 "minibuddies/controllers/assistant/providers.py": "fb7e22fda6d69d81b10724fe7ea6bd3fdb6338ab2a3bc925e371d9da8d7bedfa",
 "minibuddies/controllers/bridge.py": "edc5bf419f2ad85b3a461977b47e8ee642eedc60f726b7e66f4ee89f7359553f",
-"minibuddies/controllers/distribution.py": "5b1236ddad70376233335b0f2603dd3ff30ec6b1068cd3c69058c67eb40a6e71",
+"minibuddies/controllers/distribution.py": "d4a24ee669f5bf495f1b1ba03a87bf4b105698ba87a8c9d4f1694ecb39f00e6c",
 "minibuddies/controllers/groups.py": "cf9c7e3a191fc9c706e66c947a3108b75d948165d6894cfef6adc6c0355dda07",
 "minibuddies/controllers/integrations.py": "24d511a8789271e614897ad28bbbbe73f49091fdddf210b0cb2facad1474287b",
 "minibuddies/controllers/music.py": "48eeea88e1f6b7aa828a0e3172303a6b8751738763a09ae7ac38e3db12b1572e",
@@ -24515,7 +24515,7 @@
 "minibuddies/ui/update_progress.py": "510798e6c81c81f5e770f63a3f000107e3f48d7e0ba818880aef777a7cafc37b",
 "minibuddies/ui/widgets.py": "d956163dbd3a765a2e159a7e10263bc43506f79a4e206c31f4daf1c310a4a345",
 "minibuddies/ui/window_order.py": "1caeaa35b2dae2384d746f4397627a804a8033a0a8c195af4ee5b333c2f34fdd",
-"minibuddies/updates.py": "daff7fe79042616b4c981f5603c3b8fd3142467165579d7e345a6d19db3ac6e4",
+"minibuddies/updates.py": "8c0e57ae1c027a2d1ebf92e2608cfcd98fc3c93b1a053644fa88a75a0ade53db",
 "minibuddies/wallpaper/__init__.py": "bef6e10502acd114c45c79618303b9c340b85b3c7538d8db066ff6f35b3f6846",
 "minibuddies/wallpaper/cloud.py": "6e98f43e0a8ae56319841f8d4159f4d63202167feb733f78e665a5c367d57948",
 "minibuddies/wallpaper/desktop_win.py": "bfb559a2a361e35bc619e135e4c48e1434fba1c871cf785c878f6d56cd1e12d3",
