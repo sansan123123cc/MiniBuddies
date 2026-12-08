@@ -230,7 +230,7 @@ class RosterController:
                     x.vx = 0; x.set("dance", random.randint(150, 300))
         elif r < 0.35:      # 하늘에서 다시 뚝
             scr = b.scr()
-            b.fx = float(random.randint(scr.left(), scr.right() - b.S))
+            b.fx = float(random.randint(scr.left(), max(scr.left(), scr.right() - b.S)))
             b.fy = float(scr.top() - b.S)
             b.fall(vx=random.uniform(-1, 1))
         elif r < 0.6:     # 다 같이 만세

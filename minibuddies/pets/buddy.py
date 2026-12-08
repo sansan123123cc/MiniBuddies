@@ -21,6 +21,11 @@ class Buddy(PetMovement, PetAnimation, PetInput, QWidget):
         # 기본은 모두 같은 크기. 메뉴에서 '크기 제각각'을 켜면 살짝씩 달라짐
         self.scale = random.uniform(0.8, 1.15) if app.cfg.get("varied", False) else 1.0
         self.S = int(size * self.scale * char_scale(app.cfg, self.char) * art_scale(app, self.char))
+        try:                                  # 크게 키운 LD(배율 1.7~2배)가 화면보다 커지지 않게 — 화면 높이에 맞춰 줄임
+            g = self.scr()
+            self.S = max(16, min(self.S, int(g.height() * 0.95), g.width() - 8))
+        except Exception:
+            pass
         self.setFixedSize(self.S, self.S)
         size = self.S
         self.rope = None
@@ -52,7 +57,8 @@ class Buddy(PetMovement, PetAnimation, PetInput, QWidget):
         self.plugin_action = None
         self.after = None            # 상태 끝나고 할 일
         scr = self.scr()
-        cx = x if x is not None else random.randint(scr.left() + size, scr.right() - size)
+        lo, hi = scr.left() + size, scr.right() - size   # 화면 폭의 절반보다 큰 아이도 등장할 자리가 있게 (예전엔 여기서 오류 → 안 나타남)
+        cx = x if x is not None else (random.randint(lo, hi) if hi > lo else (scr.left() + scr.right()) // 2)
         self.fx = float(cx - size / 2)
         ent = entrance or random.choice(["drop", "drop", "peek", "umbrella", "umbrella", "rope"])
         if (app.chars.get(self.char) or {}).get("stay"):          # LD: 하늘·밧줄·빼꼼 없이 바닥에 바로 서서 등장
