@@ -1,0 +1,35 @@
+# 작업 이력 (Claude 공유용)
+
+이 저장소를 여러 Claude 세션이 같이 고칩니다. 큰 수정을 하면 여기에 날짜·증상·원인·고친 곳을 짧게 남겨 주세요.
+코드 수정은 GitHub 웹 에디터로 바로 커밋하고, 그림 묶음은 `incoming/` 에 zip 으로 올리면 manifest 워크플로가 풀어 줍니다.
+PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
+
+## 2026-12-08 · 특정 PC 에서 LD 캐릭터가 안 나오던 버그
+
+- 증상: 한 PC 에서만 LD 모음(마리안·도로시 LD, 제미니판)이 화면에 안 나옴. 펫이 꺼져 있기도 했음.
+- 원인: 그 PC 설정이 `size` 702px. LD 는 meta `scale`(1.7~2.0)을 더 곱해서 한 변이 1404px 이 됨.
+  `Buddy.__init__` 의 등장 위치 `random.randint(scr.left() + size, scr.right() - size)` 가 2560 폭 화면에서 빈 범위가 되어 ValueError.
+  PyQt 타이머 안에서 난 오류라 캐릭터가 안 나오고 프로그램이 꺼질 수도 있음.
+- 재현: 그 PC 설치 폴더의 코드·settings.json·chars meta 를 그대로 가져와 offscreen 으로 `app.add(char="marian_gem")` → 오류.
+- 고친 곳 (커밋 9f824f4, 9826cd7, 배포 v26.12.08.1326)
+  - `minibuddies/pets/buddy.py`: `self.S` 를 화면 높이의 95%, 화면 폭 - 8 이하로 제한. 등장 x 는 범위가 없으면 화면 가운데.
+  - `minibuddies/controllers/roster.py`: `randint(scr.left(), scr.right() - b.S)` 도 음수 범위가 안 되게 막음.
+- 주의: 크기 설정은 최대 800px 까지 가능하고 LD 는 거기에 배율을 곱함. 화면 폭·높이를 쓰는 `randint` 는 범위를 꼭 확인할 것.
+
+## 2026-12-02 ~ 12-03 · LD 캐릭터 기본 규칙 (마리안 LD 기준)
+
+- LD 는 meta.json `"stay": true` 인 캐릭터. `cycles` 에 `idle`(스파인 대기), `touch`(누르기 장면), `walk`(옆모습 걷기), `touch_rest`(대기 주기), `cycle_size.walk`(걸음 한 바퀴 길이, 셀 대비) 를 둠.
+- 마리안 LD 걷기: 사용자가 준 초록 배경 영상에서 한 바퀴(2걸음)를 잘라 키잉. 반짝이·꽃잎 제거, 베일 반투명 유지, 영상 속 겹친 장면 제거 → 49장(970~1018), `cycle_size.walk` 0.5.
+- PC (`minibuddies/pets`)
+  - LD 는 대기·걷기만 함. `Buddy.set()` 이 다른 상태를 대기로 바꾸고, `step()` 이 단체 놀이 등이 직접 바꾼 상태도 `ld_settle()` 로 되돌림.
+  - 떨어지기·던지기 없음: `fall()`·끌어서 놓기 → `ld_settle()`(그 자리 바닥에 바로 섬). 등장은 바닥에 바로 서기(`ent = "stand"`). 퇴장은 풍선·땅속 없이 사라짐. 숨바꼭질 제외.
+  - 화면 끝에서 벽 타기 대신 돌아섬. 찌부·출렁임(`squash`) 없음.
+  - 걷기 속도는 2틱에 정확히 한 장(`size * S / (len(walk) * 2)`) — 들쭉날쭉하면 버벅여 보임.
+  - 누르면 대기 그림을 가까운 쪽으로 빨리 감아(틱당 최대 5장) 쉬는 자세에서 바로 터치 장면 시작. 터치 장면 동안엔 걷지 않음.
+  - 정면 대기는 좌우 반전 안 함, 걷기 그림만 방향 따라 반전.
+- 안드로이드 (`android/`)
+  - `tools/prep_assets.py` 가 index.json 에 `"ld"`(idle·touch·rest·scale·walk·walkSize) 를 넣음 → `PetData.LdInfo`.
+  - `Pet.kt` 의 `"ld"` 상태가 대기·걷기·터치를 모두 처리 (다른 상태는 전부 `"ld"` 로). 걷기 그림을 다 받기 전엔 안 걸음(`Sprites.hasAll`).
+  - 곧 그릴 6장을 미리 풀어 둠(`ldWarm`/`Sprites.warm`) — LD 는 장이 많아 캐시에 다 안 들어감.
+  - 발 높이는 대기 첫 장 기준으로 고정 (장마다 맞추면 위아래로 출렁임).
+  - `CharStore.kt`: LD(`_ld` 로 끝나는 폴더)는 256px 로 줄이지 않고 최대 1024px, webp 품질 96. 표시 `@hd` 로 예전에 받은 흐린 판은 한 번 다시 받음.
