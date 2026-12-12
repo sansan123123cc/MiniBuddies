@@ -43,7 +43,8 @@ except Exception:                                      # 파일이 아직 없으
 
 PCT = re.compile(r"(\d{1,3})\s*%\s*(사용|used)", re.I)
 RESET = re.compile(r"(초기화|reset)", re.I)
-WEEK = re.compile(r"^(주간\s*한도|weekly)", re.I)
+WEEK = re.compile(r"^(주간\s*한도|weekly(\s*limits?)?)\s*$", re.I)
+WORD = re.compile(r"[가-힣A-Za-z]")
 NAI_URL = "https://novelai.net/image"
 NAI_HOME = re.compile(r"^https://novelai\.net/", re.I)
 # novelai.net 페이지 안에서만 실행: 그 페이지의 로그인으로 구독 상태를 물어보고 결과만 window.__nai 에 남김
@@ -430,10 +431,18 @@ def parse(text):
         m = PCT.search(l)
         if not m:
             continue
-        j, reset = i - 1, ""
-        if j >= 0 and RESET.search(lines[j]) and not PCT.search(lines[j]):
-            reset, j = lines[j], j - 1
-        label = lines[j] if j >= 0 and not PCT.search(lines[j]) else "?"
+        j, reset, label = i - 1, "", "?"
+        for _ in range(4):                     # 위로 올라가며: 초기화 줄 → 이름 줄. 아이콘(ⓘ 같은 글자 없는 줄)은 건너뜀
+            if j < 0 or PCT.search(lines[j]) or WEEK.match(lines[j]):
+                break
+            if not WORD.search(lines[j]):
+                j -= 1
+                continue
+            if not reset and RESET.search(lines[j]):
+                reset, j = lines[j], j - 1
+                continue
+            label = lines[j]
+            break
         if sec and not label.startswith(("현재", "Current")):
             label = sec + label
         rows.append({"label": label[:28], "pct": max(0, min(100, int(m.group(1)))), "reset": reset[:40]})
@@ -583,6 +592,11 @@ class ClaudeSession:
                 self.who, self.who_tried = None, False
                 self.report(None, "로그인이 필요해요 — '로그인' 버튼", True)
                 return
+        try:                                      # 원인 확인용: 마지막으로 본 화면 글자를 남겨 둠 (이 PC 에만)
+            with open(os.path.join(DATA, "last_usage_page.txt"), "w", encoding="utf-8") as f:
+                f.write(url + "\n\n" + txt)
+        except Exception:
+            pass
         self.report(None, "숫자를 못 읽었어요 (화면이 바뀌었을 수 있어요)")
 
     def watch_login(self):
