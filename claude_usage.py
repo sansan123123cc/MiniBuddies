@@ -41,10 +41,12 @@ try:
 except Exception:                                      # 파일이 아직 없으면 ChatGPT·Gemini 칸만 안 됨
     RealBrowser, AI_SITES = None, {"gpt": {"name": "ChatGPT"}, "gem": {"name": "Gemini"}}
 
-PCT = re.compile(r"(\d{1,3})\s*%\s*(사용|used)", re.I)
+# 숫자 줄: 예전 'NN% 사용됨' / 지금 'NN%' 만 한 줄 (본문 속 '…30% 할인' 같은 건 안 잡게 줄 전체가 숫자여야 함)
+PCT = re.compile(r"^(\d{1,3})\s*%(\s*(사용|used)\S*)?$", re.I)
 RESET = re.compile(r"(초기화|reset)", re.I)
-WEEK = re.compile(r"^(주간\s*한도|weekly(\s*limits?)?)\s*$", re.I)
+WEEK = re.compile(r"^(주간\s*한도|이번\s*주|weekly(\s*limits?)?|this\s*week)\s*$", re.I)
 WORD = re.compile(r"[가-힣A-Za-z]")
+DIGIT = re.compile(r"\d")
 NAI_URL = "https://novelai.net/image"
 NAI_HOME = re.compile(r"^https://novelai\.net/", re.I)
 # novelai.net 페이지 안에서만 실행: 그 페이지의 로그인으로 구독 상태를 물어보고 결과만 window.__nai 에 남김
@@ -421,30 +423,33 @@ def cf_fetch(acct, token):
 
 def parse(text):
     """사용량 화면 글자 → [{label, pct, reset}]
-    화면 순서: 이름 줄 → (초기화 시각 줄) → 'NN% 사용됨' 줄. '주간 한도' 제목 아래 줄은 '주간 · ' 를 붙임"""
+    화면 순서: 이름 줄 → (초기화 시각 줄) → (현재: 5시간 중 24분 같은 안내 줄) → 'NN%' 줄.
+    '이번 주'/'주간 한도' 제목 아래 줄은 '주간 · ' 를 붙이고, 제목 바로 아래 숫자는 이름이 '주간'"""
     lines = [l.strip() for l in str(text or "").splitlines() if l.strip()]
     rows, sec = [], ""
     for i, l in enumerate(lines):
         if WEEK.match(l):
-            sec = "주간 · "
+            sec = "주간"
             continue
-        m = PCT.search(l)
+        m = PCT.match(l)
         if not m:
             continue
         j, reset, label = i - 1, "", "?"
-        for _ in range(4):                     # 위로 올라가며: 초기화 줄 → 이름 줄. 아이콘(ⓘ 같은 글자 없는 줄)은 건너뜀
-            if j < 0 or PCT.search(lines[j]) or WEEK.match(lines[j]):
+        for _ in range(5):                     # 위로 올라가며 초기화 줄·이름 줄 찾기. 아이콘(글자 없는 줄)·숫자 섞인 안내 줄은 건너뜀
+            if j < 0 or PCT.match(lines[j]):
                 break
-            if not WORD.search(lines[j]):
-                j -= 1
-                continue
-            if not reset and RESET.search(lines[j]):
-                reset, j = lines[j], j - 1
-                continue
-            label = lines[j]
-            break
-        if sec and not label.startswith(("현재", "Current")):
-            label = sec + label
+            t = lines[j]
+            if WEEK.match(t):
+                label = "주간"
+                break
+            if not reset and RESET.search(t):
+                reset = t
+            elif WORD.search(t) and not DIGIT.search(t):
+                label = t
+                break
+            j -= 1
+        if sec and label != "주간" and not label.startswith(("현재", "Current")):
+            label = sec + " · " + label
         rows.append({"label": label[:28], "pct": max(0, min(100, int(m.group(1)))), "reset": reset[:40]})
     return rows
 
