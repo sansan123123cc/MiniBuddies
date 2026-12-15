@@ -254,7 +254,8 @@ def load_cf_accounts():
             continue
         seen.add(x["id"])
         out.append({"id": str(x["id"]), "name": str(x.get("name") or "")[:16], "acct": str(x.get("acct") or "")[:64],
-                    "color": x.get("color") if x.get("color") in COLORS else COLORS[(i + 3) % len(COLORS)]})
+                    "color": x.get("color") if x.get("color") in COLORS else COLORS[(i + 3) % len(COLORS)],
+                    "plan": x.get("plan") if x.get("plan") in ("auto", "paid", "free") else "auto"})
     return out
 
 
@@ -344,15 +345,47 @@ def cf_row(label, used, limit, reset, unit="", always=False):
     if not used and not always:
         return None
     pct = int(round(100.0 * float(used or 0) / limit)) if limit else 0
-    return {"label": label, "pct": pct, "reset_kind": "day" if reset == CF_DAY else "", "val": "%s/%s" % (cf_num(used, unit), cf_num(limit, unit)), "reset": reset}
+    return {"label": label, "pct": pct, "reset_kind": "day" if reset == CF_DAY else "paid" if reset == CF_PAID_RESET else "", "val": "%s/%s" % (cf_num(used, unit), cf_num(limit, unit)), "reset": reset}
 
 
-def cf_fetch(acct, token):
-    """→ (rows, 상태 글자, 계정ID). 무료 한도 대비 사용량 — 하루 한도(오늘)·한 달 한도(이번 달)·저장 용량"""
+CF_PAID_RESET = "한 달 포함량 · 넘으면 그만큼 요금"
+
+
+def cf_plan(token, acct):
+    """Workers Paid 구독인지 → (True/False/None 모름, 이번 결제 주기 시작 datetime 또는 None).
+    구독 목록은 토큰에 '결제(Billing) 읽기' 권한이 있어야 보임 — 없으면 None (그땐 카드의 '무료/유료' 버튼으로 정함)"""
+    try:
+        j = cf_req(token, "/accounts/%s/subscriptions" % acct)
+    except Exception:
+        return None, None
+    if not j.get("success", True):
+        return None, None
+    for x in j.get("result") or []:
+        rp = x.get("rate_plan") or {}
+        name = ("%s %s" % (rp.get("id") or "", rp.get("public_name") or "")).lower()
+        if "workers" in name and ("paid" in name or "bundled" in name or "unbound" in name or "standard" in name):
+            st = None
+            try:
+                st = datetime.datetime.strptime(str(x.get("current_period_start") or "")[:19], "%Y-%m-%dT%H:%M:%S")
+            except Exception:
+                pass
+            return True, st
+    return False, None
+
+
+def cf_fetch(acct, token, paid=False, since=None):
+    """→ (rows, 상태 글자, 계정ID). 한도 대비 사용량.
+    무료: 하루 한도(오늘)·한 달 한도(이번 달)·저장 용량 / 유료(Workers Paid): 한 달 포함량 (결제 주기 시작일부터, 모르면 1일부터)"""
     CF_ERR["msg"] = ""
     now = datetime.datetime.utcnow().replace(microsecond=0)
     day = now.replace(hour=0, minute=0, second=0)
     mon = day.replace(day=1)
+    if paid:
+        if since and since <= now:
+            mon = since
+        day = mon                                   # 유료는 하루 한도 없이 한 달 포함량
+    W = (lambda free, pay: pay if paid else free)
+    RD = CF_PAID_RESET if paid else CF_DAY
     try:
         if not acct:
             acct = cf_account_id(token)
@@ -364,30 +397,30 @@ def cf_fetch(acct, token):
         p = cf_q(token, acct, "pagesFunctionsInvocationsAdaptiveGroups", "sum{requests}", day, now)
         if w is None and p is None:
             return [], "분석 정보를 못 읽었어요 — 토큰 권한(계정 분석 읽기)을 확인해 주세요", acct
-        rows.append(cf_row("Workers 요청", sm(w, "requests") + sm(p, "requests"), 100000, CF_DAY, always=True))
+        rows.append(cf_row("Workers 요청", sm(w, "requests") + sm(p, "requests"), W(100000, 10e6), RD, always=True))
         kv = cf_q(token, acct, "kvOperationsAdaptiveGroups", "sum{requests}dimensions{actionType}", day, now)
         if kv:
             by = {}
             for r in kv:
                 t = ((r.get("dimensions") or {}).get("actionType") or "").lower()
                 by[t] = by.get(t, 0) + float((r.get("sum") or {}).get("requests") or 0)
-            rows.append(cf_row("KV 읽기", by.get("read", 0), 100000, CF_DAY))
-            rows.append(cf_row("KV 쓰기", by.get("write", 0), 1000, CF_DAY))
-            rows.append(cf_row("KV 지우기", by.get("delete", 0), 1000, CF_DAY))
-            rows.append(cf_row("KV 목록", by.get("list", 0), 1000, CF_DAY))
+            rows.append(cf_row("KV 읽기", by.get("read", 0), W(100000, 10e6), RD))
+            rows.append(cf_row("KV 쓰기", by.get("write", 0), W(1000, 1e6), RD))
+            rows.append(cf_row("KV 지우기", by.get("delete", 0), W(1000, 1e6), RD))
+            rows.append(cf_row("KV 목록", by.get("list", 0), W(1000, 1e6), RD))
         d1 = cf_q(token, acct, "d1AnalyticsAdaptiveGroups", "sum{rowsRead rowsWritten}", day, now)
         if d1:
-            rows.append(cf_row("D1 읽은 줄", sm(d1, "rowsRead"), 5000000, CF_DAY))
-            rows.append(cf_row("D1 쓴 줄", sm(d1, "rowsWritten"), 100000, CF_DAY))
+            rows.append(cf_row("D1 읽은 줄", sm(d1, "rowsRead"), W(5e6, 25e9), RD))
+            rows.append(cf_row("D1 쓴 줄", sm(d1, "rowsWritten"), W(100000, 50e6), RD))
         d1s = cf_q(token, acct, "d1StorageAdaptiveGroups", "max{databaseSizeBytes}dimensions{databaseId}", now - datetime.timedelta(days=2), now)
         if d1s:
             by = {}
             for r in d1s:
                 k = (r.get("dimensions") or {}).get("databaseId")
                 by[k] = max(by.get(k, 0), float((r.get("max") or {}).get("databaseSizeBytes") or 0))
-            rows.append(cf_row("D1 저장 용량", sum(by.values()), 5e9, "저장 한도", "B"))
+            rows.append(cf_row("D1 저장 용량", sum(by.values()), 5e9, "저장 포함량 · 넘으면 그만큼 요금" if paid else "저장 한도", "B"))
         do = cf_q(token, acct, "durableObjectsInvocationsAdaptiveGroups", "sum{requests}", day, now)
-        rows.append(cf_row("DO 요청", sm(do, "requests"), 100000, CF_DAY))
+        rows.append(cf_row("DO 요청", sm(do, "requests"), W(100000, 1e6), RD))
         r2s = cf_q(token, acct, "r2StorageAdaptiveGroups", "max{payloadSize metadataSize}dimensions{bucketName}",
                    now - datetime.timedelta(days=2), now)
         if r2s is not None:
@@ -694,7 +727,7 @@ input.tx{flex:1;min-width:0;border:1px solid var(--ln);border-radius:6px;padding
 <div class="row"><input class="tx" id="nat" type="password" placeholder="pst-… 영구 API 토큰"><button onclick="naddGo()">추가</button><button class="no" onclick="naddOpen(false)">취소</button></div>
 <div class="s">토큰: NovelAI → 설정(⚙) → Account → Get Persistent API Token</div></div>
 <div id="nai" class="col"></div></div>
-<div class="sec" id="sf"><div class="st"><span class="tt" onclick="tog('sf')" title="눌러서 접기/펴기"><i id="ar_sf">▾</i>Cloudflare 무료 한도<em id="sm_sf"></em></span><button onclick="caddOpen()" title="Cloudflare 계정 추가 (분석 읽기 토큰으로)">＋ 계정</button></div>
+<div class="sec" id="sf"><div class="st"><span class="tt" onclick="tog('sf')" title="눌러서 접기/펴기"><i id="ar_sf">▾</i>Cloudflare 한도<em id="sm_sf"></em></span><button onclick="caddOpen()" title="Cloudflare 계정 추가 (분석 읽기 토큰으로)">＋ 계정</button></div>
 <div id="cadd" class="col" hidden><div class="row"><input class="tx" id="can" maxlength="16" placeholder="이 계정 이름 (예: 챗봇·펫)"></div>
 <div class="row"><input class="tx" id="caa" placeholder="계정 ID (비워 두면 토큰으로 찾아요)"></div>
 <div class="row"><input class="tx" id="cat" type="password" placeholder="API 토큰"><button onclick="caddGo()">추가</button><button class="no" onclick="caddOpen(false)">취소</button></div>
@@ -731,12 +764,14 @@ function cfHtml(a,i,n){
     h+='<input class="tx" id="crn" maxlength="16" value="'+esc(a.name)+'" placeholder="계정 '+(i+1)+'" onkeydown="if(event.key===\\'Enter\\'){pywebview.api.cf_rename('+q+',this.value.trim());UI.cren=null}if(event.key===\\'Escape\\')cancel()"><button onclick="pywebview.api.cf_rename('+q+',document.getElementById(\\'crn\\').value.trim());UI.cren=null">저장</button><button class="no" onclick="cancel()">취소</button></div>';
   }else{
     h+='<span class="tag">'+(n>1?'<span class="no2">'+(i+1)+'</span>':'')+'<u title="'+esc(nm)+'">'+esc(nm)+'</u></span>';
+    var pl=a.plan||'auto',pd=!!a.paid,nx=pd?'free':'paid';
+    h+='<button class="ic" style="width:auto;padding:0 5px;font-size:11px" title="'+(pl==='auto'?'자동으로 알아냄 · ':'')+'누르면 '+(pd?'무료':'유료(Workers Paid)')+' 한도로 봐요" onclick="pywebview.api.cf_plan('+q+',\\''+nx+'\\')">'+(pd?'유료':'무료')+'</button>';
     h+='<button class="ic" title="이름 바꾸기" onclick="UI.cren=\\''+a.id+'\\';UI.cdel=null;paint()">✎</button>';
     h+='<button class="ic" title="계정 삭제" onclick="UI.cdel=\\''+a.id+'\\';UI.cren=null;paint()">🗑</button></div>';
   }
   if(UI.cdel===a.id)h+='<div class="ask"><div class="s" style="color:#a0474b">「'+esc(nm)+'」 계정을 지울까요? 저장한 토큰도 같이 지워져요.</div><div class="t"><button class="del" onclick="UI.cdel=null;pywebview.api.cf_delete('+q+')">삭제</button><button class="no" onclick="cancel()">취소</button></div></div>';
-  rows.forEach(function(r){var p=r.pct;h+='<div title="'+esc(r.reset||'')+'">'+bar(r.label+(r.reset_kind==='day'?' · 오늘':/한 달/.test(r.reset||'')?' · 이번 달':''),esc(r.val)+' <b>'+p+'%</b>',Math.min(100,p),p>=95?'var(--hot)':p>=80?'var(--warn)':'','')+'</div>'});
-  if(rows.length)h+='<div class="s">오늘 = 매일 오전 9시 · 이번 달 = 매달 1일 초기화 · 저장 용량은 넘으면 요금</div>';
+  rows.forEach(function(r){var p=r.pct;h+='<div title="'+esc(r.reset||'')+'">'+bar(r.label+(r.reset_kind==='day'?' · 오늘':r.reset_kind==='paid'?' · 이번 달':/한 달/.test(r.reset||'')?' · 이번 달':''),esc(r.val)+' <b>'+p+'%</b>',Math.min(100,p),p>=95?'var(--hot)':p>=80?'var(--warn)':'','')+'</div>'});
+  if(rows.length)h+='<div class="s">'+(a.paid?'유료(Workers Paid) 한 달 포함량 기준 · 이번 달 = 결제일부터 · 넘으면 그만큼 요금':'오늘 = 매일 오전 9시 · 이번 달 = 매달 1일 초기화 · 저장 용량은 넘으면 요금')+'</div>';
   if(!rows.length)h+='<div class="s">'+esc(a.status||'읽는 중…')+'</div>';
   else if(a.status)h+='<div class="warn">'+esc(a.status)+'</div>';
   if(!a.acct||/계정 ID|이 계정을 못/.test(a.status||''))h+='<div class="row"><input id="ca_'+a.id+'" class="tx" placeholder="계정 ID (32글자)" value="'+esc(a.acct||'')+'" onkeydown="if(event.key===\\'Enter\\'&&this.value.trim())pywebview.api.cf_acct('+q+',this.value.trim())"><button onclick="var v=document.getElementById(\\'ca_'+a.id+'\\').value.trim();if(v)pywebview.api.cf_acct('+q+',v)">저장</button></div>';
@@ -1455,13 +1490,18 @@ class Widget:
         if not tok:
             self.set_cf(aid, {"rows": [], "need": True, "status": "'계정 분석 읽기' API 토큰을 넣어 주세요"})
             return
-        rows, st, acct = cf_fetch(a.get("acct") or "", tok)
+        plan = a.get("plan") or "auto"
+        det, since = (None, None)
+        if a.get("acct") and plan != "free":
+            det, since = cf_plan(tok, a["acct"])     # 구독 못 보면 None
+        paid = plan == "paid" or (plan == "auto" and det is True)
+        rows, st, acct = cf_fetch(a.get("acct") or "", tok, paid, since)
         if acct and acct != a.get("acct"):
             with self.lock:
                 a["acct"] = acct
                 save_json(CF_ACCTS, {"list": self.caccs})
         if rows or not st:
-            self.set_cf(aid, {"rows": rows, "status": st, "ts": time.time()})
+            self.set_cf(aid, {"rows": rows, "status": st, "ts": time.time(), "paid": paid, "det": det})
         else:
             old = self.cst.get(aid) or {}
             self.set_cf(aid, {"rows": old.get("rows") or [], "status": st, "need": "토큰" in st, "ts": old.get("ts", 0)})
@@ -1498,6 +1538,8 @@ class Widget:
                         a["name"] = (val or "")[:16]
                     elif key == "acct":
                         a["acct"] = re.sub(r"[^0-9a-fA-F]", "", val or "")[:64]
+                    elif key == "plan":
+                        a["plan"] = val if val in ("auto", "paid", "free") else "auto"
                     elif key == "color":
                         j = COLORS.index(a["color"]) if a["color"] in COLORS else -1
                         a["color"] = COLORS[(j + 1) % len(COLORS)]
@@ -1792,6 +1834,10 @@ class Api:
 
     def cf_color(self, aid):
         self._w.cf_edit(aid, "color", None)
+
+    def cf_plan(self, aid, plan):
+        self._w.cf_edit(aid, "plan", plan)
+        threading.Thread(target=self._w.read_cf, args=(aid,), daemon=True).start()
 
     def cf_delete(self, aid):
         threading.Thread(target=self._w.cf_delete, args=(aid,), daemon=True).start()
