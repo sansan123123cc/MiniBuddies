@@ -29,6 +29,7 @@ class Action:
     characters: frozenset
     timeline: Timeline
     interval_seconds: int = 0
+    lock_ground: bool = False
 
 
 @dataclass(frozen=True)
@@ -155,7 +156,10 @@ def read_pack(folder, sprite_offset):
             sequence[-1] = (frame, timeline.duration - timeline.beats[-1].at)
         else:
             sequence.append((0, timeline.duration))
-        actions.append(Action(name, tuple(sequence), chance, allowed, timeline, read_interval(definition, chance)))
+        lock_ground = definition.get("lock_ground", False)
+        if type(lock_ground) is not bool:
+            raise ValueError("기본 자세 접지 설정을 확인하세요.")
+        actions.append(Action(name, tuple(sequence), chance, allowed, timeline, read_interval(definition, chance), lock_ground))
     allowed = frozenset(characters)
     interactions = tuple(read_interaction(item, allowed, names, sprite_id, designs) for item in interactions)
     participants = frozenset().union(*(interaction.characters for interaction in interactions))

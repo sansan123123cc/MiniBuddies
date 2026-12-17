@@ -13,6 +13,7 @@ PACK_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 RGB = re.compile(r"#[0-9a-fA-F]{6}")
 SPEECH_TICKS = 120
 MAX_TIMELINE_TICKS = 2_147_483_647  # QSpinBox and QSlider use signed Qt integers.
+MAX_RIG_STEPS = 256
 MIN_INTERVAL_SECONDS = 1
 MAX_INTERVAL_SECONDS = MAX_TIMELINE_TICKS
 
@@ -235,9 +236,9 @@ def read_follow(data, character, characters):
                   integer(data.get("speed", 3), 1, FOLLOW_SPEED_LIMIT, "따라가기 속도 (%)"))
 
 
-def read_steps(steps, sprite_id, *, character=None, characters=None, designs=None):
-    if not isinstance(steps, list) or len(steps) > 64:
-        raise ValueError("포즈·이동 단계는 64개까지 정의하세요")
+def read_steps(steps, sprite_id, *, character=None, characters=None, designs=None, limit=64):
+    if not isinstance(steps, list) or len(steps) > limit:
+        raise ValueError(f"포즈·이동 단계는 {limit}개까지 정의하세요")
     beats = []
     at = end = 0
     for step in steps:
@@ -301,7 +302,9 @@ def read_cues(data, name):
 
 
 def read_timeline(data, key, sprite_id, *, character=None, characters=None, designs=None):
-    beats, _ = read_steps(data.get(key, []), sprite_id, character=character, characters=characters, designs=designs)
+    limit = MAX_RIG_STEPS if key == "frames" and data.get("rig_clip") else 64
+    beats, _ = read_steps(data.get(key, []), sprite_id, character=character, characters=characters, designs=designs,
+                          limit=limit)
     duration = sum(beat.ticks for beat in beats)
     speech_text(data.get("say", ""))
     legacy_speech, _ = legacy_tracks(data, key)

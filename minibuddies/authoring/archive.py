@@ -10,25 +10,29 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 from minibuddies.authoring.lines import validate_lines
 from minibuddies.authoring.project import (
     ASSET, FRAME_LIMIT, ID, IMAGE_LIMIT, JSON_LIMIT, SKIN_LIMIT, Project, Skin, materialize,
-    skin_details, validate_id, validate_skin_id, validate_text,
+    sections, skin_details, validate_id, validate_skin_id, validate_text,
 )
+from minibuddies.authoring.rig import MAX_BONES, PART_FILE, RIG_FILE, validate_rig
+from minibuddies.authoring.rig_drawings import drawing_at, validate_drawings
+from minibuddies.plugins.scenes import integer
 
 EXTENSION = ".mbpack"
 CHARACTER_FRAME = re.compile(r"character/(0|[1-9][0-9]{0,3})\.png")
 SKIN_FILE = re.compile(rf"skins/({ID.pattern})/((0|[1-9][0-9]{{0,3}})\.png|meta\.json|name\.txt|lines\.json)")
-CONTROL_FILES = {"pack.json", "plugin.json", "preview.png", "character/meta.json", "character/name.txt", "character/lines.json"}
+CONTROL_FILES = {"pack.json", "plugin.json", "preview.png", "character/meta.json", "character/name.txt", "character/lines.json", RIG_FILE}
 MAX_SIZE = 128 * 1024 * 1024
 
 
 def index(archive):
     entries = archive.infolist()
     names = set()
-    if len(entries) > (FRAME_LIMIT + 2) * (SKIN_LIMIT + 1) + 68 or sum(entry.file_size for entry in entries) > MAX_SIZE:
+    if len(entries) > (FRAME_LIMIT + 2) * (SKIN_LIMIT + 1) + 69 + MAX_BONES or sum(entry.file_size for entry in entries) > MAX_SIZE:
         raise ValueError("팩의 파일 수 또는 압축 해제 크기가 제한을 넘었어요.")
     for entry in entries:
         name = entry.filename
         skin = SKIN_FILE.fullmatch(name)
-        if name not in CONTROL_FILES and not CHARACTER_FRAME.fullmatch(name) and not ASSET.fullmatch(name) and not skin:
+        if (name not in CONTROL_FILES and not CHARACTER_FRAME.fullmatch(name)
+                and not ASSET.fullmatch(name) and not PART_FILE.fullmatch(name) and not skin):
             raise ValueError(f"지원하지 않는 팩 경로예요. {name}")
         if skin:
             validate_skin_id(skin[1])
@@ -37,6 +41,8 @@ def index(archive):
         if entry.file_size > (IMAGE_LIMIT if name.endswith(".png") else JSON_LIMIT):
             raise ValueError(f"팩 파일이 너무 커요. {name}")
         names.add(name)
+    if sum(PART_FILE.fullmatch(name) is not None for name in names) > MAX_BONES:
+        raise ValueError("팩의 리깅 파츠 개수가 제한을 넘었어요.")
     return names
 
 
@@ -51,6 +57,10 @@ def read_info(archive, names):
     kind = info.get("kind")
     if kind not in ("plugin", "character", "skin"):
         raise ValueError("지원하지 않는 팩 종류예요.")
+    rig = info.get("rig", False)
+    if (type(rig) is not bool or rig != (RIG_FILE in names)
+            or (rig and kind != "character") or (not rig and any(PART_FILE.fullmatch(name) for name in names))):
+        raise ValueError("팩의 리깅 정보와 파일이 일치하지 않아요.")
     declared_skins = skin_details(info.get("skins", []))
     if kind == "skin":
         validate_id(info.get("target"))
@@ -84,6 +94,60 @@ def inspect_archive(path):
     return info, cover
 
 
+def load_rig(project, archive, names):
+    document = json.loads(archive.read(RIG_FILE))
+    if not isinstance(document, dict) or type(document.get("auto_cover")) is not bool:
+        raise ValueError("리깅 파일 형식을 확인하세요.")
+    source, baked = document.get("source"), document.get("baked")
+    parts = {name: archive.read(name) for name in names if PART_FILE.fullmatch(name)}
+    if set(validate_rig(source, parts)) != set(parts):
+        raise ValueError("리깅의 파츠 목록과 파일이 일치하지 않아요.")
+    if (not isinstance(baked, list) or len(baked) > FRAME_LIMIT
+            or any(type(number) is not int or number not in project.frames for number in baked)
+            or len(set(baked)) != len(baked)):
+        raise ValueError("리깅에서 만든 프레임 목록을 확인하세요.")
+    numbers = set(baked)
+    originals = project.frames.keys() - numbers
+    for clip in source["clips"]:
+        validate_drawings(clip, originals)
+    pending = {clip["id"]: clip for clip in source["clips"] if clip["enabled"]}
+    authored = []
+    used = set()
+    for action in sections(project.rules, "actions"):
+        if "rig_clip" not in action:
+            authored.append(action)
+            continue
+        key = action["rig_clip"]
+        if not isinstance(key, str) or key not in pending or pending[key]["name"] != action.get("name"):
+            raise ValueError("리깅 동작 목록과 재생 데이터가 일치하지 않아요.")
+        clip = pending.pop(key)
+        steps = sections(action, "frames")
+        tick = 0
+        missing = {item["at"] for item in clip.get("drawings", ())}
+        for step in steps:
+            missing.discard(tick)
+            frame = integer(step.get("frame"), 0, 9999, "재생 프레임")
+            original = drawing_at(clip, tick)
+            if original is not None:
+                if frame != original:
+                    raise ValueError("리깅 원화와 재생 프레임이 일치하지 않아요.")
+            elif frame in numbers and frame != 0:
+                used.add(frame)
+            else:
+                raise ValueError("리깅 동작의 재생 프레임을 확인하세요.")
+            tick += integer(step.get("ticks"), 1, clip["ticks"] - tick, "재생 길이")
+        if tick != clip["ticks"] or missing:
+            raise ValueError("리깅 동작의 원화 시점 또는 재생 길이를 확인하세요.")
+    if pending or used != numbers - {0}:
+        raise ValueError("리깅 동작 목록과 재생 프레임이 일치하지 않아요.")
+    project.rig, project.rig_parts = source, parts
+    if document["auto_cover"]:
+        project.cover = None
+    project.rules["actions"] = authored
+    for number in numbers:
+        del project.frames[number]
+
+
 def load_archive(path):
     with ZipFile(path) as archive:
         names = index(archive)
@@ -105,8 +169,10 @@ def load_archive(path):
                 project.skins[skin[1]].frames[int(skin[3])] = archive.read(name)
             elif skin and skin[2] == "lines.json":
                 project.skins[skin[1]].lines = validate_lines(json.loads(archive.read(name)))
-    if (project.kind != "character" and project.frames) or (project.kind == "character" and 0 not in project.frames):
-        raise ValueError("팩의 종류와 캐릭터 프레임 구성이 맞지 않아요.")
+        if (project.kind != "character" and project.frames) or (project.kind == "character" and 0 not in project.frames):
+            raise ValueError("팩의 종류와 캐릭터 프레임 구성이 맞지 않아요.")
+        if info.get("rig"):
+            load_rig(project, archive, names)
     with TemporaryDirectory(prefix="mbpack-check-") as directory:
         actual = materialize(project, Path(directory) / project.id)
     if (any(actual[field] != info[field] for field in ("actions", "interactions", "frames"))

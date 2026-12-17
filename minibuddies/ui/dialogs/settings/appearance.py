@@ -81,8 +81,7 @@ class AppearanceTabs:
         from PyQt5.QtWidgets import QSpinBox
         self.cs_vals = {k: int(v) for k, v in dict(self.app.cfg.get("char_scale") or {}).items()}
         self.cs_pick = QComboBox()
-        for _nm in sorted([n for n in self.app.chars if "@" not in n], key=lambda n: self.app.chars[n].get("label", n)):
-            self.cs_pick.addItem(self.app.chars[_nm].get("label", _nm), _nm)
+        self.refresh_character_sizes()
         self.cs_spin = QSpinBox(); self.cs_spin.setRange(50, 300); self.cs_spin.setSingleStep(5); self.cs_spin.setSuffix(" %")
 
         def _cs_load(_i=None):
@@ -113,6 +112,14 @@ class AppearanceTabs:
             self.bpx.addItem(f"직접 지정 ({BUBBLE_PX['px']}px)", BUBBLE_PX["px"]); i = self.bpx.count() - 1
         self.bpx.setCurrentIndex(i)
         f.addRow("말풍선 글자 크기", self.bpx)
+
+    def refresh_character_sizes(self):
+        current = self.cs_pick.currentData()
+        chars = [(data.get("label", char), char) for char, data in self.app.chars.items() if "@" not in char]
+        self.cs_pick.clear()
+        for label, char in sorted(chars):
+            self.cs_pick.addItem(label, char)
+        self.cs_pick.setCurrentIndex(max(0, self.cs_pick.findData(current)))
 
     def size_moved(self, v):
         if self.sl_lab.value() != v:

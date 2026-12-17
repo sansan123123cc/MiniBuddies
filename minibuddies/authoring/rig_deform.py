@@ -1,0 +1,112 @@
+"""Two-bone deformation of a transparent PNG part around a joint."""
+
+from math import atan2, ceil, cos, hypot, sin, tan
+
+from PyQt5.QtCore import QPointF, QRectF, Qt
+from PyQt5.QtGui import QPainter, QPainterPath, QPolygonF, QTransform
+
+from minibuddies.plugins.motion import eased_progress
+
+
+def pose_transform(pose):
+    transform = QTransform()
+    transform.translate(pose["x"], pose["y"])
+    transform.rotate(pose["angle"])
+    size = pose["scale"] / 100
+    transform.scale(size, size * pose.get("stretch", 100) / 100)
+    return transform
+
+
+def paint_triangle(painter, image, to_axis, source, target):
+    origin, across, down = source
+    at, right, bottom = target
+    x_basis = (right - at) / (across.x() - origin.x())
+    y_basis = (bottom - at) / (down.y() - origin.y())
+    shift = at - x_basis * origin.x() - y_basis * origin.y()
+    world = QTransform(x_basis.x(), x_basis.y(), y_basis.x(), y_basis.y(), shift.x(), shift.y())
+    if not world.isInvertible():
+        return
+    path = QPainterPath()
+    path.addPolygon(QPolygonF([at, right, bottom]))
+    path.closeSubpath()
+    painter.save()
+    # Rasterize internal clip edges without antialiasing so adjacent triangles meet.
+    painter.setClipPath(path, Qt.IntersectClip)
+    painter.setWorldTransform(to_axis * world, True)
+    painter.drawImage(QPointF(), image)
+    painter.restore()
+
+
+def bend_section(primary, secondary, length, radius, angle, x, ys):
+    """Round the corner with an arc tangent to both bones, preserving the section's thickness."""
+    start = length - radius
+    if x <= start:
+        return [primary.map(QPointF(x, y)) for y in ys]
+    if x >= length + radius:
+        return [secondary.map(QPointF(x, y)) for y in ys]
+    t = (x - start) / (2 * radius)
+    weight = eased_progress(t, "ease-in-out")
+    if abs(angle) < 1e-5:
+        return [primary.map(QPointF(x, y)) * (1 - weight) + secondary.map(QPointF(x, y)) * weight for y in ys]
+
+    # Work in the parent's local space so scaling the parent also scales the bend.
+    curvature_radius = radius / tan(angle / 2)
+    c, s = cos(t * angle), sin(t * angle)
+    center = QPointF(start + curvature_radius * s, curvature_radius * (1 - c))
+    rotated = QTransform()
+    rotated.translate(length, 0)
+    rotated.rotateRadians(angle)
+    rotated.translate(-length, 0)
+    rotated *= primary
+    result = []
+    for y in ys:
+        point = QPointF(x, y)
+        # Translation and scale on the child are independent of its rotation.
+        offset = secondary.map(point) - rotated.map(point)
+        result.append(primary.map(center + QPointF(-s * y, c * y)) + offset * weight)
+    return result
+
+
+def paint_bent_part(painter, image, bone, joint, primary, secondary):
+    bind = pose_transform(joint)
+    if secondary == bind * primary:
+        return False
+    length = hypot(joint["x"], joint["y"])
+    direction = QPointF(joint["x"] / length, joint["y"] / length) if length else QPointF(1, 0)
+    axis = QTransform(direction.x(), -direction.y(), direction.y(), direction.x(), 0, 0)
+    to_axis = QTransform.fromTranslate(-bone["pivot_x"], -bone["pivot_y"]) * axis
+    bounds = to_axis.mapRect(QRectF(image.rect()))
+    from_axis = axis.inverted()[0]
+    primary_axis = from_axis * primary
+    secondary_axis = from_axis * bind.inverted()[0] * secondary
+    radius = bone["bend"]["radius"]
+    start, end = length - radius, length + radius
+    relative = secondary_axis * primary_axis.inverted()[0]
+    angle = atan2(relative.m12(), relative.m11())
+    subdivisions = max(6, ceil(abs(angle) * 9))
+    cuts = [bounds.left()]
+    for i in range(subdivisions + 1):
+        cut = start + (end - start) * i / subdivisions
+        if bounds.left() + 1e-6 < cut < bounds.right() - 1e-6:
+            cuts.append(cut)
+    cuts.append(bounds.right())
+
+    # Split near the centerline so a folded inner edge cannot skew the outer outline.
+    rows = [bounds.top(), bounds.bottom()]
+    if bounds.top() < -1e-6 and bounds.bottom() > 1e-6:
+        rows.insert(1, 0)
+    painter.save()
+    painter.setRenderHint(QPainter.Antialiasing, False)
+    previous = bend_section(primary_axis, secondary_axis, length, radius, angle, cuts[0], rows)
+    for left, right in zip(cuts, cuts[1:]):
+        current = bend_section(primary_axis, secondary_axis, length, radius, angle, right, rows)
+        for index, (top, bottom) in enumerate(zip(rows, rows[1:])):
+            top_left, top_right = QPointF(left, top), QPointF(right, top)
+            bottom_left, bottom_right = QPointF(left, bottom), QPointF(right, bottom)
+            paint_triangle(painter, image, to_axis, (top_left, top_right, bottom_left),
+                           (previous[index], current[index], previous[index + 1]))
+            paint_triangle(painter, image, to_axis, (bottom_right, bottom_left, top_right),
+                           (current[index + 1], previous[index + 1], current[index]))
+        previous = current
+    painter.restore()
+    return True

@@ -16,6 +16,7 @@ from minibuddies.authoring.project import IMAGE_LIMIT, Project, load_legacy
 from minibuddies.ui.editor.effects import EffectPanel
 from minibuddies.ui.editor.frames import CharacterFrames
 from minibuddies.ui.editor.lines import LinesPanel
+from minibuddies.ui.editor.rigging import RigPanel
 from minibuddies.ui.editor.rules import RuleList
 from minibuddies.ui.editor.skins import SkinPanel
 from minibuddies.ui.editor.widgets import SpritePreview, image_file, image_pixmap, show_error
@@ -53,6 +54,7 @@ class PackEditor(QDialog):
         self.status.setTextFormat(Qt.PlainText)
         self.tabs = QTabWidget()
         self.frames = CharacterFrames(self)
+        self.rig = RigPanel(self)
         self.rules = RuleList(self)
         self.skins = SkinPanel(self)
         self.effects = EffectPanel(self)
@@ -72,10 +74,12 @@ class PackEditor(QDialog):
         layout.addWidget(self.status)
         self.tabs.addTab(self.info_page(), "팩 정보")
         self.tabs.addTab(self.frames, "캐릭터 프레임")
+        self.tabs.addTab(self.rig, "리깅")
         self.tabs.addTab(self.lines, "대사")
         self.tabs.addTab(self.rules, "트리거 · 조건 · 액션")
         self.tabs.addTab(self.skins, "스킨")
         self.tabs.addTab(self.effects, "효과")
+        self.tabs.currentChanged.connect(self.refresh_preview)
         footer = QHBoxLayout()
         footer.addStretch()
         for label, handler in (("이 PC에 설치", self.install), ("팩 내보내기…", self.export), ("닫기", self.reject)):
@@ -131,17 +135,19 @@ class PackEditor(QDialog):
             if index < 0:
                 self.target.setEditText(project.target)
         self.tabs.setTabVisible(self.tabs.indexOf(self.frames), project.kind == "character")
+        self.tabs.setTabVisible(self.tabs.indexOf(self.rig), project.kind == "character")
         self.tabs.setTabVisible(self.tabs.indexOf(self.lines), project.kind == "character")
         self.lines.set_lines(project.lines)
         self.tabs.setTabVisible(self.tabs.indexOf(self.skins), project.kind in ("character", "skin"))
         self.tabs.setCurrentIndex(0)
+        self.rig.load(project)
         self.frames.refresh()
         self.rules.refresh()
         self.skins.refresh()
         self.effects.refresh()
-        self.preview.display(self.project.thumbnail() or self.step_image({"frame": 0}, self.preview_actor()))
         self.status.clear()
         self.dirty = self.loading = False
+        self.refresh_preview()
         self.name.setFocus(Qt.OtherFocusReason)
 
     def metadata_changed(self):
@@ -151,7 +157,19 @@ class PackEditor(QDialog):
     def changed(self):
         self.dirty = True
         self.status.clear()
-        self.preview.display(self.project.thumbnail() or self.step_image({"frame": 0}, self.preview_actor()))
+        self.refresh_preview()
+
+    def refresh_preview(self):
+        if self.loading or self.tabs.currentWidget() is self.rig:
+            return
+        project = self.project
+        if project.kind == "character" and 0 not in project.frames:
+            rest = self.rig.rest_sprite() if project.rig else None
+            if not project.frames:
+                self.frames.preview.display(rest)
+            self.preview.display(project.cover or rest or project.thumbnail())
+        else:
+            self.preview.display(project.thumbnail() or self.step_image({"frame": 0}, self.preview_actor()))
 
     def sync_metadata(self):
         project = self.project
@@ -213,6 +231,8 @@ class PackEditor(QDialog):
             return self.project.assets.get(step["file"])
         number = step.get("frame", 0)
         if self.project.kind == "character" and key == self.project.id:
+            if number == 0 and 0 not in self.project.frames and self.project.rig:
+                return self.rig.rest_sprite()
             return self.project.frames.get(number)
         record = self.app.chars.get(key) or {}
         if "dir" in record:
@@ -274,7 +294,7 @@ class PackEditor(QDialog):
 
     def prepare(self):
         self.sync_metadata()
-        if self.project.thumbnail() is None:
+        if self.project.thumbnail() is None and not self.project.rig:
             return self.step_image({"frame": 0}, self.preview_actor())
         return None
 

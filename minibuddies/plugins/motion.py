@@ -13,6 +13,16 @@ INTERACTION_GAP = 1.6
 FOLLOW_SPEED_LIMIT = 10
 
 
+def eased_progress(progress, easing):
+    if easing == "ease-in":
+        return progress ** 2
+    if easing == "ease-out":
+        return 1 - (1 - progress) ** 2
+    if easing == "ease-in-out":
+        return progress ** 2 * (3 - 2 * progress)
+    return progress
+
+
 @dataclass(frozen=True)
 class Travel:
     distance: int
@@ -113,13 +123,7 @@ class MotionTrack:
         if segment.follow:
             return MotionPose(self.x, 0, segment.face)
         progress = min((tick - segment.at) / segment.ticks, 1)
-        eased = progress
-        if segment.easing == "ease-in":
-            eased = progress ** 2
-        elif segment.easing == "ease-out":
-            eased = 1 - (1 - progress) ** 2
-        elif segment.easing == "ease-in-out":
-            eased = progress ** 2 * (3 - 2 * progress)
+        eased = eased_progress(progress, segment.easing)
         lift = 4 * segment.lift * progress * (1 - progress)
         if segment.ticks == 1 and tick == segment.at:
             lift = segment.lift

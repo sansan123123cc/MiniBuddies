@@ -43,6 +43,7 @@ class CharacterFrames(QWidget):
     def __init__(self, editor, get_frames=None):
         super().__init__()
         self.editor = editor
+        self.uses_rig = get_frames is None
         self.get_frames = get_frames or (lambda: editor.project.frames)
         self.list = QListWidget()
         self.preview = SpritePreview(184)
@@ -64,7 +65,8 @@ class CharacterFrames(QWidget):
         body.addWidget(self.list, 1)
         body.addLayout(side)
         layout = QVBoxLayout(self)
-        guide = QLabel("필수 · 기본 자세 0번 (투명 배경 256×256 PNG)\n"
+        base = ("기본 자세 0번 또는 리깅 기본 자세" if self.uses_rig else "기본 자세 0번")
+        guide = QLabel(f"필수 · {base} (투명 배경 256×256 PNG)\n"
                        "권장 · 걷기 1–3번, 낙하 5번, 착지 6번, 잠자기 7번, 점프 10번\n"
                        "기본 동작에서 빠진 프레임은 등록된 포즈로 대체돼요.")
         guide.setWordWrap(True)
@@ -80,12 +82,21 @@ class CharacterFrames(QWidget):
         self.list.clear()
         for number in self.numbers:
             self.list.addItem(f"{number} · {FRAME_NAMES[number]}" if number in FRAME_NAMES else str(number))
-        required = "0번 등록 완료" if 0 in self.numbers else "필수 0번 필요"
-        recommended = len(RECOMMENDED_FRAMES.intersection(self.numbers))
-        self.summary.setText(f"등록 {len(self.numbers)}장 · {required} · 권장 {recommended}/{len(RECOMMENDED_FRAMES)}장")
         self.list.setCurrentRow(self.numbers.index(selected) if selected in self.numbers else 0)
         if not self.numbers:
-            self.preview.display(None)
+            self.preview.display(self.editor.rig.rest_sprite() if self.uses_rig and self.editor.project.rig else None)
+        self.update_summary()
+
+    def update_summary(self):
+        frames = self.get_frames()
+        if 0 in frames:
+            required = "0번 등록 완료"
+        elif self.uses_rig and any(bone.get("part") for bone in self.editor.project.rig.get("bones", ())):
+            required = "0번은 리깅 기본 자세 사용"
+        else:
+            required = "필수 0번 필요"
+        recommended = len(RECOMMENDED_FRAMES.intersection(frames))
+        self.summary.setText(f"등록 {len(frames)}장 · {required} · 권장 {recommended}/{len(RECOMMENDED_FRAMES)}장")
 
     def select(self, row):
         if row >= 0:
@@ -122,6 +133,12 @@ class CharacterFrames(QWidget):
     def remove(self):
         row = self.list.currentRow()
         if row >= 0:
-            del self.get_frames()[self.numbers[row]]
+            number = self.numbers[row]
+            if self.uses_rig:
+                for clip in self.editor.project.rig.get("clips", ()):
+                    if any(item["frame"] == number for item in clip.get("drawings", ())):
+                        show_error(self, f"{clip['name']}의 원화로 쓰는 그림이에요. 리깅 탭에서 먼저 원화를 해제하세요.")
+                        return
+            del self.get_frames()[number]
             self.editor.changed()
             self.refresh()

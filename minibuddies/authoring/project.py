@@ -1,12 +1,13 @@
 """Editable pack data and validation shared by the editor and installer."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 import json
 from pathlib import Path
 import re
 
 from minibuddies.authoring.lines import validate_lines
+from minibuddies.authoring.rig import RIG_FILE, bake_rig, validate_rig
 from minibuddies.plugins.packs import load_sprite, pack_file, read_pack
 from minibuddies.plugins.scenes import read_effect_designs
 
@@ -40,6 +41,8 @@ class Project:
     target: str = ""
     skins: dict = field(default_factory=dict)
     lines: dict = field(default_factory=dict)       # 캐릭터 대사 (character/lines.json)
+    rig: dict = field(default_factory=dict)
+    rig_parts: dict = field(default_factory=dict)
 
     def add_image(self, data):
         key = f"assets/{sha256(data).hexdigest()[:24]}.png"
@@ -120,8 +123,9 @@ def skin_details(entries):
     return results
 
 
-def json_file(path, value):
-    data = (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+def json_file(path, value, *, compact=False):
+    options = {"separators": (",", ":")} if compact else {"indent": 2}
+    data = (json.dumps(value, ensure_ascii=False, **options) + "\n").encode("utf-8")
     if len(data) > JSON_LIMIT:
         raise ValueError("설정 파일이 너무 커요.")
     path.write_bytes(data)
@@ -180,6 +184,16 @@ def write_sprite_set(directory, name, frames, lines=None):
 
 
 def materialize(project, root):
+    rig_output = None
+    if project.rig:
+        if project.kind != "character":
+            raise ValueError("리깅은 캐릭터 팩에서 사용할 수 있어요.")
+        sections(project.rules, "actions")
+        sections(project.rules, "interactions")
+        images = validate_rig(project.rig, project.rig_parts)
+        frames, rules, baked = bake_rig(project, images, FRAME_LIMIT)
+        rig_output = ({"source": project.rig, "baked": baked, "auto_cover": project.cover is None}, images)
+        project = replace(project, frames=frames, rules=rules)
     info = metadata(project)
     effects = read_effect_designs(project.rules.get("effects", {}))
     if effects:
@@ -189,6 +203,15 @@ def materialize(project, root):
     if project.kind == "plugin" and project.skins:
         raise ValueError("스킨은 스킨 팩이나 캐릭터 팩에 넣을 수 있어요.")
     root.mkdir()
+    if rig_output is not None:
+        document, images = rig_output
+        (root / "rig").mkdir()
+        json_file(root / RIG_FILE, document, compact=True)
+        for name in images:
+            path = root / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(project.rig_parts[name])
+        info["rig"] = True
     if info["preview"]:
         write_image(root / "preview.png", project.thumbnail())
     if project.kind == "character":
