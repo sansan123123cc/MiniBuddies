@@ -67,9 +67,9 @@ def bend_section(primary, secondary, length, radius, angle, x, ys):
     return result
 
 
-def paint_bent_part(painter, image, bone, joint, primary, secondary):
+def paint_bent_part(painter, image, bone, joint, primary, secondary, ankle=None, foot_pitch=0):
     bind = pose_transform(joint)
-    if secondary == bind * primary:
+    if secondary == bind * primary and ankle is None:
         return False
     length = hypot(joint["x"], joint["y"])
     direction = QPointF(joint["x"] / length, joint["y"] / length) if length else QPointF(1, 0)
@@ -90,6 +90,20 @@ def paint_bent_part(painter, image, bone, joint, primary, secondary):
         if bounds.left() + 1e-6 < cut < bounds.right() - 1e-6:
             cuts.append(cut)
     cuts.append(bounds.right())
+    if ankle is not None:
+        # Counter-rotate the shoe around the solved ankle. Keep the calf continuous
+        # across a short transition instead of introducing a seam in the PNG.
+        local = QPointF(*ankle)
+        pivot = secondary.map(local)
+        ankle_x = axis.map(bind.map(local)).x()
+        span = max(1.0, min(radius * 0.55, (ankle_x - length) * 0.35))
+        turn = QTransform()
+        turn.rotateRadians(foot_pitch - atan2(secondary.m12(), secondary.m11()))
+        for step in range(-3, 4):
+            cut = ankle_x + step * span / 3
+            if bounds.left() < cut < bounds.right():
+                cuts.append(cut)
+        cuts = sorted(set(cuts))
 
     # Split near the centerline so a folded inner edge cannot skew the outer outline.
     rows = [bounds.top(), bounds.bottom()]
@@ -97,9 +111,16 @@ def paint_bent_part(painter, image, bone, joint, primary, secondary):
         rows.insert(1, 0)
     painter.save()
     painter.setRenderHint(QPainter.Antialiasing, False)
-    previous = bend_section(primary_axis, secondary_axis, length, radius, angle, cuts[0], rows)
+    def section(x):
+        points = bend_section(primary_axis, secondary_axis, length, radius, angle, x, rows)
+        if ankle is None or x <= ankle_x - span:
+            return points
+        mix = eased_progress(min(1, (x - ankle_x + span) / (2 * span)), "ease-in-out")
+        return [p + (turn.map(p - pivot) + pivot - p) * mix for p in points]
+
+    previous = section(cuts[0])
     for left, right in zip(cuts, cuts[1:]):
-        current = bend_section(primary_axis, secondary_axis, length, radius, angle, right, rows)
+        current = section(right)
         for index, (top, bottom) in enumerate(zip(rows, rows[1:])):
             top_left, top_right = QPointF(left, top), QPointF(right, top)
             bottom_left, bottom_right = QPointF(left, bottom), QPointF(right, bottom)

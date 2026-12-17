@@ -12,7 +12,13 @@ from PyQt5.QtCore import QByteArray, QBuffer, QIODevice, QPointF, Qt
 from PyQt5.QtGui import QImage, QImageReader, QPainter
 
 from minibuddies.authoring.rig_deform import paint_bent_part, pose_transform
-from minibuddies.authoring.rig_drawings import bind_grid, drawing_at, skin_image, skin_source, validate_drawings
+from minibuddies.authoring.rig_drawings import (
+    bind_grid, drawing_at, skin_image, skin_source, tween_pair, validate_drawings,
+)
+from minibuddies.authoring.rig_tween import TweenRenderer
+from minibuddies.authoring.rig_motion import apply_motion, validate_motion
+from minibuddies.authoring.rig_layers import drawing_order, layer_at, validate_groups, validate_layer_keys
+from minibuddies.authoring.rig_pixel import pixel_frame
 from minibuddies.plugins.motion import EASINGS, eased_progress
 from minibuddies.plugins.packs import CELL, sprite_bounds
 from minibuddies.plugins.scenes import MAX_RIG_STEPS, MAX_TIMELINE_TICKS, integer
@@ -83,6 +89,7 @@ def validate_rig(rig, parts, frames=None):
     if not isinstance(rig, dict) or type(rig.get("version")) is not int or rig["version"] != 1:
         raise ValueError("지원하지 않는 리깅 형식이에요.")
     bones = indexed(rig.get("bones"), MAX_BONES, "뼈")
+    validate_groups(bones)
     clips = indexed(rig.get("clips"), MAX_CLIPS, "리깅 동작")
     images = {}
 
@@ -115,10 +122,14 @@ def validate_rig(rig, parts, frames=None):
                     or bones[joint].get("parent") != key):
                 raise ValueError("관절 변형에는 PNG 파츠와 바로 연결된 하위 뼈가 필요해요.")
             integer(bend.get("radius"), 1, MAX_PART_SIDE, "관절 변형 범위")
+    if sum(bool(c.get("walk_cycle")) for c in clips.values()) > 1:
+        raise ValueError("기본 걷기는 한 동작만 지정하세요.")
     for clip in clips.values():
         integer(clip.get("ticks"), 1, MAX_TIMELINE_TICKS, "동작 길이")
         validate_drawings(clip, frames)
         integer(clip.get("samples"), 1, MAX_SAMPLES, "재생 프레임 수")
+        validate_motion(clip, bones, clips)
+        validate_layer_keys(clip, bones)
         if type(clip.get("enabled")) is not bool:
             raise ValueError("리깅 동작의 놀이 메뉴 설정을 확인하세요.")
         if type(clip.get("lock_ground", False)) is not bool:
@@ -204,15 +215,34 @@ def _drawing(data):
 
 
 class RigRenderer:
-    def __init__(self, bones, images, frames=None):
+    def __init__(self, bones, images, frames=None, clips=()):
         self.bones = {bone["id"]: bone for bone in bones}
+        self.clips = {clip["id"]: clip for clip in clips}
         self.images = images
         self.frames = frames if frames is not None else {}
         self._binding = None
+        self._tween = TweenRenderer()
+        self.motion_history = None
 
-    def poses(self, clip, tick):
+    def key_pose(self, clip, key, tick):
+        return pose_at(self.bones[key], clip["tracks"].get(key, ()), tick)
+
+    def key_poses(self, clip, tick):
         tracks = clip["tracks"] if clip else {}
         return {key: pose_at(bone, tracks.get(key, ()), tick) for key, bone in self.bones.items()}
+
+    def poses(self, clip, tick):
+        if clip and clip.get("motion"):
+            poses = apply_motion(self, clip, tick)
+        else:
+            poses = self.key_poses(clip, tick)
+        layer = layer_at(clip, tick)
+        order = layer["order"] if layer else ()
+        if order or any(b.get("group") for b in self.bones.values()):
+            # Include stacking in the bake cache key even if no joint moved.
+            for rank, key in enumerate(drawing_order(self.bones, poses, order)):
+                poses[key]["draw_rank"] = rank
+        return poses
 
     def transforms(self, clip, tick):
         return self.world_transforms(self.poses(clip, tick))
@@ -234,7 +264,7 @@ class RigRenderer:
 
     def paint(self, painter, poses):
         transforms = self.world_transforms(poses)
-        for key in sorted(self.bones, key=lambda key: poses[key]["layer"]):
+        for key in sorted(self.bones, key=lambda key: poses[key].get("draw_rank", poses[key]["layer"])):
             bone = self.bones[key]
             image = self.images.get(poses[key]["part"])
             if image is None:
@@ -242,7 +272,8 @@ class RigRenderer:
             bend = bone.get("bend")
             if bend:
                 joint = bend["joint"]
-                if paint_bent_part(painter, image, bone, self.bones[joint], transforms[key], transforms[joint]):
+                if paint_bent_part(painter, image, bone, self.bones[joint], transforms[key], transforms[joint],
+                                   poses[joint].get("ankle"), poses[joint].get("foot_pitch", 0)):
                     continue
             painter.save()
             painter.setWorldTransform(transforms[key], True)
@@ -261,21 +292,30 @@ class RigRenderer:
         painter.end()
         return image.scaled(CELL, CELL, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
 
+    def drawing_transforms(self, clip, tick):
+        transforms = self.transforms(clip, tick)
+        # Optional props (bubbles, sparkles) must not drag the body behind them.
+        for name, keys in clip["tracks"].items():
+            if not self.bones[name].get("part") and any(k.get("part") for k in keys):
+                transforms.pop(name)
+        return transforms
+
     def frame(self, clip, tick, *, originals_only=False):
         number = drawing_at(clip, tick, originals_only=originals_only)
         if number is not None:
             return _drawing(self.frames[number])
+        pair = tween_pair(clip, tick)
+        if pair:
+            images = [_drawing(self.frames[key["frame"]]) for key in pair]
+            binds = [self.drawing_transforms(clip, key["at"]) for key in pair]
+            progress = (tick - pair[0]["at"]) / (pair[1]["at"] - pair[0]["at"])
+            return self._tween.render(images, binds, self.drawing_transforms(clip, tick), progress)
         source = skin_source(clip, tick)
         if source:
             data = self.frames[source["frame"]]
             image = _drawing(data)
-            bind = self.transforms(clip, source["at"])
-            target = self.transforms(clip, tick)
-            # Optional props (bubbles, sparkles) must not drag the body behind them.
-            for name, keys in clip["tracks"].items():
-                if not self.bones[name].get("part") and any(k.get("part") for k in keys):
-                    bind.pop(name)
-                    target.pop(name)
+            bind = self.drawing_transforms(clip, source["at"])
+            target = self.drawing_transforms(clip, tick)
             if bind == target:
                 return image
             transforms = [matrix.inverted()[0] * target[key] for key, matrix in bind.items()]
@@ -291,7 +331,11 @@ class RigRenderer:
             if self._binding is None or self._binding[:2] != (data, bind):
                 self._binding = (data, bind, bind_grid(image, bind))
             return skin_image(image, self._binding[2], bind, target)
-        return self.render(self.poses(clip, tick))
+        poses = self.poses(clip, tick)
+        if clip and clip.get("pixel"):
+            image = self.render(poses) if self.images else None
+            return pixel_frame(image, clip, self.world_transforms(poses))
+        return self.render(poses)
 
     def sprite(self, clip=None, tick=0):
         number = drawing_at(clip, tick)
@@ -330,11 +374,18 @@ def sample_times(clip, renderer=None):
     duration = clip["ticks"]
     drawings = clip.get("drawings", [])
     ticks = {0, *(item["at"] for item in drawings)}
+    ticks.update(item["at"] for item in clip.get("layer_keys", ()))
     ticks.update(key["at"] for track in clip["tracks"].values() for key in track
                  if not drawings or drawing_at(clip, key["at"]) is None)
     if len(ticks) > MAX_SAMPLES:
         raise ValueError(f"{clip['name']}의 키프레임 시점이 {MAX_SAMPLES}개를 넘어요.")
     count = min(clip["samples"], duration)
+    if clip.get("walk_cycle"):
+        # The first pose repeats after the last tick. Uniform distance samples
+        # avoid lingering at the loop seam and preserve all explicitly keyed times.
+        evenly = {i * duration // count for i in range(count)}
+        if len(ticks | evenly) <= MAX_SAMPLES:
+            return sorted(ticks | evenly)
     if not drawings and count > 1 and len(ticks) < MAX_SAMPLES:
         ticks.add(duration - 1)
     # Preserve even short bridges when a clip contains many long held drawings.
@@ -378,7 +429,7 @@ def sample_times(clip, renderer=None):
 
 def bake_rig(project, images, frame_limit):
     """Build runtime frames and rules without modifying the open editor project."""
-    renderer = RigRenderer(project.rig["bones"], images, project.frames)
+    renderer = RigRenderer(project.rig["bones"], images, project.frames, project.rig["clips"])
     frames = dict(project.frames)
     actions = list(project.rules.get("actions", []))
     names = {rule["name"] for rule in actions + project.rules.get("interactions", [])
@@ -387,6 +438,11 @@ def bake_rig(project, images, frame_limit):
     if 0 not in frames and images:
         frames[0] = renderer.sprite()
         baked.append(0)
+    elif 0 not in frames:
+        pixel = next((c for c in project.rig["clips"] if c.get("pixel") and c["enabled"]), None)
+        if pixel:
+            frames[0] = renderer.sprite(pixel)
+            baked.append(0)
     numbers = (number for number in range(9999, 0, -1) if number not in project.frames)
     # Reuse identical input poses without depending on platform-specific PNG output.
     sprites = {}
@@ -407,10 +463,16 @@ def bake_rig(project, images, frame_limit):
                 continue
             pose = tuple(value for part in renderer.poses(clip, start).values() for value in part.values())
             source = skin_source(clip, start)
-            if source:
-                if not renderer.bones:
-                    raise ValueError(f"{clip['name']}에서 원화를 움직일 뼈를 추가해 주세요.")
+            pair = tween_pair(clip, start)
+            if (source or pair) and not renderer.bones:
+                raise ValueError(f"{clip['name']}에서 원화를 움직일 뼈를 추가해 주세요.")
+            if pair:
+                # Identical joint poses can still have different amounts of each drawing.
+                pose = ("tween", clip["id"], start)
+            elif source:
                 pose = ("skin", clip["id"], source["at"], pose)
+            elif clip.get("pixel"):
+                pose = ("pixel", clip["id"], pose)
             if pose not in sprites:
                 if len(frames) >= frame_limit:
                     raise ValueError(f"리깅 프레임까지 포함해 {frame_limit}장 이하로 줄여 주세요.")

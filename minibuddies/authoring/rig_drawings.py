@@ -18,7 +18,7 @@ def validate_drawings(clip, frames):
         raise ValueError(f"동작마다 원화는 최대 {MAX_RIG_STEPS}장까지 지정할 수 있어요.")
     previous = -1
     for item in drawings:
-        if not isinstance(item, dict) or item.get("mode", "parts") not in ("parts", "skin", "hold"):
+        if not isinstance(item, dict) or item.get("mode", "parts") not in ("parts", "skin", "tween", "hold"):
             raise ValueError("원화 사이를 채울 방식을 확인하세요.")
         previous = integer(item.get("at"), previous + 1, clip["ticks"] - 1, "원화 시점")
         number = integer(item.get("frame"), 0, 9999, "원화 번호")
@@ -46,6 +46,13 @@ def skin_source(clip, tick):
     left, right = neighbors(clip, tick)
     if left and right and left.get("mode") == "skin" and tick > left["at"]:
         return left if tick - left["at"] < right["at"] - tick else right
+    return None
+
+
+def tween_pair(clip, tick):
+    left, right = neighbors(clip, tick)
+    if left and right and left.get("mode") == "tween" and tick > left["at"]:
+        return left, right
     return None
 
 

@@ -12,7 +12,8 @@ from PyQt5.QtWidgets import (
 )
 
 from minibuddies.authoring.project import FRAME_LIMIT
-from minibuddies.authoring.rig_drawings import drawing_at, neighbors
+from minibuddies.authoring.rig_drawings import drawing_at, neighbors, tween_pair
+from minibuddies.authoring.rig_layers import layer_at, refresh_orders
 from minibuddies.authoring.rig import (
     MAX_BONES, MAX_CLIPS, MAX_PART_SIDE, MAX_SAMPLES, POSE_FIELDS, RigRenderer,
     part_image, pose_at, read_part, sample_times,
@@ -21,7 +22,9 @@ from minibuddies.catalog import TICK
 from minibuddies.plugins.packs import sprite_bounds
 from minibuddies.plugins.scenes import MAX_TIMELINE_TICKS
 from minibuddies.ui.editor.rig_canvas import RigCanvas
-from minibuddies.ui.editor.rig_drawings import DrawingBar
+from minibuddies.ui.editor.rig_drawings import MODE_NAMES, DrawingBar
+from minibuddies.ui.editor.rig_motion import MotionDialog
+from minibuddies.ui.editor.rig_layers import LayerBar, LayerDialog, reorder
 from minibuddies.ui.editor.steps import EASING_OPTIONS
 from minibuddies.ui.editor.widgets import options, show_error, spin
 from minibuddies.ui.window_order import run_native_dialog
@@ -59,6 +62,7 @@ class RigClipDialog(QDialog):
         self.name.setPlaceholderText("예: 손 흔들기")
         last_key = max((key["at"] for track in clip.get("tracks", {}).values() for key in track), default=0)
         last_key = max(last_key, max((d["at"] for d in clip.get("drawings", ())), default=0))
+        last_key = max(last_key, max((d["at"] for d in clip.get("layer_keys", ())), default=0))
         self.duration = spin(last_key + 1, MAX_TIMELINE_TICKS, clip.get("ticks", 90), " 틱")
         self.samples = spin(1, MAX_SAMPLES, clip.get("samples", 48))
         self.samples.setToolTip("키프레임 사이를 나눠 재생용 PNG를 만들어요.")
@@ -115,6 +119,9 @@ class RigClipDialog(QDialog):
         self.result_clip = {"name": name, "ticks": self.duration.value(), "samples": self.samples.value(),
                             "enabled": self.enabled.isChecked(), "lock_ground": self.lock_ground.isChecked(),
                             "adaptive": self.adaptive.isChecked()}
+        if self.original.get("walk_cycle") and (not self.enabled.isChecked() or min(self.duration.value(), self.samples.value()) < 2):
+            show_error(self, "기본 걷기는 놀이 메뉴에 추가하고 두 장 이상으로 설정하세요.")
+            return
         super().accept()
 
 
@@ -152,6 +159,7 @@ class RigPanel(QWidget):
         self.loading = False
         self.canvas = RigCanvas()
         self.drawings = DrawingBar(self)
+        self.layers = LayerBar(self)
         self.canvas.selected.connect(self.select_bone)
         self.canvas.moved.connect(self.move_bone)
         self.bone_list = QListWidget()
@@ -162,6 +170,10 @@ class RigPanel(QWidget):
         self.clip_pick.currentIndexChanged.connect(self.clip_changed)
         self.edit_clip_button = button("설정…", self.edit_clip)
         self.remove_clip_button = button("삭제", self.remove_clip)
+        self.motion_button = button("움직임…", self.edit_motion)
+        self.compact = QCheckBox("경량 팩")
+        self.compact.setToolTip("중간 PNG를 빼고 내보내요. 경량 팩을 지원하는 버전에서 설치할 때 그림을 다시 만들어요.")
+        self.compact.clicked.connect(self.compact_changed)
         self.slider = QSlider(Qt.Horizontal)
         self.slider.valueChanged.connect(self.seek)
         self.slider.sliderPressed.connect(self.stop)
@@ -174,6 +186,7 @@ class RigPanel(QWidget):
         self.sample_preview.setToolTip("재생할 때 내보낼 PNG의 해상도와 프레임 간격을 사용해요.")
         self.sample_preview.toggled.connect(self.stop)
         self.samples = []
+        self.pending_tweens = []
         self.elapsed = QElapsedTimer()
         self.timer = QTimer(self, interval=TICK, timerType=Qt.PreciseTimer)
         self.timer.timeout.connect(self.advance)
@@ -183,12 +196,14 @@ class RigPanel(QWidget):
         clips.addWidget(self.clip_pick, 1)
         clips.addWidget(button("새 동작…", self.add_clip))
         clips.addWidget(self.edit_clip_button)
+        clips.addWidget(self.motion_button)
         clips.addWidget(self.remove_clip_button)
+        clips.addWidget(self.compact)
 
         skeleton = QWidget()
         left = QVBoxLayout(skeleton)
         left.setContentsMargins(0, 0, 0, 0)
-        left.addWidget(QLabel("뼈 · 아래일수록 앞쪽"))
+        left.addWidget(QLabel("뼈 · 기본 순서"))
         left.addWidget(self.bone_list, 1)
         bone_tools = QHBoxLayout()
         bone_tools.addWidget(button("추가…", self.add_bone))
@@ -198,6 +213,8 @@ class RigPanel(QWidget):
         layer_tools.addWidget(button("위로", lambda: self.reorder(-1)))
         layer_tools.addWidget(button("아래로", lambda: self.reorder(1)))
         left.addLayout(layer_tools)
+        self.groups_button = button("파츠 그룹·순서…", self.edit_groups)
+        left.addWidget(self.groups_button)
 
         self.inspector = QTabWidget()
         form_width = 0
@@ -231,6 +248,7 @@ class RigPanel(QWidget):
         layout.addLayout(clips)
         layout.addWidget(body, 1)
         layout.addWidget(self.drawings)
+        layout.addWidget(self.layers)
         layout.addLayout(timeline)
         layout.addWidget(self.guide)
 
@@ -297,6 +315,7 @@ class RigPanel(QWidget):
 
     def load(self, project):
         self.stop()
+        self.compact.setChecked(project.compact_rig)
         self.loading = True
         self.rig = project.rig or {"version": 1, "bones": [], "clips": []}
         self.bones = self.rig["bones"]
@@ -333,20 +352,24 @@ class RigPanel(QWidget):
 
     def refresh_bones(self, selected=None):
         names = {bone["id"]: bone["name"] for bone in self.bones}
+        self.groups_button.setEnabled(bool(names))
         self.bone_list.blockSignals(True)
         self.bone_list.clear()
         for bone in self.bones:
             parent = names.get(bone.get("parent"))
             label = f"{bone['name']}  ·  {parent}" if parent else bone["name"]
+            if bone.get("group"):
+                label = f"[{bone['group']}] {bone['name']}"
             self.bone_list.addItem(label)
             self.bone_list.item(self.bone_list.count() - 1).setToolTip(label)
         row = next((i for i, bone in enumerate(self.bones) if bone["id"] == selected), 0)
         self.bone_list.setCurrentRow(row)
         self.bone_list.blockSignals(False)
-        self.canvas.renderer = RigRenderer(self.bones, self.images, self.frames)
+        self.canvas.renderer = RigRenderer(self.bones, self.images, self.frames, self.clips)
         self.refresh_fields()
 
     def refresh_clips(self, selected=None):
+        self.canvas.renderer.clips = {clip["id"]: clip for clip in self.clips}
         self.clip_pick.blockSignals(True)
         self.clip_pick.clear()
         for clip in self.clips:
@@ -392,11 +415,19 @@ class RigPanel(QWidget):
         clip = self.clip()
         tick = self.slider.value()
         keys = clip["tracks"].get(bone["id"], []) if bone and clip else []
+        self.layers.refresh(clip, tick, rebuild_keys)
         if bone is not None:
             current = pose_at(bone, keys, tick)
             for name, field in self.key_fields.items():
                 field.setValue(round(current[name]))
             self.key_layer.setCurrentIndex(self.key_layer.findData(current["layer"]))
+            active = layer_at(clip, tick)
+            override = active and active["order"]
+            self.key_layer.setEnabled(not override)
+            self.key_layer.setItemText(1, "그룹 맨 앞" if bone.get("group") else "맨 앞")
+            self.key_layer.setItemText(2, "그룹 맨 뒤" if bone.get("group") else "맨 뒤")
+            self.key_layer.setToolTip("레이어 순서 키가 적용 중이에요. 아래의 순서 지정에서 바꿔 주세요."
+                                      if override else "그룹에 속한 파츠는 그룹 안에서만 순서가 바뀌어요.")
             self.key_part = current["part"] if current["part"] != bone.get("part") else None
             self.key_part_button.setText("PNG 변경…" if self.key_part else "키 PNG…")
             self.reset_part_button.setEnabled(self.key_part is not None)
@@ -423,7 +454,7 @@ class RigPanel(QWidget):
             elif number is not None:
                 self.guide.setText(f"원화 {number}번 · 뼈를 그림에 맞추면 중간 자세가 바뀌어요.")
             else:
-                mode = "원화에 뼈 적용" if left.get("mode") == "skin" else "파츠 리깅"
+                mode = MODE_NAMES[left.get("mode", "parts")]
                 self.guide.setText(f"{left['frame']}번 → {right['frame']}번 · 중간 자세 · {mode}")
         else:
             self.guide.setText("원화를 지정하거나 뼈를 움직여 키프레임을 만드세요." if self.animating()
@@ -457,6 +488,7 @@ class RigPanel(QWidget):
         self.bones.append({"id": key, "name": name.strip()[:80], "parent": selected["id"] if selected else None,
                            "x": 16 if selected else 128, "y": 0 if selected else 128, "angle": 0,
                            "scale": 100, "pivot_x": 0, "pivot_y": 0})
+        refresh_orders(self.rig)
         self.changed()
         self.refresh_bones(key)
 
@@ -465,11 +497,19 @@ class RigPanel(QWidget):
         if bone is None:
             return
         key = bone["id"]
+        if any(key in clip.get("gait", {}).get("arms", {}).values() for clip in self.clips):
+            show_error(self, "자동 보행에서 이 팔의 연결을 먼저 해제하세요.")
+            return
+        if any(c.get(field) == key for clip in self.clips for c in clip.get("motion", [])
+               for field in ("bone", "joint", "driver", "target", "shoe")):
+            show_error(self, "움직임 설정에서 이 뼈의 연결을 먼저 해제하세요.")
+            return
         if any(other.get("parent") == key for other in self.bones):
             show_error(self, "하위 뼈의 상위 뼈를 바꾼 뒤 삭제하세요.")
             return
         self.unlink_bend_joint(bone)
         self.bones.remove(bone)
+        refresh_orders(self.rig)
         for clip in self.clips:
             clip["tracks"].pop(key, None)
         self.changed()
@@ -479,13 +519,24 @@ class RigPanel(QWidget):
         self.stop()
         self.bone_list.setCurrentRow(next(i for i, bone in enumerate(self.bones) if bone["id"] == key))
 
+    def edit_groups(self):
+        self.stop()
+        dialog = LayerDialog(self)
+        dialog.exec_()
+        dialog.deleteLater()
+
     def reorder(self, offset):
-        row = self.bone_list.currentRow()
-        target = row + offset
-        if 0 <= row < len(self.bones) and 0 <= target < len(self.bones):
-            self.bones[row], self.bones[target] = self.bones[target], self.bones[row]
+        bone = self.bone()
+        if bone is None:
+            return
+        key = bone["id"]
+        before = {b["id"]: b for b in self.bones}
+        after = reorder(before, key, offset)
+        if after is not before:
+            self.bones[:] = after.values()
+            refresh_orders(self.rig)
             self.changed()
-            self.refresh_bones(self.bones[target]["id"])
+            self.refresh_bones(key)
 
     def rename_bone(self):
         bone = self.bone()
@@ -501,6 +552,11 @@ class RigPanel(QWidget):
         bone = self.bone()
         parent = self.parent_pick.currentData()
         if bone is not None and bone.get("parent") != parent:
+            if any(c["kind"] in ("ik", "walk") and bone["id"] in (c["joint"], c.get("shoe"))
+                   for clip in self.clips for c in clip.get("motion", [])):
+                show_error(self, "움직임 설정에서 관절 연결을 먼저 해제하세요.")
+                self.refresh_fields()
+                return
             self.unlink_bend_joint(bone)
             bone["parent"] = parent
             self.changed()
@@ -626,6 +682,22 @@ class RigPanel(QWidget):
     def edit_clip(self):
         self.open_clip(self.clip())
 
+    def compact_changed(self, checked):
+        self.editor.project.compact_rig = checked
+        self.changed()
+
+    def edit_motion(self):
+        self.stop()
+        if not self.bones:
+            show_error(self, "먼저 움직일 뼈를 추가하세요.")
+            return
+        dialog = MotionDialog(self)
+        if dialog.exec_() == QDialog.Accepted:
+            self.inspector.setCurrentIndex(1)
+            self.changed()
+            self.refresh_fields()
+        dialog.deleteLater()
+
     def open_clip(self, original):
         self.stop()
         dialog = RigClipDialog(self, original or {})
@@ -646,6 +718,9 @@ class RigPanel(QWidget):
     def remove_clip(self):
         clip = self.clip()
         if clip is not None:
+            if any(c.get("source") == clip["id"] for item in self.clips for c in item.get("motion", [])):
+                show_error(self, "다른 동작의 움직임 설정에서 이 동작의 연결을 먼저 해제하세요.")
+                return
             self.clips.remove(clip)
             self.changed()
             self.refresh_clips()
@@ -694,7 +769,7 @@ class RigPanel(QWidget):
 
     def update_controls(self):
         enabled = self.clip() is not None
-        for widget in (self.edit_clip_button, self.remove_clip_button, self.play_button, self.slider, self.time):
+        for widget in (self.edit_clip_button, self.motion_button, self.remove_clip_button, self.play_button, self.slider, self.time):
             widget.setEnabled(enabled)
 
     def seek(self, tick):
@@ -721,23 +796,52 @@ class RigPanel(QWidget):
                     bounds = sprite_bounds(rest)
                     if bounds:
                         self.canvas.ground = bounds["bottom"]
-            self.start_tick = self.slider.value()
-            self.elapsed.start()
-            self.play_button.setText("일시정지")
-            self.refresh_pose()
-            self.timer.start()
+                if self.canvas.drawing_view in ("mixed", "overlay"):
+                    self.pending_tweens = [t for t in reversed(self.samples) if tween_pair(self.clip(), t)]
+            if self.pending_tweens:
+                # Prepare one sample per event loop turn so playback never skips the first bridge.
+                self.play_button.setText("준비 취소")
+                self.timer.start(1)
+            else:
+                self.start_playback()
+
+    def start_playback(self):
+        self.start_tick = self.slider.value()
+        self.elapsed.start()
+        self.play_button.setText("일시정지")
+        self.refresh_pose()
+        self.timer.start(TICK)
 
     def advance(self):
+        if self.pending_tweens:
+            tick = self.pending_tweens.pop()
+            try:
+                self.canvas.prepared[tick] = self.canvas.renderer.frame(self.clip(), tick)
+            except ValueError as error:
+                self.stop()
+                show_error(self, error)
+                return
+            done = len(self.canvas.prepared)
+            self.guide.setText(f"양방향 리깅 보간 준비 중 · {done}/{done + len(self.pending_tweens)}")
+            if not self.pending_tweens:
+                self.start_playback()
+            return
         self.slider.setValue((self.start_tick + self.elapsed.elapsed() // TICK) % (self.slider.maximum() + 1))
 
     def stop(self):
         self.timer.stop()
         self.play_button.setText("재생")
+        preparing = bool(self.pending_tweens)
+        self.pending_tweens.clear()
+        self.canvas.prepared.clear()
         if self.samples:
             self.samples = []
             self.canvas.preview_frame = False
             self.canvas.tick = self.slider.value()
-            self.canvas.update()
+            if preparing:
+                self.refresh_pose()
+            else:
+                self.canvas.update()
 
     def showEvent(self, event):
         super().showEvent(event)

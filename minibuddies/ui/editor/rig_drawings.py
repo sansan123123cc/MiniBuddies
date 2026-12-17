@@ -12,7 +12,9 @@ from minibuddies.ui.editor.frames import FRAME_NAMES
 from minibuddies.ui.editor.widgets import SpritePreview, image_file, options, show_error
 
 
-MODES = (("파츠 리깅", "parts"), ("원화에 뼈 적용", "skin"), ("이 그림 유지", "hold"))
+MODES = (("파츠 리깅", "parts"), ("원화에 뼈 적용", "skin"),
+         ("양방향 리깅 보간", "tween"), ("이 그림 유지", "hold"))
+MODE_NAMES = {mode: label for label, mode in MODES}
 VIEWS = (("원화 + 리깅", "mixed"), ("원화만", "drawings"), ("파츠만", "parts"), ("원화 겹쳐 보기", "overlay"))
 
 
@@ -25,7 +27,7 @@ def button(text, slot):
 
 def record_pose(panel, clip, tick):
     """Freeze the joints at this drawing without replacing existing hand-authored keys."""
-    for name, pose in panel.canvas.renderer.poses(clip, tick).items():
+    for name, pose in panel.canvas.renderer.key_poses(clip, tick).items():
         track = clip["tracks"].setdefault(name, [])
         if any(key["at"] == tick for key in track):
             continue
@@ -87,6 +89,8 @@ class DrawingDialog(QDialog):
         self.note.setText({
             "parts": "원화에서 각 파츠의 자세를 맞춰 주세요. 원화 사이에는 뼈를 따라 파츠가 움직여요.",
             "skin": "파츠가 없는 그림에 뼈를 맞춰 주세요. 고개를 살짝 기울이는 작은 움직임에 적합해요.",
+            "tween": "두 원화의 같은 관절에 뼈를 맞춰 주세요. 양쪽 그림을 중간 자세로 움직여 이어요. "
+                     "팔이 얼굴을 가리는 구간에는 중간 원화를 한 장 더 넣어 보세요.",
             "hold": "다음 원화가 나올 때까지 지금 그림을 그대로 보여줘요.",
         }[self.mode.currentData()])
 
@@ -110,8 +114,8 @@ class DrawingDialog(QDialog):
     def capture(self):
         panel = self.parent()
         try:
-            renderer = RigRenderer(panel.bones, panel.images)
-            self.set_extra(renderer.sprite({"name": "현재 자세", "tracks": panel.clip()["tracks"]}, panel.slider.value()))
+            renderer = RigRenderer(panel.bones, panel.images, clips=panel.clips)
+            self.set_extra(renderer.sprite({**panel.clip(), "drawings": []}, panel.slider.value()))
         except ValueError as error:
             show_error(self, error)
 
@@ -120,9 +124,9 @@ class DrawingDialog(QDialog):
             show_error(self, "원화로 쓸 캐릭터 프레임이나 PNG를 고르세요.")
             return
         if self.mode.currentData() == "parts" and not self.has_parts:
-            show_error(self, "뼈에 파츠를 연결하거나 ‘원화에 뼈 적용’을 선택하세요.")
+            show_error(self, "뼈에 파츠를 연결하거나 원화를 움직이는 방식을 선택하세요.")
             return
-        if self.mode.currentData() == "skin" and not self.parent().bones:
+        if self.mode.currentData() in ("skin", "tween") and not self.parent().bones:
             show_error(self, "그림에 맞춰 움직일 뼈를 먼저 추가하세요.")
             return
         super().accept()
@@ -175,6 +179,9 @@ class DrawingBar(QWidget):
         panel = self.panel
         panel.stop()
         clip, tick = panel.clip(), panel.slider.value()
+        if clip.get("pixel") or clip.get("walk_cycle"):
+            show_error(self, "원화를 지정하려면 움직임 설정에서 픽셀 출력과 기본 걷기를 먼저 끄세요.")
+            return
         left, _ = neighbors(clip, tick)
         current = left if left and left["at"] == tick else None
         dialog = DrawingDialog(panel, current, left)

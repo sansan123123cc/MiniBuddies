@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 from minibuddies.authoring.lines import validate_lines
 from minibuddies.authoring.project import (
     ASSET, FRAME_LIMIT, ID, IMAGE_LIMIT, JSON_LIMIT, SKIN_LIMIT, Project, Skin, materialize,
-    sections, skin_details, validate_id, validate_skin_id, validate_text,
+    json_file, sections, skin_details, validate_id, validate_skin_id, validate_text,
 )
 from minibuddies.authoring.rig import MAX_BONES, PART_FILE, RIG_FILE, validate_rig
 from minibuddies.authoring.rig_drawings import drawing_at, validate_drawings
@@ -51,13 +51,15 @@ def read_info(archive, names):
         raise ValueError("MiniBuddies 팩 정보가 없어요.")
     info = json.loads(archive.read("pack.json"))
     if (not isinstance(info, dict) or info.get("format") != "minibuddies-pack"
-            or type(info.get("version")) is not int or info["version"] != 1):
+            or type(info.get("version")) is not int or info["version"] not in (1, 2)):
         raise ValueError("지원하지 않는 MiniBuddies 팩 버전이에요.")
     validate_id(info.get("id"))
     kind = info.get("kind")
     if kind not in ("plugin", "character", "skin"):
         raise ValueError("지원하지 않는 팩 종류예요.")
     rig = info.get("rig", False)
+    if info["version"] == 2 and (not rig or "character/meta.json" in names):
+        raise ValueError("경량 팩에는 리깅 원본만 넣어 주세요.")
     if (type(rig) is not bool or rig != (RIG_FILE in names)
             or (rig and kind != "character") or (not rig and any(PART_FILE.fullmatch(name) for name in names))):
         raise ValueError("팩의 리깅 정보와 파일이 일치하지 않아요.")
@@ -102,6 +104,13 @@ def load_rig(project, archive, names):
     parts = {name: archive.read(name) for name in names if PART_FILE.fullmatch(name)}
     if set(validate_rig(source, parts)) != set(parts):
         raise ValueError("리깅의 파츠 목록과 파일이 일치하지 않아요.")
+    if project.compact_rig:
+        if "baked" in document or any("rig_clip" in a for a in sections(project.rules, "actions")):
+            raise ValueError("경량 팩에 생성된 리깅 동작이 들어 있어요.")
+        project.rig, project.rig_parts = source, parts
+        if document["auto_cover"]:
+            project.cover = None
+        return
     if (not isinstance(baked, list) or len(baked) > FRAME_LIMIT
             or any(type(number) is not int or number not in project.frames for number in baked)
             or len(set(baked)) != len(baked)):
@@ -124,6 +133,7 @@ def load_rig(project, archive, names):
         steps = sections(action, "frames")
         tick = 0
         missing = {item["at"] for item in clip.get("drawings", ())}
+        missing.update(item["at"] for item in clip.get("layer_keys", ()))
         for step in steps:
             missing.discard(tick)
             frame = integer(step.get("frame"), 0, 9999, "재생 프레임")
@@ -153,6 +163,7 @@ def load_archive(path):
         names = index(archive)
         info = read_info(archive, names)
         project = Project(info["kind"], info["id"], info["name"], info.get("author", ""), info.get("description", ""))
+        project.compact_rig = info["version"] == 2
         project.target = info.get("target", "") if project.kind == "skin" else ""
         project.skins = {skin["id"]: Skin(skin["name"]) for skin in info.get("skins", [])}
         project.cover = archive.read("preview.png") if info.get("preview") else None
@@ -169,12 +180,13 @@ def load_archive(path):
                 project.skins[skin[1]].frames[int(skin[3])] = archive.read(name)
             elif skin and skin[2] == "lines.json":
                 project.skins[skin[1]].lines = validate_lines(json.loads(archive.read(name)))
-        if (project.kind != "character" and project.frames) or (project.kind == "character" and 0 not in project.frames):
+        if ((project.kind != "character" and project.frames)
+                or (project.kind == "character" and 0 not in project.frames and not project.compact_rig)):
             raise ValueError("팩의 종류와 캐릭터 프레임 구성이 맞지 않아요.")
         if info.get("rig"):
             load_rig(project, archive, names)
     with TemporaryDirectory(prefix="mbpack-check-") as directory:
-        actual = materialize(project, Path(directory) / project.id)
+        actual = materialize(project, Path(directory) / project.id, cache=project.compact_rig)
     if (any(actual[field] != info[field] for field in ("actions", "interactions", "frames"))
             or actual.get("effects", 0) != info.get("effects", 0)
             or skin_details(actual.get("skins", [])) != skin_details(info.get("skins", []))):
@@ -186,12 +198,22 @@ def export_archive(project, path):
     path = Path(path)
     with TemporaryDirectory(prefix="mbpack-export-", dir=path.parent) as directory:
         root = Path(directory) / project.id
-        materialize(project, root)
+        info = materialize(project, root)
+        compact = project.compact_rig and project.rig
+        if compact:
+            json_file(root / "pack.json", {**info, "version": 2})
+            json_file(root / RIG_FILE, {"source": project.rig, "auto_cover": project.cover is None}, compact=True)
+            if (root / "plugin.json").exists():
+                json_file(root / "plugin.json", {**project.rules, "name": project.name, "version": 1})
         staged = Path(directory) / "export.mbpack"
         with ZipFile(staged, "w", compression=ZIP_DEFLATED) as archive:
             for item in sorted(root.rglob("*")):
+                name = item.relative_to(root).as_posix()
+                if compact and (name == "character/meta.json"
+                                or (CHARACTER_FRAME.fullmatch(name) and int(item.stem) not in project.frames)):
+                    continue
                 if item.is_file():
-                    archive.write(item, item.relative_to(root).as_posix())
+                    archive.write(item, name)
         with ZipFile(staged) as archive:
             index(archive)
         os.replace(staged, path)

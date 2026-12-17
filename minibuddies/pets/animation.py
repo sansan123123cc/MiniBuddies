@@ -404,7 +404,7 @@ class PetAnimation:
         else:
             sq = getattr(self, "sq", 0.0) if self.drag is None else 0.0
             br = self.breath()
-            if abs(sq) > 0.004 or br:                    # 착지 찌부·도약 늘어남·숨쉬기: 발끝을 기준으로 살짝 눌렀다 폄
+            if (abs(sq) > 0.004 or br) and f not in (self.app.chars.get(self.char) or {}).get("pixel_frames", ()):
                 foot = self.S * self.fbottom(f)
                 p.setRenderHint(QPainter.SmoothPixmapTransform)
                 p.translate(self.S / 2, foot)

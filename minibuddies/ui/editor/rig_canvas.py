@@ -20,6 +20,7 @@ class RigCanvas(QWidget):
         self.highlight = None
         self.show_bones = True
         self.preview_frame = False
+        self.prepared = {}
         self.drawing_view = "mixed"
         self.ground = None
         self.drag = None
@@ -48,16 +49,22 @@ class RigCanvas(QWidget):
         if self.renderer:
             poses = self.renderer.poses(self.clip, self.tick)
             mixed = self.clip and self.clip.get("drawings") and self.drawing_view != "parts"
-            if self.preview_frame or mixed:
+            pixel = self.clip and self.clip.get("pixel")
+            if self.preview_frame or mixed or pixel:
                 if mixed:
                     overlay = self.drawing_view == "overlay" and not self.preview_frame
-                    image = self.renderer.frame(self.clip, self.tick,
-                                                originals_only=overlay or self.drawing_view == "drawings")
+                    image = self.prepared.get(self.tick) if self.preview_frame else None
+                    if image is None:
+                        image = self.renderer.frame(self.clip, self.tick,
+                                                    originals_only=overlay or self.drawing_view == "drawings")
+                elif pixel:
+                    image = self.renderer.frame(self.clip, self.tick)
                 else:
                     image = self.renderer.render(poses)
                 offset = 0
                 if self.preview_frame and self.ground is not None and (bounds := sprite_bounds(image)):
                     offset = (self.ground - bounds["bottom"]) * CELL
+                painter.setRenderHint(QPainter.SmoothPixmapTransform, not pixel)
                 painter.drawImage(QPointF(0, offset), image)
                 if not self.preview_frame:
                     if mixed and overlay:
