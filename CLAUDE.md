@@ -10,6 +10,7 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 들어온 것: 제작 에디터 리깅 탭(파츠·뼈·키프레임, 원화 지정, 양방향 보간, 레이어 순서, IK, 자동 보행, 32/64/128 픽셀 출력), 경량 팩 v2(`rig.json` + 파츠), 캐릭터 탭 ↻ 새로고침.
 - 본체 쪽 변경은 작음: `pixel_frames` 인 프레임은 확대할 때 흐리게 안 함(`sprites.py`, 숨쉬기·찌부도 안 함), 플러그인 동작 `lock_ground`.
 - 새 코드: `minibuddies/authoring/rig*.py`, `minibuddies/ui/editor/rig*.py`, `rigging.py`.
+- 창작마당 워커(`devkit/market_worker.js`, minibuddies-market)도 맞춤: `rig/rig.json`·`rig/parts/<24자리>.png` 허용, 팩 버전 1·2, 앱 `archive.py` 와 같은 리깅 규칙(rig 플래그=rig.json 유무, 캐릭터 팩만, 파츠 최대 32, v2 는 character/meta.json 없이). 크기·경로 검사는 그대로.
 
 ## 2026-12-18 · 사용량 창 끌 때 버벅임
 

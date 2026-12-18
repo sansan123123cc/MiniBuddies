@@ -1,10 +1,10 @@
 {
-"build": 29959669,
-"version": "26.12.18.1649",
+"build": 29959779,
+"version": "26.12.18.1839",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
-"CLAUDE.md": "5614ace45dd917ee86cc3ff5ba2e2a836af54fa35bd8add412d3604b6c726f71",
+"CLAUDE.md": "2e0cbe14a607e9b0773623cbba3d48cd9c689f14f86d83c7c69cd0668372fe70",
 "CREDITS_MMD.txt": "138f72c972d5bc38ec2e057fb3929a4451a7be9217cbc2fb2cfeb4178f3ed3b2",
 "Claude_연결_가이드.txt": "d701392c55115c0f64ac92f2b35a687b0c3f91321b53ebd97f4412dbc1c46e17",
 "GitHub_업데이트_가이드.txt": "6bcb0cc0fe5e7e70177ca0d62a45014fa9b8c8204e7b515f496f69356aad102d",
@@ -24904,7 +24904,7 @@
 "devkit/ev_queue.txt": "bc5c56e63e3688789a5a2ba726d453e60c60673da298b7b89df0d400208c1534",
 "devkit/ev_st.py": "9bb1d400c589b9115650637d2c13d57242cd03d40e412b2d0294f5b11b039375",
 "devkit/event_prompts.js": "feb6c1e0ec52146582f6b3aace84ba2361bb354c2f6708aea6993f9ffbf461e7",
-"devkit/market_worker.js": "19fa66187fe8590388a4ff1fa92695c6adc7d1db16b7d013323716d336cd9779",
+"devkit/market_worker.js": "068c3900f1af0aa5503a65c361c846db839552b4722a6abf88200d9e1e3ca1be",
 "devkit/prompts.js": "e89106e4576c2ca495af738cf3e55289cd3c203f933be2a0804d5e8d3ffbc3fb",
 "devkit/refs/dorothy.png": "30de80a081af39726275dfa9e045852ee844e1d6d6e762241c87a0a183480709",
 "devkit/refs/dorothy_liberated.png": "12568cbab78e14325d1cec929e821ce1a7d704fe53a187647604bdf02d68cb48",

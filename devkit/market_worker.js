@@ -7,7 +7,11 @@ const MAX_ENTRIES = 3000;
 const DAILY_UPLOADS = 10;                 // PC(올리는 사람) 하나당 하루 최대
 const HIDE_REPORTS = 3;                   // 신고가 이만큼 쌓이면 자동 숨김
 const ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
-const NAME_OK = /^(pack\.json|plugin\.json|preview\.png|character\/(0|[1-9][0-9]{0,3})\.png|character\/meta\.json|character\/name\.txt|character\/lines\.json|assets\/[a-f0-9]{24}\.png|skins\/[a-z0-9][a-z0-9_-]{0,47}\/((0|[1-9][0-9]{0,3})\.png|meta\.json|name\.txt|lines\.json))$/;
+const NAME_OK = /^(pack\.json|plugin\.json|preview\.png|character\/(0|[1-9][0-9]{0,3})\.png|character\/meta\.json|character\/name\.txt|character\/lines\.json|assets\/[a-f0-9]{24}\.png|rig\/rig\.json|rig\/parts\/[a-f0-9]{24}\.png|skins\/[a-z0-9][a-z0-9_-]{0,47}\/((0|[1-9][0-9]{0,3})\.png|meta\.json|name\.txt|lines\.json))$/;
+// 리깅: rig/rig.json(원본) + rig/parts/<24자리>.png(파츠, 뼈 하나에 하나). 앱 minibuddies/authoring/archive.py 규칙과 같게 맞춤
+const RIG_FILE = "rig/rig.json";
+const PART_FILE = /^rig\/parts\/[a-f0-9]{24}\.png$/;
+const MAX_BONES = 32;
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-owner-key, x-author, x-admin-key", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 
 const json = (d, s = 200, extra = {}) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json; charset=utf-8", ...CORS, ...extra } });
@@ -78,9 +82,20 @@ async function inspect(buf) {
   if (!pj) throw new Error("pack.json 이 없어요. MiniBuddies 팩인지 확인해 주세요.");
   let info;
   try { info = JSON.parse(new TextDecoder().decode(await zipRead(buf, pj))); } catch (x) { throw new Error("pack.json 을 읽지 못했어요."); }
-  if (!info || info.format !== "minibuddies-pack" || info.version !== 1) throw new Error("지원하지 않는 팩 버전이에요.");
+  // 버전 1 = 보통 팩(리깅 원본을 같이 넣을 수도 있음), 2 = 경량 리깅 팩(리깅 원본만, 그림은 앱이 만듦)
+  if (!info || info.format !== "minibuddies-pack" || (info.version !== 1 && info.version !== 2)) throw new Error("지원하지 않는 팩 버전이에요.");
   if (!ID.test(info.id || "")) throw new Error("팩 ID 형식이 올바르지 않아요.");
   if (!["character", "plugin", "skin"].includes(info.kind)) throw new Error("지원하지 않는 팩 종류예요.");
+  const rig = info.rig === undefined ? false : info.rig;
+  const parts = [...seen].filter((n) => PART_FILE.test(n)).length;
+  if (typeof rig !== "boolean" || rig !== seen.has(RIG_FILE) || (rig && info.kind !== "character") || (!rig && parts))
+    throw new Error("팩의 리깅 정보와 파일이 일치하지 않아요.");
+  if (parts > MAX_BONES) throw new Error("리깅 파츠가 너무 많아요. (최대 " + MAX_BONES + "개)");
+  if (info.version === 2 && (!rig || seen.has("character/meta.json"))) throw new Error("경량 팩에는 리깅 원본만 넣어 주세요.");
+  if (rig) {
+    try { const r = JSON.parse(new TextDecoder().decode(await zipRead(buf, entries.find((e) => e.name === RIG_FILE)))); if (!r || typeof r !== "object" || Array.isArray(r)) throw 0; }
+    catch (x) { throw new Error("리깅 정보(rig.json)를 읽지 못했어요."); }
+  }
   const name = cleanText(info.name, 80).trim();
   if (!name) throw new Error("팩 이름이 비어 있어요.");
   let preview = null;
@@ -94,6 +109,7 @@ async function inspect(buf) {
     author: cleanText(info.author, 80), description: cleanText(info.description, 500),
     target: info.kind === "skin" ? cleanText(info.target, 48) : "",
     actions: info.actions | 0, frames: info.frames | 0, preview,
+    rig, compact: info.version === 2,
   };
 }
 
