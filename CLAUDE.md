@@ -4,6 +4,11 @@
 코드 수정은 GitHub 웹 에디터로 바로 커밋하고, 그림 묶음은 `incoming/` 에 zip 으로 올리면 manifest 워크플로가 풀어 줍니다.
 PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 
+## 2026-12-18 · 사용량 창 끌 때 버벅임
+
+- 원인: ① pywebview 끌기 영역(`pywebview-drag-region`)은 마우스 움직일 때마다 웹→파이썬 왕복으로 창을 옮김 ② 옮기는 동안 `moved` 이벤트마다 위치 파일 저장 ③ 투명도 100% 여도 창을 계층 창(WS_EX_LAYERED)으로 둬서 웹뷰 그리기가 느림.
+- 고친 곳: `claude_usage.py` — 끌기 영역을 `drg` 클래스로 바꾸고 mousedown 때 `Api.drag()` → 파이썬이 버튼 뗄 때까지 커서 따라 `SetWindowPos` 직접. 위치 저장은 0.8초 묶어서 한 번. 계층 창은 투명도 100 미만일 때만.
+
 ## 2026-12-16 · 사용량 창 Cloudflare 유료(Workers Paid) 한도
 
 - 증상: Workers Paid 결제했는데 사용량 창이 계속 무료 한도(하루 10만 요청, D1 하루 500만 줄 등)로 % 를 냄.

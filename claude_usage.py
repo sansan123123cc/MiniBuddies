@@ -708,8 +708,8 @@ input.tx{flex:1;min-width:0;border:1px solid var(--ln);border-radius:6px;padding
 .tt i{font-style:normal;font-size:10px;width:10px;color:var(--sub)}.tt em{font-style:normal;font-weight:400;font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sec.cl>:not(.st){display:none!important}.sec.cl .st button{display:none}
 .tip{font-size:11px;line-height:1.45;color:#6b5560;background:#fff8e6;border:1px solid #f3dfa8;border-radius:7px;padding:4px 6px}.tip b{color:#9a6a00}
-</style></head><body><div id="p" class="pywebview-drag-region">
-<div id="h"><span class="pywebview-drag-region">사용량</span><button onclick="pywebview.api.refresh()" title="지금 새로 읽기">↻</button><button id="gb" onclick="togSet()" title="보일 것 고르기">⚙</button><button onclick="pywebview.api.close()" title="닫기">×</button></div>
+</style></head><body><div id="p" class="drg">
+<div id="h"><span class="drg">사용량</span><button onclick="pywebview.api.refresh()" title="지금 새로 읽기">↻</button><button id="gb" onclick="togSet()" title="보일 것 고르기">⚙</button><button onclick="pywebview.api.close()" title="닫기">×</button></div>
 <div id="set" hidden><div class="s">보일 것 고르기</div>
 <label><input type="checkbox" id="oc" onchange="setShow('claude',this.checked)">Claude 사용량</label>
 <label><input type="checkbox" id="on" onchange="setShow('nai',this.checked)">NovelAI 사용량</label>
@@ -751,6 +751,7 @@ function sums(d){var a=(d.accounts||[]).map(function(x){return pc(x.rows)}).join
 function opSet(v,save){document.getElementById('opv').textContent=v+'%';try{pywebview.api.set_opacity(parseInt(v),document.getElementById('oh').checked)}catch(e){}}
 document.addEventListener('mouseenter',function(){try{pywebview.api.hover(true)}catch(e){}});
 document.addEventListener('mouseleave',function(){try{pywebview.api.hover(false)}catch(e){}});
+document.addEventListener('mousedown',function(e){if(e.button===0&&e.target.classList&&e.target.classList.contains('drg')){e.preventDefault();try{pywebview.api.drag()}catch(x){}}});
 function togSet(){var e=document.getElementById('set');e.hidden=!e.hidden;fit()}
 function setShow(k,on){SH[k]=on;if(!SH.claude&&!SH.nai&&!SH.gpt&&!SH.gem&&!SH.cf){SH.claude=true}D.show={claude:SH.claude,nai:SH.nai,gpt:SH.gpt,gem:SH.gem,cf:SH.cf};pywebview.api.set_show(D.show);paint()}
 function caddOpen(on){var e=document.getElementById('cadd');e.hidden=(on===false)?true:!e.hidden;if(!e.hidden){['can','caa','cat'].forEach(function(i){document.getElementById(i).value=''});document.getElementById('can').focus()}fit()}
@@ -980,8 +981,47 @@ class Widget:
                                         on_top=True, resizable=False, background_color="#FFF7FA")
         self.ui.events.loaded += lambda: (self.push(), self.apply_opacity())
         self.ui.events.shown += lambda: self.apply_opacity()
-        self.ui.events.moved += lambda x, y: save_json(WIN, {"x": x, "y": y})
+        self.ui.events.moved += self._moved
         self.ui.events.closed += self.quit
+
+    def _moved(self, x, y):
+        """창 위치는 다 옮긴 뒤 한 번만 저장 (옮기는 동안 매번 파일 쓰면 버벅임)"""
+        self._pos = {"x": x, "y": y}
+        t = getattr(self, "_pos_t", None)
+        if t:
+            t.cancel()
+        self._pos_t = threading.Timer(0.8, lambda: save_json(WIN, self._pos))
+        self._pos_t.daemon = True
+        self._pos_t.start()
+
+    def drag(self):
+        """창 끌기 — 마우스 왼쪽 버튼을 뗄 때까지 커서를 따라 창을 직접 옮김 (웹 화면을 거치지 않아 부드러움)"""
+        if getattr(self, "_dragging", False):
+            return
+        try:
+            import ctypes, ctypes.wintypes as wt
+            u = ctypes.windll.user32
+            h = self.hwnd()
+            if not h:
+                return
+            r, c = wt.RECT(), wt.POINT()
+            u.GetWindowRect(h, ctypes.byref(r))
+            u.GetCursorPos(ctypes.byref(c))
+            dx, dy = c.x - r.left, c.y - r.top
+        except Exception:
+            return
+        self._dragging = True
+        try:
+            last = (r.left, r.top)
+            while u.GetAsyncKeyState(0x01) & 0x8000:          # VK_LBUTTON 누르고 있는 동안
+                u.GetCursorPos(ctypes.byref(c))
+                pos = (c.x - dx, c.y - dy)
+                if pos != last:
+                    u.SetWindowPos(h, 0, pos[0], pos[1], 0, 0, 0x0001 | 0x0004 | 0x0010)   # NOSIZE|NOZORDER|NOACTIVATE
+                    last = pos
+                time.sleep(0.008)
+        finally:
+            self._dragging = False
 
     def hwnd(self):
         """사용량 창의 윈도우 핸들 (윈도우에서만)"""
@@ -1009,14 +1049,17 @@ class Widget:
             GWL_EXSTYLE, WS_EX_LAYERED, LWA_ALPHA = -20, 0x80000, 0x2
             WS_EX_TOOLWINDOW, WS_EX_APPWINDOW = 0x80, 0x40000
             ex = u.GetWindowLongW(h, GWL_EXSTYLE)
-            want = ex | WS_EX_LAYERED | WS_EX_TOOLWINDOW       # 작업표시줄에 안 나오게 (도구 창)
+            want = ex | WS_EX_TOOLWINDOW                       # 작업표시줄에 안 나오게 (도구 창)
             want &= ~WS_EX_APPWINDOW
+            # 계층 창(알파)은 투명도를 쓸 때만 — 웹뷰 창이 계층 창이면 그리기·옮기기가 무척 느려짐
+            want = (want | WS_EX_LAYERED) if pct < 100 else (want & ~WS_EX_LAYERED)
             if want != ex:
                 u.SetWindowLongW(h, GWL_EXSTYLE, want)
                 if (ex ^ want) & (WS_EX_TOOLWINDOW | WS_EX_APPWINDOW) and u.IsWindowVisible(h):
                     u.ShowWindow(h, 0)                          # 숨겼다 다시 보여야 작업표시줄에서 빠짐
                     u.ShowWindow(h, 4)                          # SW_SHOWNOACTIVATE
-            u.SetLayeredWindowAttributes(h, 0, int(255 * pct / 100), LWA_ALPHA)
+            if pct < 100:
+                u.SetLayeredWindowAttributes(h, 0, int(255 * pct / 100), LWA_ALPHA)
         except Exception:
             pass
 
@@ -1760,6 +1803,9 @@ class Api:
         sh.update(opacity=w.opacity, hover_full=w.hover_full)
         save_json(SHOW, sh)
         w.apply_opacity()
+
+    def drag(self):
+        threading.Thread(target=self._w.drag, daemon=True).start()
 
     def hover(self, on):
         w = self._w
