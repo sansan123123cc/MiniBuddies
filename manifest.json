@@ -1,10 +1,10 @@
 {
-"build": 29959779,
-"version": "26.12.18.1839",
+"build": 29960322,
+"version": "26.12.19.0342",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
-"CLAUDE.md": "2e0cbe14a607e9b0773623cbba3d48cd9c689f14f86d83c7c69cd0668372fe70",
+"CLAUDE.md": "2f2b7af747f48461db75120c1e662c641961d0cb1f8fd13ab85487a2d97738f1",
 "CREDITS_MMD.txt": "138f72c972d5bc38ec2e057fb3929a4451a7be9217cbc2fb2cfeb4178f3ed3b2",
 "Claude_연결_가이드.txt": "d701392c55115c0f64ac92f2b35a687b0c3f91321b53ebd97f4412dbc1c46e17",
 "GitHub_업데이트_가이드.txt": "6bcb0cc0fe5e7e70177ca0d62a45014fa9b8c8204e7b515f496f69356aad102d",
