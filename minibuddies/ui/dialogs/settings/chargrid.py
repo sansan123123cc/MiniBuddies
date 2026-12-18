@@ -481,11 +481,9 @@ class CharGrid:
 
     def build_char_page(self):
         from PyQt5.QtWidgets import QLineEdit, QStackedWidget, QTreeWidget, QTreeWidgetItem
-        from minibuddies.authoring.pack_groups import layout
-        from minibuddies.desktop import CHAR_SCREEN
         app = self.app
-        self.char_mon = {c: CHAR_SCREEN.get(c, "") for c in app.roster}
-        self.char_group, self.char_where = {}, {}
+        self.char_mon = {}
+        self.fr_sections, self.tiles, self.tree_items = [], {}, {}
         self.view_mode = "all"
         self.view_kind = app.cfg.get("char_view", "icon")          # icon | list
         self.loc, self.hist, self.fwd = None, [], []
@@ -504,6 +502,13 @@ class CharGrid:
         top.addWidget(self.pick_search)
         self.view_btn = QPushButton(); self.view_btn.setObjectName("chip"); self.view_btn.setFixedHeight(28); self.view_btn.clicked.connect(self.toggle_view_kind)
         top.addWidget(self.view_btn)
+        self.refresh_chars_btn = QPushButton("↻")
+        self.refresh_chars_btn.setObjectName("nav")
+        self.refresh_chars_btn.setAutoDefault(False)
+        self.refresh_chars_btn.setToolTip("새로고침")
+        self.refresh_chars_btn.setAccessibleName("새로고침")
+        self.refresh_chars_btn.clicked.connect(self.refresh_character_list)
+        top.addWidget(self.refresh_chars_btn)
         lay.addLayout(top)
         chips = QHBoxLayout(); chips.setSpacing(6)
         self.chip_group = QButtonGroup(w)
@@ -539,61 +544,15 @@ class CharGrid:
         page = QWidget(); self.pick_page = QVBoxLayout(page); self.pick_page.setContentsMargins(4, 0, 8, 0)
         self.tile_flow = Flow(); self.tile_flow.cell = FolderTile.W
         self.pick_page.addWidget(self.tile_flow)
-        self.fr_sections, self.group_rows, self.tiles = [], [], {}
-        self.tree_items = {}
-        all_mem = []
-        for fname, groups in layout(app, app.roster):
-            boxes = []
-            fit = QTreeWidgetItem(["📁 " + fname, ""]); fit.setData(0, Qt.UserRole, (fname, None))
-            root.addChild(fit); self.tree_items[(fname, None)] = fit
-            fmem = []
-            for title, sq, mem in groups:
-                head = QWidget(); hl = QHBoxLayout(head); hl.setContentsMargins(0, 8, 0, 2)
-                gt = fname if title == fname else f"{fname} › {title}"
-                lab = QLabel(gt); lab.setObjectName("ghead"); hl.addWidget(lab)
-                allb = QPushButton("모두 선택"); allb.clicked.connect(lambda _=False, mem=mem: self.group_toggle(mem))
-                self.group_btns.append((mem, allb)); hl.addWidget(allb)
-                hl.addStretch(1)
-                flow = Flow()
-                cards = []
-                for c in mem:
-                    lab_c = self.character_pick_label(c)
-                    card = CharCard(app, c, lab_c, len(app.outfits.get(c, {})))
-                    card.setChecked(c in app.team)
-                    card.toggled.connect(lambda _=False: self.group_labels())
-                    card.detail.connect(self.open_char_detail)
-                    card._key = " ".join([lab_c, c, title, fname]).lower()
-                    card.set_mon(self.char_mon.get(c, ""))
-                    self.picks[c] = card
-                    self.char_group[c] = title
-                    self.char_where[c] = gt
-                    cards.append(card)
-                flow.set_cards(cards)
-                self.pick_page.addWidget(head); self.pick_page.addWidget(flow)
-                boxes.append((head, flow, mem, cards, None, title))
-                self.group_rows.append((mem, None))
-                fmem += mem
-                if len(groups) > 1:
-                    git = QTreeWidgetItem(["📁 " + title, ""]); git.setData(0, Qt.UserRole, (fname, title))
-                    fit.addChild(git); self.tree_items[(fname, title)] = git
-                    t = FolderTile(app, title, (fname, title), mem); t.opened.connect(self.go)
-                    self.tiles[(fname, title)] = t
-            t = FolderTile(app, fname, (fname, None), fmem); t.opened.connect(self.go)
-            self.tiles[(fname, None)] = t
-            all_mem += fmem
-            self.fr_sections.append([fname, _TreeBadge(fit, "📁 " + fname), boxes, fit])
-        self.all_members = all_mem
+        self.char_sections = QVBoxLayout()
+        self.pick_page.addLayout(self.char_sections)
         self.pick_none = QLabel("찾는 친구가 없어요. 이름 일부나 초성으로도 찾아 보세요.")
         self.pick_none.setStyleSheet("color:#a07890;padding:30px;"); self.pick_none.setAlignment(Qt.AlignCenter); self.pick_none.hide()
         self.pick_page.addWidget(self.pick_none); self.pick_page.addStretch(1)
         self.pick_scroll = _Scroll(self._relayout_cards); self.pick_scroll.setWidgetResizable(True); self.pick_scroll.setWidget(page)
         self.pick_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.pick_scroll.setMinimumHeight(320)
-        avail = lambda: self.pick_scroll.viewport().width() - 16
-        self.tile_flow.avail = avail
-        for _fn, _fi, _boxes, _it in self.fr_sections:
-            for b in _boxes:
-                b[1].avail = avail
+        self.tile_flow.avail = lambda: self.pick_scroll.viewport().width() - 16
         self.right.addWidget(self.pick_scroll)
         # 목록 보기 (탐색기 '자세히')
         self.det = QTreeWidget(); self.det.setObjectName("det"); self.det.setRootIsDecorated(False)
@@ -624,8 +583,94 @@ class CharGrid:
         self.pick_note = QLabel(""); self.pick_note.setStyleSheet("color:#b0476f;"); lay.addWidget(self.pick_note)
         self.pick_fr = None
         self._paint_view_btn()
-        self.go(None, push=False)
+        self.reload_char_cards()
         return w
+
+    def reload_char_cards(self):
+        from PyQt5.QtWidgets import QTreeWidgetItem
+        from minibuddies.authoring.pack_groups import layout
+        from minibuddies.desktop import CHAR_SCREEN
+
+        app = self.app
+        sections = layout(app, app.roster)
+        available = {c for _, groups in sections for _, _, members in groups for c in members}
+        checked = {c: card.isChecked() for c, card in self.picks.items()}
+        if any(checked.values()) and not any(checked.get(c) for c in available):
+            checked.clear()
+        self.char_mon = {c: self.char_mon.get(c, CHAR_SCREEN.get(c, "")) for c in available}
+        expanded = {loc for loc, item in self.tree_items.items() if item.isExpanded()}
+
+        self.tile_flow.set_cards([])
+        for tile in self.tiles.values():
+            tile.hide()
+            tile.setParent(None)
+            tile.deleteLater()
+        while self.char_sections.count():
+            widget = self.char_sections.takeAt(0).widget()
+            widget.hide()
+            widget.setParent(None)
+            widget.deleteLater()
+        self.picks.clear()
+        self.group_btns.clear()
+        self.char_group, self.char_where = {}, {}
+        self.fr_sections, self.tiles, self.tree_items = [], {}, {}
+        root = self.tree_root
+        blocked = self.fr_tree.blockSignals(True)
+        root.takeChildren()
+        all_mem = []
+        for fname, groups in layout(app, app.roster):
+            boxes = []
+            fit = QTreeWidgetItem(["📁 " + fname, ""]); fit.setData(0, Qt.UserRole, (fname, None))
+            root.addChild(fit); self.tree_items[(fname, None)] = fit
+            fmem = []
+            for title, sq, mem in groups:
+                head = QWidget(); hl = QHBoxLayout(head); hl.setContentsMargins(0, 8, 0, 2)
+                gt = fname if title == fname else f"{fname} › {title}"
+                lab = QLabel(gt); lab.setObjectName("ghead"); hl.addWidget(lab)
+                allb = QPushButton("모두 선택"); allb.clicked.connect(lambda _=False, mem=mem: self.group_toggle(mem))
+                self.group_btns.append((mem, allb)); hl.addWidget(allb)
+                hl.addStretch(1)
+                flow = Flow()
+                flow.avail = self.tile_flow.avail
+                cards = []
+                for c in mem:
+                    lab_c = self.character_pick_label(c)
+                    card = CharCard(app, c, lab_c, len(app.outfits.get(c, {})))
+                    card.setChecked(checked.get(c, c in app.team))
+                    card.toggled.connect(lambda _=False: self.group_labels())
+                    card.detail.connect(self.open_char_detail)
+                    card._key = " ".join([lab_c, c, title, fname]).lower()
+                    card.set_mon(self.char_mon.get(c, ""))
+                    self.picks[c] = card
+                    self.char_group[c] = title
+                    self.char_where[c] = gt
+                    cards.append(card)
+                flow.set_cards(cards)
+                self.char_sections.addWidget(head)
+                self.char_sections.addWidget(flow)
+                boxes.append((head, flow, mem, cards, None, title))
+                fmem += mem
+                if len(groups) > 1:
+                    git = QTreeWidgetItem(["📁 " + title, ""]); git.setData(0, Qt.UserRole, (fname, title))
+                    fit.addChild(git); self.tree_items[(fname, title)] = git
+                    t = FolderTile(app, title, (fname, title), mem); t.opened.connect(self.go)
+                    self.tiles[(fname, title)] = t
+            t = FolderTile(app, fname, (fname, None), fmem); t.opened.connect(self.go)
+            self.tiles[(fname, None)] = t
+            all_mem += fmem
+            self.fr_sections.append([fname, _TreeBadge(fit, "📁 " + fname), boxes, fit])
+        self.all_members = all_mem
+
+        for loc in expanded.intersection(self.tree_items):
+            self.tree_items[loc].setExpanded(True)
+        root.setExpanded(True)
+        self.fr_tree.blockSignals(blocked)
+        self.hist = [loc for loc in self.hist if loc is None or loc in self.tree_items]
+        self.fwd = [loc for loc in self.fwd if loc is None or loc in self.tree_items]
+        loc = self.loc
+        if loc is not None and loc not in self.tree_items:
+            loc = (loc[0], None) if (loc[0], None) in self.tree_items else None
+        self.go(loc, push=False, clear_search=False)
 
     def _relayout_cards(self):
         if self.tile_flow.isVisible():
@@ -644,12 +689,12 @@ class CharGrid:
                     return (fname, boxes[0][5])
         return loc
 
-    def go(self, loc, push=True, from_tree=False):
+    def go(self, loc, push=True, from_tree=False, *, clear_search=True):
         if push and loc != self.loc:
             self.hist.append(self.loc); self.fwd = []
         self.loc = loc
         self.pick_fr = loc[0] if loc else None
-        if self.pick_search.text():
+        if clear_search and self.pick_search.text():
             self.pick_search.blockSignals(True); self.pick_search.clear(); self.pick_search.blockSignals(False)
         if not from_tree:
             it = self.tree_items.get(loc) if loc else self.tree_root

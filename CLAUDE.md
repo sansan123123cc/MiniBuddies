@@ -4,6 +4,13 @@
 코드 수정은 GitHub 웹 에디터로 바로 커밋하고, 그림 묶음은 `incoming/` 에 zip 으로 올리면 manifest 워크플로가 풀어 줍니다.
 PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 
+## 2026-12-18 · MiniBuddies PR #8 (ttn218) 옮겨 넣음 — 제작 에디터 리깅
+
+- MiniBuddies(공개)는 pet 코드를 복사해 가는 곳이라 PR 은 거기서 합치지 않고 pet 에 옮겨 넣은 뒤 닫음 (예전 PR #1~#7 도 같은 식).
+- 들어온 것: 제작 에디터 리깅 탭(파츠·뼈·키프레임, 원화 지정, 양방향 보간, 레이어 순서, IK, 자동 보행, 32/64/128 픽셀 출력), 경량 팩 v2(`rig.json` + 파츠), 캐릭터 탭 ↻ 새로고침.
+- 본체 쪽 변경은 작음: `pixel_frames` 인 프레임은 확대할 때 흐리게 안 함(`sprites.py`, 숨쉬기·찌부도 안 함), 플러그인 동작 `lock_ground`.
+- 새 코드: `minibuddies/authoring/rig*.py`, `minibuddies/ui/editor/rig*.py`, `rigging.py`.
+
 ## 2026-12-18 · 사용량 창 끌 때 버벅임
 
 - 원인: ① pywebview 끌기 영역(`pywebview-drag-region`)은 마우스 움직일 때마다 웹→파이썬 왕복으로 창을 옮김 ② 옮기는 동안 `moved` 이벤트마다 위치 파일 저장 ③ 투명도 100% 여도 창을 계층 창(WS_EX_LAYERED)으로 둬서 웹뷰 그리기가 느림.

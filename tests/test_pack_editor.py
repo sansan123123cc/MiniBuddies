@@ -88,8 +88,27 @@ class PackEditorIntegrationTest(unittest.TestCase):
             self.assertEqual(manager.list.topLevelItemCount(), 1)
             self.assertIn("이미 있어요", manager.status.text())
 
+        char_tab = next(i for i in range(settings.tabs.count()) if settings.tabs.tabText(i) == "캐릭터")
+        settings.tabs.setCurrentIndex(char_tab)
+        settings.pick_search.setText("여름")
+        settings.toggle_view_kind()
+        settings.set_char_mon(["reimu"], "pending-monitor")
+        self.assertNotIn(char.id, settings.picks)
+        install_into(app, char)
+        settings.refresh_chars_btn.click()
+        self.assertEqual(settings.pick_search.text(), "여름")
+        self.assertEqual(settings.loc_members(), [char.id])
+        self.assertEqual(settings.char_mon["reimu"], "pending-monitor")
+        self.assertTrue(settings.picks["reimu"].isChecked())
+        self.assertFalse(settings.picks[char.id].isChecked())
+        self.assertGreaterEqual(settings.cs_pick.findData(char.id), 0)
+        settings.picks[char.id].setChecked(True)
+        settings.refresh_chars_btn.click()
+        self.assertTrue(settings.picks[char.id].isChecked())
+        self.assertNotIn(char.id, app.team)
+
         def install_packs(_editor):
-            for project in (char, skin, second):
+            for project in (skin, second):
                 install_into(app, project)
             return QDialog.Accepted
 

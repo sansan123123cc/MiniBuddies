@@ -169,10 +169,12 @@ class MarketPanelTest(unittest.TestCase):
         self.assertEqual(app.cfg["pack_groups"]["green-cat"], "new:창작마당")
         self.assertEqual(settings.installed_packs.list.topLevelItem(0).text(3), "창작마당")
         self.assertIn("창작마당", panel.status.text())
-        settings.hide()                          # 다시 열면 부를 친구 목록에 새 그룹
-        app.open_settings("부를 친구")
-        settings = app.settings_dlg
-        self.addCleanup(close_quietly, settings)
+        self.assertIn("green-cat", settings.picks)
+        char_tab = next(i for i in range(settings.tabs.count()) if settings.tabs.tabText(i) == "캐릭터")
+        settings.tabs.setCurrentIndex(char_tab)
+        settings.refresh_chars_btn.click()
+        self.assertIs(app.settings_dlg, settings)
+        self.assertIn("green-cat", settings.picks)
         names = [sec[0] for sec in settings.fr_sections]
         self.assertIn("창작마당", names)
         self.assertNotIn("그 밖의 친구들", names)

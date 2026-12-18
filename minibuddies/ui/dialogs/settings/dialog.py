@@ -145,12 +145,9 @@ class SettingsDialog(CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, Ac
         self.outfit_box = {}
         # 왼쪽 카테고리: 캐릭터 · 화면 · 움직임·놀이 · 알림·노래 · AI 대화 · 연결·도구 · 만들기 · 업데이트
         etc_w = self.tab_etc()                 # AI 대화 (여기서 만든 사용량 창·MCP·자동 실행은 '연결·도구'로)
-        if app.one_each and len(app.roster) >= 2:
-            tabs.addTab(self.tab_chars(), "캐릭터")
-            if app.outfits:
-                tabs.addTab(self._stack([("의상", self.tab_outfit())]), "의상")
-        elif app.outfits:
-            tabs.addTab(self._stack([("의상", self.tab_outfit())]), "캐릭터")
+        tabs.addTab(self.tab_chars(), "캐릭터")
+        if app.outfits:
+            tabs.addTab(self._stack([("의상", self.tab_outfit())]), "의상")
         tabs.addTab(self._stack([("모니터 · 창 · 말풍선", self.tab_screen())]), "화면")
         tabs.addTab(self._stack([("혼자 노는 방식 · 같이 놀기", self.tab_play()),
                                  ("주변 반응 · 모드", self.tab_more())]), "움직임·놀이")
@@ -173,12 +170,12 @@ class SettingsDialog(CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, Ac
         editor_page = QWidget(); editor_layout = QVBoxLayout(editor_page)
         editor_layout.addWidget(editor_button, alignment=Qt.AlignLeft)
         self.installed_packs = InstalledPacks(app, editor_page)
-        self.installed_packs.removed.connect(self.refresh_packs_after_removal)
+        self.installed_packs.removed.connect(self.refresh_character_list)
         editor_layout.addWidget(self.installed_packs)
-        self.installed_packs.installed.connect(self.refresh_packs_after_removal)
+        self.installed_packs.installed.connect(self.refresh_character_list)
         self.market = MarketPanel(app, editor_page)          # 창작마당 — 팩 둘러보기·받기·올리기
         self.market.installed.connect(self.installed_packs.refresh)
-        self.market.installed.connect(self.refresh_packs_after_removal)
+        self.market.installed.connect(self.refresh_character_list)
         self.installed_packs.removed.connect(self.market.fill)
         self.installed_packs.installed.connect(self.market.fill)
         editor_layout.addStretch()
@@ -235,49 +232,43 @@ class SettingsDialog(CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, Ac
 
         PackEditor(self.app, self).exec_()
         self.installed_packs.refresh()
+        self.refresh_character_list()
 
-    def refresh_packs_after_removal(self):
-        for char in list(self.picks):
-            if char not in self.app.chars:
-                self.picks.pop(char).hide()
-        for char, checkbox in self.picks.items():
-            checkbox.setText(self.character_pick_label(char))
-        if hasattr(self, "pick_search"):
-            if not any(checkbox.isChecked() for checkbox in self.picks.values()):
-                self.pick_set(self.app.team)
-            self.pick_filter()
-        for index in range(self.cs_pick.count() - 1, -1, -1):
-            if self.cs_pick.itemData(index) not in self.app.chars:
-                self.cs_pick.removeItem(index)
+    def refresh_character_list(self):
+        self.reload_char_cards()
+        self.refresh_character_sizes()
+        self.refresh_settings_search()
 
     # 움직임: 흔들림 · 자동 단체 놀이 · 말풍선
     def search_bar(self, tabs):
         """설정 검색: 글자(초성도 OK)로 항목을 찾아 그 탭으로 데려가고 반짝 표시"""
+        from PyQt5 import sip
         from PyQt5.QtWidgets import QLineEdit, QListWidget, QListWidgetItem, QCheckBox, QRadioButton, QScrollArea
         box = QVBoxLayout()
         self.set_q = QLineEdit(); self.set_q.setClearButtonEnabled(True)
         self.set_q.setPlaceholderText("설정 찾기 — 예: 크기, 알림, 검색, Gemini, 자동 실행 (초성 ㅋㄱ 도 돼요)")
         self.set_res = QListWidget(); self.set_res.setMaximumHeight(170); self.set_res.hide()
         box.addWidget(self.set_q); box.addWidget(self.set_res)
-        idx = []
-        for i in range(tabs.count()):
-            page, tname = tabs.widget(i), tabs.tabText(i)
-            for w in page.findChildren(QWidget):
-                if isinstance(w, QGroupBox):
-                    t = w.title()
-                elif isinstance(w, (QCheckBox, QRadioButton, QPushButton, QLabel)):
-                    t = w.text()
-                elif isinstance(w, QComboBox):
-                    t = " / ".join(w.itemText(k) for k in range(w.count()))
-                else:
-                    continue
-                t = re.sub(r"<[^>]+>", "", t or "").replace("&", "").strip()
-                if len(t) < 2:
-                    continue
-                tip = (w.toolTip() or "").strip()
-                if isinstance(w, QLabel) and w.buddy() is None and len(t) > 120:
-                    t = t[:120]
-                idx.append((i, tname, w, t, tip))
+        def searchable_widgets():
+            for i in range(tabs.count()):
+                page, tname = tabs.widget(i), tabs.tabText(i)
+                for w in page.findChildren(QWidget):
+                    if isinstance(w, QGroupBox):
+                        t = w.title()
+                    elif isinstance(w, (QCheckBox, QRadioButton, QPushButton, QLabel)):
+                        t = w.text()
+                    elif isinstance(w, QComboBox):
+                        t = " / ".join(w.itemText(k) for k in range(w.count()))
+                    else:
+                        continue
+                    t = re.sub(r"<[^>]+>", "", t or "").replace("&", "").strip()
+                    if len(t) < 2:
+                        continue
+                    tip = (w.toolTip() or "").strip()
+                    if isinstance(w, QLabel) and w.buddy() is None and len(t) > 120:
+                        t = t[:120]
+                    yield i, tname, w, t, tip
+
         def norm(x):
             return x.lower().replace(" ", "")
         def find(text):
@@ -287,7 +278,7 @@ class SettingsDialog(CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, Ac
                 self.set_res.hide(); return
             cq = self._cho(q)
             n = 0
-            for i, tname, w, t, tip in idx:
+            for i, tname, w, t, tip in searchable_widgets():
                 if w.isHidden():
                     continue
                 hay = norm(t + " " + tip + " " + tname)
@@ -306,17 +297,20 @@ class SettingsDialog(CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, Ac
             if not d:
                 return
             i, w = d
+            if sip.isdeleted(w):
+                return
             tabs.setCurrentIndex(i)
             sa = tabs.widget(i)
             if isinstance(sa, QScrollArea):
-                QTimer.singleShot(50, lambda: sa.ensureWidgetVisible(w, 40, 80))
+                QTimer.singleShot(50, lambda: not sip.isdeleted(w) and not sip.isdeleted(sa) and sa.ensureWidgetVisible(w, 40, 80))
             old = w.styleSheet()
             w.setStyleSheet(old + ";background:#ffe36e;border-radius:4px;")
-            QTimer.singleShot(1800, lambda: w.setStyleSheet(old))
+            QTimer.singleShot(1800, lambda: not sip.isdeleted(w) and w.setStyleSheet(old))
             try:
                 w.setFocus()
             except Exception:
                 pass
+        self.refresh_settings_search = lambda: find(self.set_q.text())
         self.set_q.textChanged.connect(find)
         self.set_q.returnPressed.connect(lambda: self.set_res.count() and go(self.set_res.item(0)))
         self.set_res.itemClicked.connect(go)

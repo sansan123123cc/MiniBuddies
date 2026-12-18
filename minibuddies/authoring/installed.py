@@ -49,8 +49,25 @@ def sprite_record(directory, name):
         raise ValueError("기본 자세 0번이 없어요.")
     with (directory / "meta.json").open(encoding="utf-8") as source:
         data = json.load(source)
-    return {"dir": str(directory), "label": name, "meta": {int(key): value for key, value in data["frames"].items()},
-            "rope": {}, "persona": []}
+    record = {"dir": str(directory), "label": name, "meta": {int(key): value for key, value in data["frames"].items()},
+              "rope": {}, "persona": []}
+    if "cycles" in data:
+        walk = data["cycles"]["walk"]
+        marks = data["cycle_marks"]["walk"]
+        size = data["cycle_size"]["walk"]
+        if (not isinstance(walk, list) or not walk or len(walk) != len(marks)
+                or not all(type(f) is int and f in record["meta"] for f in walk)
+                or not 0 < size <= 1 or marks[0] != 0 or marks[-1] >= 1
+                or not all(a < b for a, b in zip(marks, marks[1:]))):
+            raise ValueError("걷기 프레임과 보폭을 확인하세요.")
+        record.update(cycles={"walk": walk}, cycle_size={"walk": size}, cycle_marks={"walk": marks})
+        speed = data.get("speed", {}).get("walk", 1)
+        if not 0.1 <= speed <= 2:
+            raise ValueError("걷기 속도를 확인하세요.")
+        record["speed"] = {"walk": speed}
+    if "pixel_frames" in data:
+        record["pixel_frames"] = set(data["pixel_frames"]) & record["meta"].keys()
+    return record
 
 
 def speak(record, key):

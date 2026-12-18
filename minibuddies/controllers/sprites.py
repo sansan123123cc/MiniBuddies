@@ -93,19 +93,23 @@ class SpriteCache:
             except Exception:
                 continue
             self._pre_set.add(key)
-            self._pre_q.put((key, path, rc))
+            self._pre_q.put((key, path, rc, self._sprite_filter(char, f)))
+
+    def _sprite_filter(self, char, frame):
+        pixels = (self.chars.get(char) or {}).get("pixel_frames", ())
+        return Qt.FastTransformation if frame in pixels else Qt.SmoothTransformation
 
     def _pre_worker(self):
         import time
         from PyQt5.QtGui import QImage
         while True:
-            key, path, rc = self._pre_q.get()
+            key, path, rc, filtering = self._pre_q.get()
             try:
                 char, f, S, face, dpr = key
                 img = QImage(path)
                 if not img.isNull():
                     px = max(1, int(round(S * dpr)))
-                    img = img.scaled(px, px, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+                    img = img.scaled(px, px, Qt.IgnoreAspectRatio, filtering)
                     if face < 0:
                         img = img.mirrored(True, False)
                     if rc:
@@ -138,7 +142,7 @@ class SpriteCache:
         else:
             from PyQt5.QtGui import QTransform
             src = self.pix(f, char)
-            pm = src.scaled(px, px, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+            pm = src.scaled(px, px, Qt.IgnoreAspectRatio, self._sprite_filter(char, f))
             if face < 0:
                 pm = pm.transformed(QTransform().scale(-1, 1))
             if rc:
