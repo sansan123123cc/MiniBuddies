@@ -7,6 +7,7 @@ from minibuddies.catalog import CRY_LINES, F, art_scale, char_scale
 from minibuddies.pets.animation import PetAnimation
 from minibuddies.pets.input import PetInput
 from minibuddies.pets.movement import PetMovement
+from minibuddies.pets.rig import on_state
 from minibuddies.ui.widgets import Rope
 
 
@@ -103,6 +104,7 @@ class Buddy(PetMovement, PetAnimation, PetInput, QWidget):
         self.stop_plugin_action()
         self.align_sequence = False
         self.state, self.t, self.after = st, t, after
+        on_state(self, st)
         if st not in ("walk", "run", "roll", "crawl"):
             self.mv = 0.0
         if st not in ("roll",):
@@ -123,6 +125,7 @@ class Buddy(PetMovement, PetAnimation, PetInput, QWidget):
     def closeEvent(self, e):
         """펫이 화면에서 빠질 때(환경설정에서 빼기·퇴장 등) 말풍선도 같이 정리 — 안 하면 말풍선만 허공에 남음"""
         try:
+            self._rig_player = None
             self.stop_plugin_action()
             if self.bubble:
                 bb, self.bubble = self.bubble, None

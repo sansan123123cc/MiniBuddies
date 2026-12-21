@@ -10,6 +10,7 @@ from PyQt5.QtWidgets import QApplication
 from minibuddies.catalog import AVOID_STATES, F, FLEE_DEFAULT, FLEE_LINES, GRAVITY, SIT_HIP
 from minibuddies.desktop import CURSOR, screen_for
 from minibuddies.features.rest import _rest_on
+from minibuddies.pets import rig, rig_contacts
 
 
 def hour():
@@ -73,6 +74,9 @@ class PetMovement:
         if self.plugin_action is not None and (self.state != "seq" or not self.isVisible()):
             self.stop_plugin_action()
         if self.drag is not None:
+            if rig.handles(self, "drag"):
+                self.anim += 1
+                self.update()
             return
         if self.state not in ("idle", "walk") and self.stay_art():   # LD: 대기·걷기 말고는 하지 않음 (단체 놀이 등이 직접 바꿔도 바닥에 바로 세움)
             self.ld_settle()
@@ -106,6 +110,7 @@ class PetMovement:
                     self.angle -= self.face * 9      # 그다음 뒤로 빙글빙글
             floor = self.find_floor(self.cx, self.feet() - self.vy)
             if floor and self.vy > 0 and self.feet() >= floor[1]:
+                self._rig_impact = round(min(1., self.vy / 16) * 8) / 8
                 self.stand_on(floor)
                 self.squash(-0.04 - 0.09 * min(1.0, self.vy / 16))
                 if self.air_kind in ("thrown", "knocked") and self.vy > 6:
@@ -115,7 +120,7 @@ class PetMovement:
                     self.vy = 0; self.angle = 0
                     if self.air_kind == "hop":
                         self.vx = 0
-                        self.set("idle", 20)
+                        self.set("land" if rig.handles(self, "land") else "idle", 20)
                     else:
                         self.vx *= 0.3
                         nxt = None
@@ -182,6 +187,7 @@ class PetMovement:
                 self.fall(vx=0)
                 self.move(int(self.fx), int(self.fy)); return
             self.t -= 1
+            rig_contacts.pull_up(self)
             if self.t <= 0:
                 l, t, r = self.surface
                 inside = (r - self.S * 0.45) if self.edge > 0 else (l + self.S * 0.45)
@@ -273,9 +279,10 @@ class PetMovement:
             lead, k = self.gx
             if lead not in self.app.buddies or lead.surface != self.surface:
                 self.set("idle", 30); return
-            tx = lead.cx - lead.face * self.S * 0.55 * k
+            distance = getattr(self, "_train_distance", None)
+            tx = lead.cx - lead.face * (distance if distance else self.S * .55 * k)
             dx = tx - self.cx
-            self.vx = max(-2.4, min(2.4, dx * 0.1))
+            self.vx = max(-2.4, min(2.4, dx * (.65 if distance else .1)))
             self.face = lead.face
             l2, t2, r2 = self.surface
             if l2 + 6 < self.cx + self.vx < r2 - 6:
@@ -291,18 +298,21 @@ class PetMovement:
                 self.fx += self.vx
         if st == "push":
             other = self.app.ahead(self)
+            advance = self.vx
             if other is None:
                 self.t = min(self.t, 0)
             else:
-                other.fx += self.vx
-                other.face = self.face
-                if other.state != "pushed":
-                    other.vx = 0
-                    other.set("pushed", 30)
-                other.t = 30
-            nx = self.cx + self.vx
+                advance, push = rig_contacts.push_step(self, other)
+                if push:
+                    other.fx += push
+                    other.face = self.face
+                    if other.state != "pushed":
+                        other.vx = 0
+                        other.set("pushed", 30)
+                    other.t = 30
+            nx = self.cx + advance
             if l + 6 < nx < r - 6:
-                self.fx += self.vx
+                self.fx += advance
         if st in ("walk", "run", "roll", "crawl"):
             if st == "walk" and self.goal is None and not self.stay_art() and random.random() < 0.02:
                 other = self.app.ahead(self)
@@ -436,8 +446,11 @@ class PetMovement:
         if self.rope:
             info = self.app.chars[self.char]["rope"]
             rx = info.get("x", 0.5)                       # 그림 속 밧줄 위치 (좌우 반전 반영)
+            anchor = rig_contacts.rope_anchor(self)
+            if anchor:
+                rx = anchor[0]
             x = self.fx + self.S / 2 + self.face * (self.S * rx - self.S / 2)
-            top_y = self.fy + self.S * self.ftop(F["rope"]) + 3
+            top_y = self.fy + self.S * (anchor[1] if anchor else self.ftop(F["rope"])) + 3
             self.rope.place(x, self.scr().top() - 5, top_y, self.S * info.get("w", 0.03))
 
     def drop_rope(self):
@@ -449,7 +462,7 @@ class PetMovement:
         self.edge = side
         self.face = side
         m = self.app.chars[self.char]["meta"].get(F["wallclimb"][0], {})
-        right = m.get("right", 0.95)
+        right = rig_contacts.wall_x(self, m.get("right", 0.95))
         if side > 0:
             self.fx = scr.right() - self.S * right
         else:
@@ -500,7 +513,7 @@ class PetMovement:
             self.edge = d
             ex = r if d > 0 else l
             self.fx = ex + d * self.S * 0.12 - self.S / 2
-            self.fy = t - self.S * self.ftop(F["hang"]) - 4
+            self.fy = t - self.S * rig_contacts.edge_height(self, "hang", self.ftop(F["hang"])) - 4
             self.face = -d
             self.vx = 0
             self.set("hang", random.randint(120, 320))
@@ -509,7 +522,7 @@ class PetMovement:
             ex = r if d > 0 else l
             self.fx = ex - self.S / 2
             top, bot = self.ftop(F["sit_edge"]), self.fbottom(F["sit_edge"])
-            self.fy = t - self.S * (top + (bot - top) * SIT_HIP)
+            self.fy = t - self.S * rig_contacts.edge_height(self, "sit_edge", top + (bot - top) * SIT_HIP)
             self.face = d
             self.vx = 0
             self.set("sit_edge", random.randint(250, 700))
@@ -521,7 +534,7 @@ class PetMovement:
         if self.state == "hang":
             if random.random() < 0.6:
                 top, bot = self.ftop(F["climb"]), self.fbottom(F["climb"])
-                self.fy = self.surface[1] - self.S * (top + (bot - top) * 0.45)
+                self.fy = self.surface[1] - self.S * rig_contacts.edge_height(self, "climb", top + (bot - top) * .45)
                 self.set("climb", 40)
             else:
                 self.fall(vx=self.edge * 0.5)
@@ -577,7 +590,7 @@ class PetMovement:
             "dance": 5, "pout": 2,
             "crawl": 6, "wiggle": 4, "read": 4, "sing": 3, "kiss": 2,
             "milk": 8 if 7 <= h < 10 else 3, "exit": 1.2,
-            "persona": 22 if self.app.chars[self.char].get("persona") else 0,
+            "persona": 22 if self.app.chars[self.char].get("persona") or rig.handles(self, "persona") else 0,
             "shoot": 7 if self.has_frame(F["shoot_ready"]) else 0,
         }
         if self.app.quiet():

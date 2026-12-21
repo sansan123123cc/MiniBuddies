@@ -5,6 +5,7 @@ from PyQt5.QtCore import QPoint, QTimer, Qt
 from PyQt5.QtGui import QCursor
 from PyQt5.QtWidgets import QApplication
 from minibuddies.catalog import DROP_LINES
+from minibuddies.pets import rig
 
 
 class PetInput:
@@ -20,6 +21,7 @@ class PetInput:
             if self.pat == 45:
                 self.vx = 0; self.cool = 300
                 self.set("happy", 150)
+                rig.touch(self, "pat", c)
                 self.app.touch(self, "pat")
             elif self.pat > 45 and self.state == "happy":
                 self.t = max(self.t, 30)          # 계속 쓰다듬으면 계속 행복
@@ -64,6 +66,7 @@ class PetInput:
             if self.state in ("group", "gather", "tower", "train"):
                 self.app.group_break()
             self.moved = False
+            self._rig_pick = e.globalPos()
             self.trail = [e.globalPos()]
             self.angle = 0
             self.update()
@@ -133,6 +136,7 @@ class PetInput:
         lv = self.app.aff_level(self.app.aff(self.char))
         self.vx = 0; self.goal = None
         self.set(("surprise", "surprise", "wave", "happy", "happy")[lv], 70)
+        rig.touch(self, "poke", getattr(self, "_rig_pick", QCursor.pos()))
         self.app.touch(self, "poke")
 
     def mouseDoubleClickEvent(self, e):

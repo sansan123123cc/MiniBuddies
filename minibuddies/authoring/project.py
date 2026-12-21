@@ -190,6 +190,8 @@ def rig_playback(rig, rules):
     """Attach only generated, validated frame numbers to the pet's distance clock."""
     actions = {a["rig_clip"]: a["frames"] for a in rules["actions"] if "rig_clip" in a}
     playback = {}
+    if rig.get("behaviors", {}).get("actions"):
+        playback["live_rig"] = True
     pixels = set()
     for clip in rig["clips"]:
         if not clip["enabled"]:

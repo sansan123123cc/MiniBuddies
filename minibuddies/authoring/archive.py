@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import time
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
@@ -229,7 +230,17 @@ def install_project(project, directory, used_ids):
     with TemporaryDirectory(prefix=".install-", dir=directory) as scratch:
         staged = Path(scratch) / key
         info = materialize(project, staged)
-        if destination.exists():
-            raise ValueError("같은 ID를 쓰는 팩이 먼저 설치됐어요.")
-        os.rename(staged, destination)
+        # Windows can briefly hold a just-written rig PNG open. Retry the
+        # directory rename only, never replace another installation.
+        for attempt, delay in enumerate((0., .03, .07, .15)):
+            if delay:
+                time.sleep(delay)
+            if destination.exists():
+                raise ValueError("같은 ID를 쓰는 팩이 먼저 설치됐어요.")
+            try:
+                os.rename(staged, destination)
+                break
+            except PermissionError as exc:
+                if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 3:
+                    raise
     return destination, info

@@ -634,6 +634,12 @@ class GroupController:
                 for i, b in enumerate(mem):
                     b.gx = g["cx"] + (i - (n - 1) / 2) * gap
                     b.set("gather", 99999)
+                if g["kind"] == "hands":
+                    from minibuddies.pets.rig_contacts import arrange_hands
+                    arrange_hands(g, mem)
+                elif g["kind"] == "train":
+                    from minibuddies.pets.rig_contacts import arrange_train
+                    arrange_train(g, mem, random.choice([-1, 1]))
                 g["phase"] = "gather"; g["t0"] = g["t"]
             elif g["t"] > 60 * 8:
                 self.group_break()
@@ -675,30 +681,28 @@ class GroupController:
             b.face = 1 if g["cx"] >= b.cx else -1
         if k == "train":
             lead = mem[0]
-            lead.face = random.choice([-1, 1])
+            lead.face = g.get("train_face") or random.choice([-1, 1])
             lead.vx = lead.face * 1.3
             lead.set("walk", 600)
             for i, b in enumerate(mem[1:], start=1):
+                if not g.get("train_face"):
+                    b._train_distance = None
                 b.gx = (lead, i)
                 b.set("train", 600)
             QTimer.singleShot(1200, lambda: mem[-1].say(lines[1], 100) if mem[-1] in self.buddies else None)
             self.group = None                      # 이후엔 각자 움직임으로 진행
         elif k == "tower":
+            from minibuddies.pets.rig_contacts import stack
             order = mem[:]
             random.shuffle(order)
             g["order"] = order
             base = order[0]
-            y = base.fy
             x = base.cx
             for i, b in enumerate(order):
                 b.state = "tower"; b.face = 1
                 b.gframe = [F["ontop"]] if i == len(order) - 1 else [F["prop"]]
-                fr = b.gframe[0]
-                if i == 0:
-                    feet = base.surface[1]
                 b.fx = x - b.S / 2
-                b.fy = feet - b.S * b.fbottom(fr)
-                feet = b.fy + b.S * (b.ftop(fr) + 0.06)     # 다음 사람 발은 이 사람 손 높이
+            stack(order)
             order[-1].say("우와~ 높다!", 120)
         elif k == "photo":
             for b in mem:
@@ -776,6 +780,12 @@ class GroupController:
             hooks.advance(self, g, mem, t)
             return
         if k == "tower":
+            if any(b not in mem or not b.surface for b in g["order"]):
+                self.group_break()
+                return
+            if any(self.chars.get(b.char, {}).get("live_rig") for b in mem):
+                from minibuddies.pets.rig_contacts import stack
+                stack(g["order"])
             self.tower_tick(g, t)
             return
         if k == "chat" and t % 140 == 10:
@@ -784,8 +794,9 @@ class GroupController:
         if k == "karaoke" and t % 200 == 10:
             mem[0].say(random.choice(GROUP_TEXT.get(self.squad, GROUP_TEXT["mixed"])["song"]), 120)
         if k == "hands" and t % 30 == 0:
+            from minibuddies.pets.rig import handles
             for i, b in enumerate(mem):
-                if b.surface and b.state == "group":
+                if b.surface and b.state == "group" and not handles(b, "hands"):
                     b.fy = b.surface[1] - b.S * b.fbottom(0) - (4 if (t // 30 + i) % 2 else 0)
         dur = {"photo": 60 * 5, "hands": 60 * 6, "chat": 60 * 11, "karaoke": 60 * 10}[k]
         if t > dur:

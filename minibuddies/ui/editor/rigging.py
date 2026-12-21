@@ -15,7 +15,7 @@ from minibuddies.authoring.project import FRAME_LIMIT
 from minibuddies.authoring.rig_drawings import drawing_at, neighbors, tween_pair
 from minibuddies.authoring.rig_layers import layer_at, refresh_orders
 from minibuddies.authoring.rig import (
-    MAX_BONES, MAX_CLIPS, MAX_PART_SIDE, MAX_SAMPLES, POSE_FIELDS, RigRenderer,
+    MAX_BONES, MAX_TRACKS, MAX_PART_SIDE, MAX_SAMPLES, POSE_FIELDS, RigRenderer,
     part_image, pose_at, read_part, sample_times,
 )
 from minibuddies.catalog import TICK
@@ -25,6 +25,7 @@ from minibuddies.ui.editor.rig_canvas import RigCanvas
 from minibuddies.ui.editor.rig_drawings import MODE_NAMES, DrawingBar
 from minibuddies.ui.editor.rig_motion import MotionDialog
 from minibuddies.ui.editor.rig_layers import LayerBar, LayerDialog, reorder
+from minibuddies.ui.editor.behaviors import BehaviorDialog
 from minibuddies.ui.editor.steps import EASING_OPTIONS
 from minibuddies.ui.editor.widgets import options, show_error, spin
 from minibuddies.ui.window_order import run_native_dialog
@@ -215,6 +216,9 @@ class RigPanel(QWidget):
         left.addLayout(layer_tools)
         self.groups_button = button("파츠 그룹·순서…", self.edit_groups)
         left.addWidget(self.groups_button)
+        self.behavior_button = button("기본 동작 연결…", self.edit_behaviors)
+        self.behavior_button.setToolTip("뼈 역할을 정하고 대기, 달리기, 점프와 놀이에 동작을 연결해요.")
+        left.addWidget(self.behavior_button)
 
         self.inspector = QTabWidget()
         form_width = 0
@@ -353,6 +357,7 @@ class RigPanel(QWidget):
     def refresh_bones(self, selected=None):
         names = {bone["id"]: bone["name"] for bone in self.bones}
         self.groups_button.setEnabled(bool(names))
+        self.behavior_button.setEnabled(bool(names or self.clips))
         self.bone_list.blockSignals(True)
         self.bone_list.clear()
         for bone in self.bones:
@@ -497,6 +502,11 @@ class RigPanel(QWidget):
         if bone is None:
             return
         key = bone["id"]
+        profile = self.rig.get("behaviors", {})
+        if key in profile.get("roles", {}).values() or any(
+                key in cfg.get("offsets", {}) for cfg in profile.get("actions", {}).values()):
+            show_error(self, "기본 동작 연결에서 이 뼈의 역할과 보정 키를 먼저 해제하세요.")
+            return
         if any(key in clip.get("gait", {}).get("arms", {}).values() for clip in self.clips):
             show_error(self, "자동 보행에서 이 팔의 연결을 먼저 해제하세요.")
             return
@@ -518,6 +528,14 @@ class RigPanel(QWidget):
     def select_bone(self, key):
         self.stop()
         self.bone_list.setCurrentRow(next(i for i, bone in enumerate(self.bones) if bone["id"] == key))
+
+    def edit_behaviors(self):
+        self.stop()
+        dialog = BehaviorDialog(self)
+        if dialog.exec_() == QDialog.Accepted:
+            self.changed()
+            self.refresh_bones(self.bone()["id"] if self.bone() else None)
+        dialog.deleteLater()
 
     def edit_groups(self):
         self.stop()
@@ -674,8 +692,8 @@ class RigPanel(QWidget):
         self.change_pose()
 
     def add_clip(self):
-        if len(self.clips) >= MAX_CLIPS:
-            show_error(self, f"리깅 동작은 최대 {MAX_CLIPS}개까지 추가할 수 있어요.")
+        if len(self.clips) >= MAX_TRACKS:
+            show_error(self, f"리깅 동작은 최대 {MAX_TRACKS}개까지 추가할 수 있어요.")
             return
         self.open_clip(None)
 
@@ -718,10 +736,15 @@ class RigPanel(QWidget):
     def remove_clip(self):
         clip = self.clip()
         if clip is not None:
+            if any(clip["id"] in (cfg.get("clip"), cfg.get("view"))
+                   for cfg in self.rig.get("behaviors", {}).get("actions", {}).values()):
+                show_error(self, "기본 동작 연결에서 이 동작을 먼저 해제하세요.")
+                return
             if any(c.get("source") == clip["id"] for item in self.clips for c in item.get("motion", [])):
                 show_error(self, "다른 동작의 움직임 설정에서 이 동작의 연결을 먼저 해제하세요.")
                 return
             self.clips.remove(clip)
+            self.rig.get("behaviors", {}).get("views", {}).pop(clip["id"], None)
             self.changed()
             self.refresh_clips()
 
@@ -768,6 +791,7 @@ class RigPanel(QWidget):
         self.update_controls()
 
     def update_controls(self):
+        self.behavior_button.setEnabled(bool(self.bones or self.clips))
         enabled = self.clip() is not None
         for widget in (self.edit_clip_button, self.motion_button, self.remove_clip_button, self.play_button, self.slider, self.time):
             widget.setEnabled(enabled)

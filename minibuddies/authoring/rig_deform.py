@@ -67,7 +67,17 @@ def bend_section(primary, secondary, length, radius, angle, x, ys):
     return result
 
 
-def paint_bent_part(painter, image, bone, joint, primary, secondary, ankle=None, foot_pitch=0):
+def paint_strip(painter, image, to_axis, transform, left, right, bounds):
+    """Regions outside the bend are affine; one transformed strip suffices."""
+    painter.save()
+    painter.setWorldTransform(transform, True)
+    painter.setClipRect(QRectF(left, bounds.top(), right - left, bounds.height()), Qt.IntersectClip)
+    painter.setWorldTransform(to_axis, True)
+    painter.drawImage(QPointF(), image)
+    painter.restore()
+
+
+def paint_bent_part(painter, image, bone, joint, primary, secondary, ankle=None, foot_pitch=0, *, live=False):
     bind = pose_transform(joint)
     if secondary == bind * primary and ankle is None:
         return False
@@ -83,13 +93,16 @@ def paint_bent_part(painter, image, bone, joint, primary, secondary, ankle=None,
     start, end = length - radius, length + radius
     relative = secondary_axis * primary_axis.inverted()[0]
     angle = atan2(relative.m12(), relative.m11())
-    subdivisions = max(6, ceil(abs(angle) * 9))
+    # The live canvas is reduced to a 256 px cell. Spend triangles on visible
+    # curvature; the full authoring/export mesh keeps its previous precision.
+    subdivisions = max(2, ceil(abs(angle) * 3)) if live else max(6, ceil(abs(angle) * 9))
     cuts = [bounds.left()]
     for i in range(subdivisions + 1):
         cut = start + (end - start) * i / subdivisions
         if bounds.left() + 1e-6 < cut < bounds.right() - 1e-6:
             cuts.append(cut)
     cuts.append(bounds.right())
+    ankle_x, span = 0., 0.
     if ankle is not None:
         # Counter-rotate the shoe around the solved ankle. Keep the calf continuous
         # across a short transition instead of introducing a seam in the PNG.
@@ -99,15 +112,19 @@ def paint_bent_part(painter, image, bone, joint, primary, secondary, ankle=None,
         span = max(1.0, min(radius * 0.55, (ankle_x - length) * 0.35))
         turn = QTransform()
         turn.rotateRadians(foot_pitch - atan2(secondary.m12(), secondary.m11()))
-        for step in range(-3, 4):
-            cut = ankle_x + step * span / 3
+        if live:
+            shoe_axis = (secondary_axis * QTransform.fromTranslate(-pivot.x(), -pivot.y()) * turn
+                         * QTransform.fromTranslate(pivot.x(), pivot.y()))
+        steps = 2 if live else 3
+        for step in range(-steps, steps + 1):
+            cut = ankle_x + step * span / steps
             if bounds.left() < cut < bounds.right():
                 cuts.append(cut)
         cuts = sorted(set(cuts))
 
     # Split near the centerline so a folded inner edge cannot skew the outer outline.
     rows = [bounds.top(), bounds.bottom()]
-    if bounds.top() < -1e-6 and bounds.bottom() > 1e-6:
+    if bounds.top() < -1e-6 and bounds.bottom() > 1e-6 and (not live or abs(angle) > .7 or ankle):
         rows.insert(1, 0)
     painter.save()
     painter.setRenderHint(QPainter.Antialiasing, False)
@@ -120,6 +137,19 @@ def paint_bent_part(painter, image, bone, joint, primary, secondary, ankle=None,
 
     previous = section(cuts[0])
     for left, right in zip(cuts, cuts[1:]):
+        if live:
+            affine = None
+            if right <= start and (ankle is None or right <= ankle_x - span):
+                affine = primary_axis
+            elif left >= end:
+                if ankle is None or right <= ankle_x - span:
+                    affine = secondary_axis
+                elif left >= ankle_x + span:
+                    affine = shoe_axis
+            if affine is not None:
+                paint_strip(painter, image, to_axis, affine, left, right, bounds)
+                previous = section(right)
+                continue
         current = section(right)
         for index, (top, bottom) in enumerate(zip(rows, rows[1:])):
             top_left, top_right = QPointF(left, top), QPointF(right, top)

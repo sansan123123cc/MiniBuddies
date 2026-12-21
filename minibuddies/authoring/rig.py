@@ -19,6 +19,7 @@ from minibuddies.authoring.rig_tween import TweenRenderer
 from minibuddies.authoring.rig_motion import apply_motion, validate_motion
 from minibuddies.authoring.rig_layers import drawing_order, layer_at, validate_groups, validate_layer_keys
 from minibuddies.authoring.rig_pixel import pixel_frame
+from minibuddies.behaviors.profile import PROFILE, validate_profile
 from minibuddies.plugins.motion import EASINGS, eased_progress
 from minibuddies.plugins.packs import CELL, sprite_bounds
 from minibuddies.plugins.scenes import MAX_RIG_STEPS, MAX_TIMELINE_TICKS, integer
@@ -29,6 +30,7 @@ PART_FILE = re.compile(r"rig/parts/[a-f0-9]{24}\.png")
 ITEM_ID = re.compile(r"[a-z0-9]{1,32}")
 MAX_BONES = 32
 MAX_CLIPS = 24
+MAX_TRACKS = 128  # Live-only clips need no menu entry and no generated PNGs.
 MAX_SAMPLES = MAX_RIG_STEPS
 MAX_PART_SIDE = 1024
 MAX_PART_BYTES = 1024 * 1024
@@ -90,7 +92,7 @@ def validate_rig(rig, parts, frames=None):
         raise ValueError("지원하지 않는 리깅 형식이에요.")
     bones = indexed(rig.get("bones"), MAX_BONES, "뼈")
     validate_groups(bones)
-    clips = indexed(rig.get("clips"), MAX_CLIPS, "리깅 동작")
+    clips = indexed(rig.get("clips"), MAX_TRACKS, "리깅 동작")
     images = {}
 
     def register_part(source):
@@ -100,6 +102,7 @@ def validate_rig(rig, parts, frames=None):
             if len(images) >= MAX_BONES:
                 raise ValueError(f"교체용 PNG까지 포함해 파츠 이미지는 최대 {MAX_BONES}장이에요.")
             images[source] = part_image(parts[source])
+        return images[source]
 
     for key, bone in bones.items():
         check_pose(bone)
@@ -154,6 +157,8 @@ def validate_rig(rig, parts, frames=None):
                 if key.get("easing", "linear") not in KEY_EASINGS:
                     raise ValueError("지원하지 않는 키프레임 보간 방식이에요.")
                 previous = key["at"]
+    if PROFILE in rig:
+        validate_profile(rig[PROFILE], bones, clips, register_part)
     return images
 
 
@@ -265,21 +270,25 @@ class RigRenderer:
     def paint(self, painter, poses):
         transforms = self.world_transforms(poses)
         for key in sorted(self.bones, key=lambda key: poses[key].get("draw_rank", poses[key]["layer"])):
-            bone = self.bones[key]
-            image = self.images.get(poses[key]["part"])
-            if image is None:
-                continue
-            bend = bone.get("bend")
-            if bend:
-                joint = bend["joint"]
-                if paint_bent_part(painter, image, bone, self.bones[joint], transforms[key], transforms[joint],
-                                   poses[joint].get("ankle"), poses[joint].get("foot_pitch", 0)):
-                    continue
-            painter.save()
-            painter.setWorldTransform(transforms[key], True)
-            painter.drawImage(QPointF(-bone["pivot_x"], -bone["pivot_y"]), image)
-            painter.restore()
+            self.paint_part(painter, poses, transforms, key)
         return transforms
+
+    def paint_part(self, painter, poses, transforms, key, *, live=False):
+        """Shared by the authoring canvas and the live layered renderer."""
+        bone = self.bones[key]
+        image = self.images.get(poses[key]["part"])
+        if image is None:
+            return
+        bend = bone.get("bend")
+        if bend:
+            joint = bend["joint"]
+            if paint_bent_part(painter, image, bone, self.bones[joint], transforms[key], transforms[joint],
+                               poses[joint].get("ankle"), poses[joint].get("foot_pitch", 0), live=live):
+                return
+        painter.save()
+        painter.setWorldTransform(transforms[key], True)
+        painter.drawImage(QPointF(-bone["pivot_x"], -bone["pivot_y"]), image)
+        painter.restore()
 
     def render(self, poses):
         # Oversample the internal mesh edges before reducing to the 256px pack format.
