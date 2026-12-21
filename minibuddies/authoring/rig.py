@@ -11,6 +11,7 @@ import re
 from PyQt5.QtCore import QByteArray, QBuffer, QIODevice, QPointF, Qt
 from PyQt5.QtGui import QImage, QImageReader, QPainter
 
+from minibuddies.authoring.rig_chain import paint_chain, rest_links, validate_bend
 from minibuddies.authoring.rig_deform import paint_bent_part, pose_transform
 from minibuddies.authoring.rig_drawings import (
     bind_grid, drawing_at, skin_image, skin_source, tween_pair, validate_drawings,
@@ -154,13 +155,8 @@ def validate_rig(rig, parts, frames=None):
         source = bone.get("part")
         if source is not None:
             register_part(source)
-        bend = bone.get("bend")
-        if bend is not None:
-            joint = bend.get("joint") if isinstance(bend, dict) else None
-            if (not source or not isinstance(joint, str) or joint not in bones
-                    or bones[joint].get("parent") != key):
-                raise ValueError("관절 변형에는 PNG 파츠와 바로 연결된 하위 뼈가 필요해요.")
-            integer(bend.get("radius"), 1, MAX_PART_SIDE, "관절 변형 범위")
+    for bone in bones.values():
+        validate_bend(bone, bones, MAX_PART_SIDE)
     if sum(bool(c.get("walk_cycle")) for c in clips.values()) > 1:
         raise ValueError("기본 걷기는 한 동작만 지정하세요.")
     for clip in clips.values():
@@ -312,8 +308,12 @@ class RigRenderer:
         bend = bone.get("bend")
         if bend:
             joint = bend["joint"]
-            if paint_bent_part(painter, image, bone, self.bones[joint], transforms[key], transforms[joint],
-                               poses[joint].get("ankle"), poses[joint].get("foot_pitch", 0), live=live):
+            if bend.get("chain"):
+                drawn = paint_chain(painter, image, bone, self.bones, transforms, poses[joint], live=live)
+            else:
+                drawn = paint_bent_part(painter, image, bone, self.bones[joint], transforms[key], transforms[joint],
+                                        poses[joint].get("ankle"), poses[joint].get("foot_pitch", 0), live=live)
+            if drawn:
                 return
         painter.save()
         painter.setWorldTransform(transforms[key], True)
@@ -402,9 +402,9 @@ class RigRenderer:
                        QPointF(bounds.bottomRight()), QPointF(bounds.bottomLeft())]
             markers[key].extend(corners)
             if bone.get("bend"):
-                joint = bone["bend"]["joint"]
-                inverse = pose_transform(self.bones[joint]).inverted()[0]
-                markers[joint].extend(inverse.map(corner) for corner in corners)
+                for joint, bind in rest_links(self.bones, bone["bend"]):
+                    inverse = bind.inverted()[0]
+                    markers[joint].extend(inverse.map(corner) for corner in corners)
         return markers
 
 

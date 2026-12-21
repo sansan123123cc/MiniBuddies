@@ -12,6 +12,7 @@ from PyQt5.QtWidgets import (
 )
 
 from minibuddies.authoring.project import FRAME_LIMIT
+from minibuddies.authoring.rig_chain import truncate_bends
 from minibuddies.authoring.rig_drawings import drawing_at, neighbors, tween_pair
 from minibuddies.authoring.rig_layers import layer_at, refresh_orders
 from minibuddies.authoring.rig_motion import subtree
@@ -22,6 +23,7 @@ from minibuddies.authoring.rig import (
 from minibuddies.catalog import TICK
 from minibuddies.plugins.packs import sprite_bounds
 from minibuddies.plugins.scenes import MAX_TIMELINE_TICKS
+from minibuddies.ui.editor.rig_bend import RigBendDialog
 from minibuddies.ui.editor.rig_canvas import RigCanvas
 from minibuddies.ui.editor.rig_drawings import MODE_NAMES, DrawingBar
 from minibuddies.ui.editor.rig_motion import MotionDialog
@@ -124,33 +126,6 @@ class RigClipDialog(QDialog):
         if self.original.get("walk_cycle") and (not self.enabled.isChecked() or min(self.duration.value(), self.samples.value()) < 2):
             show_error(self, "기본 걷기는 놀이 메뉴에 추가하고 두 장 이상으로 설정하세요.")
             return
-        super().accept()
-
-
-class RigBendDialog(QDialog):
-    def __init__(self, parent, bone, children):
-        super().__init__(parent)
-        self.setWindowTitle("파츠 관절 변형")
-        bend = bone.get("bend", {})
-        self.joint = options([("없음", None), *((child["name"], child["id"]) for child in children)], bend.get("joint"))
-        self.radius = spin(1, MAX_PART_SIDE, bend.get("radius", 16), " px")
-        self.radius.setToolTip("관절 양쪽에서 휘어지는 범위예요.")
-        self.joint.currentIndexChanged.connect(self.update_fields)
-        form = QFormLayout(self)
-        form.addRow("하위 뼈", self.joint)
-        form.addRow("관절 양쪽 범위", self.radius)
-        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        form.addRow(buttons)
-        self.update_fields()
-
-    def update_fields(self):
-        self.radius.setEnabled(self.joint.currentData() is not None)
-
-    def accept(self):
-        joint = self.joint.currentData()
-        self.result_bend = None if joint is None else {"joint": joint, "radius": self.radius.value()}
         super().accept()
 
 
@@ -273,7 +248,7 @@ class RigPanel(QWidget):
         self.part_button = button("PNG 연결…", self.choose_part)
         self.detach_button = button("연결 해제", self.detach_part)
         self.bend_button = button("휘기 설정…", self.edit_bend)
-        self.bend_button.setToolTip("이 PNG가 바로 연결된 하위 뼈를 따라 휘도록 설정해요.")
+        self.bend_button.setToolTip("한 PNG에 하위 뼈를 차례로 연결해 머리카락이나 꼬리를 여러 곳에서 휘게 해요.")
         self.pivots = {}
         form.addRow("이름", self.bone_name)
         form.addRow("상위 뼈", self.parent_pick)
@@ -409,7 +384,9 @@ class RigPanel(QWidget):
             self.detach_button.setEnabled(bool(bone.get("part")))
             can_bend = bone.get("part") and any(other.get("parent") == bone["id"] for other in self.bones)
             self.bend_button.setEnabled(bool(can_bend))
-            self.bend_button.setText("휘기 편집…" if bone.get("bend") else "휘기 설정…")
+            bend = bone.get("bend")
+            count = 1 + len(bend.get("chain", [])) if bend else 0
+            self.bend_button.setText(f"휘기 편집 ({count}곳)…" if count else "휘기 설정…")
             for axis, field in self.pivots.items():
                 field.setValue(bone[f"pivot_{axis}"])
             for name, field in self.rest_fields.items():
@@ -522,7 +499,7 @@ class RigPanel(QWidget):
         if any(other.get("parent") == key for other in self.bones):
             show_error(self, "하위 뼈의 상위 뼈를 바꾼 뒤 삭제하세요.")
             return
-        self.unlink_bend_joint(bone)
+        truncate_bends(self.bones, bone["id"])
         self.bones.remove(bone)
         refresh_orders(self.rig)
         for clip in self.clips:
@@ -580,15 +557,10 @@ class RigPanel(QWidget):
                 show_error(self, "움직임 설정에서 관절 연결을 먼저 해제하세요.")
                 self.refresh_fields()
                 return
-            self.unlink_bend_joint(bone)
+            truncate_bends(self.bones, bone["id"])
             bone["parent"] = parent
             self.changed()
             self.refresh_bones(bone["id"])
-
-    def unlink_bend_joint(self, joint):
-        parent = next((bone for bone in self.bones if bone["id"] == joint.get("parent")), None)
-        if parent is not None and parent.get("bend", {}).get("joint") == joint["id"]:
-            parent.pop("bend")
 
     def import_part(self, replacing):
         self.stop()
@@ -644,11 +616,10 @@ class RigPanel(QWidget):
         bone = self.bone()
         if bone is None or not bone.get("part"):
             return
-        children = [other for other in self.bones if other.get("parent") == bone["id"]]
-        if not children:
+        if not any(other.get("parent") == bone["id"] for other in self.bones):
             return
         self.stop()
-        dialog = RigBendDialog(self, bone, children)
+        dialog = RigBendDialog(self, bone, self.bones)
         if dialog.exec_() == QDialog.Accepted:
             if dialog.result_bend is None:
                 bone.pop("bend", None)
