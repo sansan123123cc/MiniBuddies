@@ -8,10 +8,10 @@ const DAILY_UPLOADS = 10;                 // PC(올리는 사람) 하나당 하�
 const HIDE_REPORTS = 3;                   // 신고가 이만큼 쌓이면 자동 숨김
 const ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 const NAME_OK = /^(pack\.json|plugin\.json|preview\.png|character\/(0|[1-9][0-9]{0,3})\.png|character\/meta\.json|character\/name\.txt|character\/lines\.json|assets\/[a-f0-9]{24}\.png|rig\/rig\.json|rig\/parts\/[a-f0-9]{24}\.png|skins\/[a-z0-9][a-z0-9_-]{0,47}\/((0|[1-9][0-9]{0,3})\.png|meta\.json|name\.txt|lines\.json))$/;
-// 리깅: rig/rig.json(원본) + rig/parts/<24자리>.png(파츠, 뼈 하나에 하나). 앱 minibuddies/authoring/archive.py 규칙과 같게 맞춤
+// 앱과 동일하게 뼈 수와 관계없이 rig/parts/ 아래의 PNG 파일 수만 센다.
 const RIG_FILE = "rig/rig.json";
 const PART_FILE = /^rig\/parts\/[a-f0-9]{24}\.png$/;
-const MAX_BONES = 32;
+const MAX_PARTS = 128;
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-owner-key, x-author, x-admin-key", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 
 const json = (d, s = 200, extra = {}) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json; charset=utf-8", ...CORS, ...extra } });
@@ -90,7 +90,7 @@ async function inspect(buf) {
   const parts = [...seen].filter((n) => PART_FILE.test(n)).length;
   if (typeof rig !== "boolean" || rig !== seen.has(RIG_FILE) || (rig && info.kind !== "character") || (!rig && parts))
     throw new Error("팩의 리깅 정보와 파일이 일치하지 않아요.");
-  if (parts > MAX_BONES) throw new Error("리깅 파츠가 너무 많아요. (최대 " + MAX_BONES + "개)");
+  if (parts > MAX_PARTS) throw new Error("리깅 파츠 이미지는 최대 " + MAX_PARTS + "장이에요.");
   if (info.version === 2 && (!rig || seen.has("character/meta.json"))) throw new Error("경량 팩에는 리깅 원본만 넣어 주세요.");
   if (rig) {
     try { const r = JSON.parse(new TextDecoder().decode(await zipRead(buf, entries.find((e) => e.name === RIG_FILE)))); if (!r || typeof r !== "object" || Array.isArray(r)) throw 0; }

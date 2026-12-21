@@ -51,6 +51,9 @@ def sprite_record(directory, name):
         data = json.load(source)
     record = {"dir": str(directory), "label": name, "meta": {int(key): value for key, value in data["frames"].items()},
               "rope": {}, "persona": []}
+    if data.get("live_rig") is True and directory.name == "character":
+        # Decode parts only when the first pet with this appearance is shown.
+        record["live_rig"] = True
     if "cycles" in data:
         walk = data["cycles"]["walk"]
         marks = data["cycle_marks"]["walk"]

@@ -12,6 +12,7 @@ from minibuddies.features.costumes import _ev_menu_all
 from minibuddies.features.outfit_music import _osong_menu
 from minibuddies.features.pepero import _pepero_day
 from minibuddies.features import touhou
+from minibuddies.pets.rig import handles
 from minibuddies.runtime import BASE, _crash_write
 from minibuddies.ui.dialogs import SettingsDialog
 from minibuddies.ui.window_order import native_dialog_open
@@ -187,8 +188,11 @@ class AppMenus:
             pm = wm.addMenu("개성 동작")
             for i, it in enumerate(lst):
                 pm.addAction(it[5][0], lambda i=i: self.force_persona(who, i))
+        elif handles(who, "persona"):
+            wm.addAction("개성 동작", lambda: self.force_persona(who, 0))
         if who.has_frame(F["shoot_ready"]):
-            wm.addAction("사격 개시! (뒷모습)", lambda: (self.ground(who), who.do_shoot()))
+            title = "사격 개시!" if handles(who, "shoot_ready") else "사격 개시! (뒷모습)"
+            wm.addAction(title, lambda: (self.ground(who), who.do_shoot()))
         if who.char in ("scarlet", "dorothy") and self.apple_pair():
             wm.addAction("홍북이의 사과 베기 (도로롱)", self.apple_cut)
         if who.char in ("blanc", "noir") and self.pole_pair():

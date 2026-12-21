@@ -7,6 +7,7 @@ import random
 from PyQt5.QtCore import QTimer, QPointF
 from PyQt5.QtGui import QPainter
 from minibuddies.catalog import F, SHOOT_LINES, SUMMON, TICK, voice_filter
+from minibuddies.pets import rig
 from minibuddies.ui.widgets import Bubble
 
 
@@ -19,13 +20,20 @@ class PetAnimation:
 
     def flush(self):
         """틱마다 한 번: 위치·그림이 실제로 바뀐 경우에만 창을 옮기고 다시 그림 (렉 줄이기)"""
-        pos = (int(self.fx), int(self.fy))
+        f = F["fall"] if self.drag is not None else self.frame()
+        live = rig.visual(self, f)
+        # Keep fx/fy, contacts and pointer offsets in the original square.
+        extra = round(live.overhead * self.S / 256) if live else 0
+        if extra != getattr(self, "_rig_extra", 0) or (extra and self.height() != self.S + extra):
+            self._rig_extra = extra
+            self.setFixedSize(self.S, self.S + extra)
+        pos = (int(self.fx), int(self.fy) - extra)
         if pos != getattr(self, "_lpos", None):
             self._lpos = pos
             self.move(*pos)
-        f = F["fall"] if self.drag is not None else self.frame()
         key = (f, self.face, int(self.angle) if self.angle else 0, self.S, self.app.chars[self.char]["dir"],
-               round(getattr(self, "sq", 0.0), 3), round(self.breath(), 3))
+               live.image.cacheKey() if live else None,
+               0 if live else round(getattr(self, "sq", 0.0), 3), 0 if live else round(self.breath(), 3))
         if key != getattr(self, "_lkey", None):
             self._lkey = key
             self.update()
@@ -50,7 +58,10 @@ class PetAnimation:
     def place_bubble(self):
         if not self.bubble:
             return
-        top = self.fy + self.S * self.ftop(self.frame()) - self.bubble.height() + 4
+        player = getattr(self, "_rig_player", None)
+        current = player.current if player else None
+        height = current.bounds["top"] if current and current.bounds else self.ftop(self.frame())
+        top = self.fy + self.S * height - self.bubble.height() + 4
         self.bubble.move(int(self.cx - self.bubble.width() / 2), int(top))
 
     def tick_bubble(self):
@@ -68,7 +79,12 @@ class PetAnimation:
         """캐릭터 고유 동작 (6번 시트)"""
         lst = self.app.chars[self.char].get("persona") or []
         if not lst:
-            return False
+            if not rig.handles(self, "persona"):
+                return False
+            self.pframes, self.pspeed, self.pvx = [0], 1, 0.
+            self.vx = 0.
+            self.set("persona", self._rig_player.program.config["persona"]["ticks"])
+            return True
         if idx is None:
             item = random.choices(lst, weights=[x[3] for x in lst])[0]
         else:
@@ -100,6 +116,8 @@ class PetAnimation:
         return True
 
     def has_frame(self, f):
+        if rig.handles(self, f"frame:{f}") or (f == F["shoot_ready"] and rig.handles(self, "shoot_ready")):
+            return True
         try:
             return os.path.exists(os.path.join(self.app.chars[self.char]["dir"], f"{f}.png"))
         except Exception:
@@ -391,7 +409,14 @@ class PetAnimation:
         f = self.frame()
         if self.drag is not None:
             f = F["fall"]
+        live = rig.visual(self, f)
         p = QPainter(self)
+        if live:
+            try:
+                rig.paint(p, self, f, live)
+            finally:
+                p.end()
+            return
         ball = f == F["ball"] or (f == F["knocked"] and self.state == "air")
         if ball and self.angle:                       # 굴러갈 때만 회전 (그 외에는 미리 줄여 둔 그림을 그대로)
             pm = self.app.pix(f, self.char)

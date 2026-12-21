@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import time
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
@@ -12,7 +13,7 @@ from minibuddies.authoring.project import (
     ASSET, FRAME_LIMIT, ID, IMAGE_LIMIT, JSON_LIMIT, SKIN_LIMIT, Project, Skin, materialize,
     json_file, sections, skin_details, validate_id, validate_skin_id, validate_text,
 )
-from minibuddies.authoring.rig import MAX_BONES, PART_FILE, RIG_FILE, validate_rig
+from minibuddies.authoring.rig import MAX_PARTS, PART_FILE, RIG_FILE, validate_rig
 from minibuddies.authoring.rig_drawings import drawing_at, validate_drawings
 from minibuddies.plugins.scenes import integer
 
@@ -26,7 +27,7 @@ MAX_SIZE = 128 * 1024 * 1024
 def index(archive):
     entries = archive.infolist()
     names = set()
-    if len(entries) > (FRAME_LIMIT + 2) * (SKIN_LIMIT + 1) + 69 + MAX_BONES or sum(entry.file_size for entry in entries) > MAX_SIZE:
+    if len(entries) > (FRAME_LIMIT + 2) * (SKIN_LIMIT + 1) + 69 + MAX_PARTS or sum(entry.file_size for entry in entries) > MAX_SIZE:
         raise ValueError("팩의 파일 수 또는 압축 해제 크기가 제한을 넘었어요.")
     for entry in entries:
         name = entry.filename
@@ -41,8 +42,8 @@ def index(archive):
         if entry.file_size > (IMAGE_LIMIT if name.endswith(".png") else JSON_LIMIT):
             raise ValueError(f"팩 파일이 너무 커요. {name}")
         names.add(name)
-    if sum(PART_FILE.fullmatch(name) is not None for name in names) > MAX_BONES:
-        raise ValueError("팩의 리깅 파츠 개수가 제한을 넘었어요.")
+    if sum(PART_FILE.fullmatch(name) is not None for name in names) > MAX_PARTS:
+        raise ValueError(f"리깅 파츠 이미지는 최대 {MAX_PARTS}장이에요.")
     return names
 
 
@@ -229,7 +230,17 @@ def install_project(project, directory, used_ids):
     with TemporaryDirectory(prefix=".install-", dir=directory) as scratch:
         staged = Path(scratch) / key
         info = materialize(project, staged)
-        if destination.exists():
-            raise ValueError("같은 ID를 쓰는 팩이 먼저 설치됐어요.")
-        os.rename(staged, destination)
+        # Windows can briefly hold a just-written rig PNG open. Retry the
+        # directory rename only, never replace another installation.
+        for attempt, delay in enumerate((0., .03, .07, .15)):
+            if delay:
+                time.sleep(delay)
+            if destination.exists():
+                raise ValueError("같은 ID를 쓰는 팩이 먼저 설치됐어요.")
+            try:
+                os.rename(staged, destination)
+                break
+            except PermissionError as exc:
+                if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 3:
+                    raise
     return destination, info

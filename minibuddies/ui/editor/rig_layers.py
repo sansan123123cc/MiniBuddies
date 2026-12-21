@@ -25,6 +25,8 @@ def button(text, slot):
 
 def finish(layout, dialog):
     buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+    buttons.button(QDialogButtonBox.Ok).setText("적용")
+    buttons.button(QDialogButtonBox.Cancel).setText("취소")
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
     layout.addWidget(buttons)

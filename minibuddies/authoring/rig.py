@@ -11,6 +11,7 @@ import re
 from PyQt5.QtCore import QByteArray, QBuffer, QIODevice, QPointF, Qt
 from PyQt5.QtGui import QImage, QImageReader, QPainter
 
+from minibuddies.authoring.rig_chain import paint_chain, rest_links, validate_bend
 from minibuddies.authoring.rig_deform import paint_bent_part, pose_transform
 from minibuddies.authoring.rig_drawings import (
     bind_grid, drawing_at, skin_image, skin_source, tween_pair, validate_drawings,
@@ -19,6 +20,7 @@ from minibuddies.authoring.rig_tween import TweenRenderer
 from minibuddies.authoring.rig_motion import apply_motion, validate_motion
 from minibuddies.authoring.rig_layers import drawing_order, layer_at, validate_groups, validate_layer_keys
 from minibuddies.authoring.rig_pixel import pixel_frame
+from minibuddies.behaviors.profile import PROFILE, validate_profile
 from minibuddies.plugins.motion import EASINGS, eased_progress
 from minibuddies.plugins.packs import CELL, sprite_bounds
 from minibuddies.plugins.scenes import MAX_RIG_STEPS, MAX_TIMELINE_TICKS, integer
@@ -27,8 +29,9 @@ from minibuddies.plugins.scenes import MAX_RIG_STEPS, MAX_TIMELINE_TICKS, intege
 RIG_FILE = "rig/rig.json"
 PART_FILE = re.compile(r"rig/parts/[a-f0-9]{24}\.png")
 ITEM_ID = re.compile(r"[a-z0-9]{1,32}")
-MAX_BONES = 32
+MAX_PARTS = 128
 MAX_CLIPS = 24
+MAX_TRACKS = 128  # Live-only clips need no menu entry and no generated PNGs.
 MAX_SAMPLES = MAX_RIG_STEPS
 MAX_PART_SIDE = 1024
 MAX_PART_BYTES = 1024 * 1024
@@ -56,13 +59,31 @@ def part_image(data):
     return image
 
 
-def read_part(path):
+def linked_parts(rig, *, replacing=None):
+    """Count active PNG paths, ignoring detached files still in the editor cache."""
+    def slots():
+        yield from rig["bones"]
+        for clip in rig["clips"]:
+            for track in clip["tracks"].values():
+                yield from track
+        profile = rig.get(PROFILE, {})
+        yield from profile.get("art", {}).values()
+        for view in profile.get("views", {}).values():
+            yield from view.get("art", {}).values()
+
+    return {slot["part"] for slot in slots() if slot is not replacing and slot.get("part")}
+
+
+def read_part(path, *, rig=None, replacing=None):
     path = Path(path)
     if path.stat().st_size > MAX_PART_BYTES:
         raise ValueError("파츠 PNG는 1MB 이하로 준비하세요.")
     data = path.read_bytes()
+    name = f"rig/parts/{sha256(data).hexdigest()[:24]}.png"
+    if rig is not None and len(linked_parts(rig, replacing=replacing) | {name}) > MAX_PARTS:
+        raise ValueError(f"파츠 PNG는 최대 {MAX_PARTS}장이에요. 다른 파츠의 연결을 해제하거나 이미 쓰는 그림을 골라 주세요.")
     part_image(data)
-    return f"rig/parts/{sha256(data).hexdigest()[:24]}.png", data
+    return name, data
 
 
 def check_pose(item):
@@ -70,8 +91,10 @@ def check_pose(item):
         integer(item.get(name, default if name == "stretch" else None), minimum, maximum, name)
 
 
-def indexed(items, limit, label):
-    if not isinstance(items, list) or len(items) > limit:
+def indexed(items, label, limit=None):
+    if not isinstance(items, list):
+        raise ValueError(f"{label} 목록을 확인하세요.")
+    if limit is not None and len(items) > limit:
         raise ValueError(f"{label}을(를) 최대 {limit}개까지 넣을 수 있어요.")
     result = {}
     for item in items:
@@ -84,44 +107,56 @@ def indexed(items, limit, label):
     return result
 
 
+def parent_order(bones):
+    """Resolve each chain once, independent of depth and drawing order."""
+    order = []
+    seen = set()
+    for key in bones:
+        if key in seen:
+            continue
+        chain = []
+        while key is not None:
+            if not isinstance(key, str) or key not in bones:
+                raise ValueError("존재하는 상위 뼈를 골라 주세요.")
+            if key in seen:
+                if key in chain:
+                    raise ValueError("뼈를 순환 연결할 수 없어요.")
+                break
+            seen.add(key)
+            chain.append(key)
+            key = bones[key].get("parent")
+        order.extend(reversed(chain))
+    return order
+
+
 def validate_rig(rig, parts, frames=None):
     """Check references and return the images used by the skeleton."""
     if not isinstance(rig, dict) or type(rig.get("version")) is not int or rig["version"] != 1:
         raise ValueError("지원하지 않는 리깅 형식이에요.")
-    bones = indexed(rig.get("bones"), MAX_BONES, "뼈")
+    bones = indexed(rig.get("bones"), "뼈")
+    parent_order(bones)
     validate_groups(bones)
-    clips = indexed(rig.get("clips"), MAX_CLIPS, "리깅 동작")
+    clips = indexed(rig.get("clips"), "리깅 동작", MAX_TRACKS)
     images = {}
 
     def register_part(source):
         if not isinstance(source, str) or not PART_FILE.fullmatch(source) or source not in parts:
             raise ValueError("리깅에 연결한 파츠 이미지가 팩 안에 없어요.")
         if source not in images:
-            if len(images) >= MAX_BONES:
-                raise ValueError(f"교체용 PNG까지 포함해 파츠 이미지는 최대 {MAX_BONES}장이에요.")
+            if len(images) >= MAX_PARTS:
+                raise ValueError(f"교체용 PNG까지 포함해 파츠 이미지는 최대 {MAX_PARTS}장이에요.")
             images[source] = part_image(parts[source])
+        return images[source]
 
     for key, bone in bones.items():
         check_pose(bone)
         for name in ("pivot_x", "pivot_y"):
             integer(bone.get(name), -MAX_PART_SIDE, MAX_PART_SIDE, "파츠 기준점")
-        seen = {key}
-        parent = bone.get("parent")
-        while parent is not None:
-            if not isinstance(parent, str) or parent not in bones or parent in seen:
-                raise ValueError("존재하는 상위 뼈를 골라 주세요. 뼈를 순환 연결할 수 없어요.")
-            seen.add(parent)
-            parent = bones[parent].get("parent")
         source = bone.get("part")
         if source is not None:
             register_part(source)
-        bend = bone.get("bend")
-        if bend is not None:
-            joint = bend.get("joint") if isinstance(bend, dict) else None
-            if (not source or not isinstance(joint, str) or joint not in bones
-                    or bones[joint].get("parent") != key):
-                raise ValueError("관절 변형에는 PNG 파츠와 바로 연결된 하위 뼈가 필요해요.")
-            integer(bend.get("radius"), 1, MAX_PART_SIDE, "관절 변형 범위")
+    for bone in bones.values():
+        validate_bend(bone, bones, MAX_PART_SIDE)
     if sum(bool(c.get("walk_cycle")) for c in clips.values()) > 1:
         raise ValueError("기본 걷기는 한 동작만 지정하세요.")
     for clip in clips.values():
@@ -154,6 +189,8 @@ def validate_rig(rig, parts, frames=None):
                 if key.get("easing", "linear") not in KEY_EASINGS:
                     raise ValueError("지원하지 않는 키프레임 보간 방식이에요.")
                 previous = key["at"]
+    if PROFILE in rig:
+        validate_profile(rig[PROFILE], bones, clips, register_part)
     return images
 
 
@@ -217,6 +254,7 @@ def _drawing(data):
 class RigRenderer:
     def __init__(self, bones, images, frames=None, clips=()):
         self.bones = {bone["id"]: bone for bone in bones}
+        self._parent_order = parent_order(self.bones)
         self.clips = {clip["id"]: clip for clip in clips}
         self.images = images
         self.frames = frames if frames is not None else {}
@@ -249,37 +287,38 @@ class RigRenderer:
 
     def world_transforms(self, poses):
         transforms = {}
-
-        def world(key):
-            if key not in transforms:
-                bone = self.bones[key]
-                transform = pose_transform(poses[key])
-                parent = bone.get("parent")
-                transforms[key] = transform * world(parent) if parent else transform
-            return transforms[key]
-
-        for key in self.bones:
-            world(key)
+        for key in self._parent_order:
+            transform = pose_transform(poses[key])
+            parent = self.bones[key].get("parent")
+            transforms[key] = transform * transforms[parent] if parent else transform
         return transforms
 
     def paint(self, painter, poses):
         transforms = self.world_transforms(poses)
         for key in sorted(self.bones, key=lambda key: poses[key].get("draw_rank", poses[key]["layer"])):
-            bone = self.bones[key]
-            image = self.images.get(poses[key]["part"])
-            if image is None:
-                continue
-            bend = bone.get("bend")
-            if bend:
-                joint = bend["joint"]
-                if paint_bent_part(painter, image, bone, self.bones[joint], transforms[key], transforms[joint],
-                                   poses[joint].get("ankle"), poses[joint].get("foot_pitch", 0)):
-                    continue
-            painter.save()
-            painter.setWorldTransform(transforms[key], True)
-            painter.drawImage(QPointF(-bone["pivot_x"], -bone["pivot_y"]), image)
-            painter.restore()
+            self.paint_part(painter, poses, transforms, key)
         return transforms
+
+    def paint_part(self, painter, poses, transforms, key, *, live=False):
+        """Shared by the authoring canvas and the live layered renderer."""
+        bone = self.bones[key]
+        image = self.images.get(poses[key]["part"])
+        if image is None:
+            return
+        bend = bone.get("bend")
+        if bend:
+            joint = bend["joint"]
+            if bend.get("chain"):
+                drawn = paint_chain(painter, image, bone, self.bones, transforms, poses[joint], live=live)
+            else:
+                drawn = paint_bent_part(painter, image, bone, self.bones[joint], transforms[key], transforms[joint],
+                                        poses[joint].get("ankle"), poses[joint].get("foot_pitch", 0), live=live)
+            if drawn:
+                return
+        painter.save()
+        painter.setWorldTransform(transforms[key], True)
+        painter.drawImage(QPointF(-bone["pivot_x"], -bone["pivot_y"]), image)
+        painter.restore()
 
     def render(self, poses):
         # Oversample the internal mesh edges before reducing to the 256px pack format.
@@ -363,9 +402,9 @@ class RigRenderer:
                        QPointF(bounds.bottomRight()), QPointF(bounds.bottomLeft())]
             markers[key].extend(corners)
             if bone.get("bend"):
-                joint = bone["bend"]["joint"]
-                inverse = pose_transform(self.bones[joint]).inverted()[0]
-                markers[joint].extend(inverse.map(corner) for corner in corners)
+                for joint, bind in rest_links(self.bones, bone["bend"]):
+                    inverse = bind.inverted()[0]
+                    markers[joint].extend(inverse.map(corner) for corner in corners)
         return markers
 
 
