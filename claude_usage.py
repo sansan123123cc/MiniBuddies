@@ -158,7 +158,9 @@ def nai_parse(j):
                                        if u.get("timeUntilNextPercent") is not None else "")
     if u.get("isNegative"):
         nxt = "한도를 넘겨서 지금은 Anlas 가 들어가요"
-    return {"pct": pct, "imgs": int(pct * NAI_IMG_PER_PCT), "anlas": anlas, "next": nxt, "opus": j.get("tier") == 3}
+    extra = max(0, int(u.get("purchasedPercent") or 0))     # 추가 구매(Extra Usage)한 양
+    return {"pct": pct, "imgs": int(pct * NAI_IMG_PER_PCT), "extra": extra, "extra_imgs": int(extra * NAI_IMG_PER_PCT),
+            "anlas": anlas, "next": nxt, "opus": j.get("tier") == 3}
 
 
 HOME = re.compile(r"^https://claude\.ai/(new|recents|chats?|projects?|$)", re.I)
@@ -744,7 +746,7 @@ var CL={};try{CL=JSON.parse(localStorage.getItem('cl')||'{}')||{}}catch(e){}
 function tog(id){CL[id]=!CL[id];try{localStorage.setItem('cl',JSON.stringify(CL))}catch(e){}paint()}
 function pc(rows){return (rows&&rows.length)?rows[0].pct+'%':'–'}
 function sums(d){var a=(d.accounts||[]).map(function(x){return pc(x.rows)}).join(' · ');
-  var n=(d.nais||[]).map(function(x){return (x.need_login||x.pct==null)?'–':x.pct+'% 남음'}).join(' · ');
+  var n=(d.nais||[]).map(function(x){return (x.need_login||x.pct==null)?'–':x.pct+'% 남음'+(x.extra?' +'+x.extra+'%':'')}).join(' · ');
   var ai=d.ai||{},x=[];if(SH.gpt)x.push('GPT '+pc(ai.gpt&&ai.gpt.rows));if(SH.gem)x.push('Gemini '+pc(ai.gem&&ai.gem.rows));
   var f=(d.cfs||[]).map(function(x){var m=null;(x.rows||[]).forEach(function(r){if(m==null||r.pct>m)m=r.pct});return m==null?'–':'최고 '+m+'%'}).join(' · ');
   return {sc:a,sn:n,sx:x.join(' · '),sf:f}}
@@ -842,6 +844,7 @@ function naiHtml(a,i,n){
   }else{
     var p=a.pct,c=p<=5?'var(--hot)':p<=20?'var(--warn)':'';
     h+=bar('V5 남은 양',p+'%'+(a.imgs!=null?' · 약 '+Number(a.imgs).toLocaleString()+'장':''),p,c,a.next);
+    if(a.extra)h+='<div class="t"><b>추가 구매</b><span>+'+a.extra+'%'+(a.extra_imgs!=null?' · 약 '+Number(a.extra_imgs).toLocaleString()+'장':'')+'</span></div>';
     h+='<div class="t"><b>Anlas</b><span>'+Number(a.anlas||0).toLocaleString()+'</span></div>';
   }
   if(a.time||(a.tok&&!need))h+='<div class="t s" style="align-items:center">'+(a.tok&&!need?'<button class="no" style="font-size:11px;padding:0 6px" onclick="pywebview.api.nai_token('+q+',\\'\\')" title="저장한 토큰 지우기">토큰 지우기</button>':'<span></span>')+'<span>'+(a.time?'갱신 '+esc(a.time):'')+'</span></div>';
@@ -1993,15 +1996,54 @@ class Reader:
             time.sleep(2)
 
 
+
+# 사용량 창 안의 WebView2(크롬) 캐시 한도. 숫자만 읽으니 크게 들고 있을 필요 없음 (그냥 두면 1GB 가까이 쌓임)
+WEB_CACHE_MB = 50
+
+
+def trim_web_cache(web):
+    """켜기 전에: 스크립트 번역 캐시(Code Cache)는 비우고, 일반 캐시가 한도를 넘었으면 그것도 비움. 로그인·설정은 그대로"""
+    import shutil
+    for prof in ("Default",):
+        base = os.path.join(web, "EBWebView", prof)
+        for name in ("Code Cache", "Cache"):
+            d = os.path.join(base, name)
+            if not os.path.isdir(d):
+                continue
+            if name == "Cache":
+                size = 0
+                for root, _, files in os.walk(d):
+                    for f in files:
+                        try:
+                            size += os.path.getsize(os.path.join(root, f))
+                        except OSError:
+                            pass
+                if size <= WEB_CACHE_MB * 2 * 1024 * 1024:
+                    continue
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def web_start(webview, loop, web):
+    """WebView2 띄우기: 캐시 정리 + 디스크 캐시 한도"""
+    try:
+        trim_web_cache(web)
+    except Exception:
+        pass
+    args = "--disable-features=ElasticOverscroll --disk-cache-size=%d" % (WEB_CACHE_MB * 1024 * 1024)
+    old = os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "")
+    if "--disk-cache-size" not in old:
+        os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (old + " " + args).strip()
+    kw = dict(private_mode=False, storage_path=web)
+    if sys.platform == "win32":
+        kw["gui"] = "edgechromium"
+    webview.start(loop, **kw)
+
 def reader_main(aid, title):
     import webview
     r = Reader(webview, aid, title)
     os.makedirs(r.dir, exist_ok=True)
     r.sess.make()
-    kw = dict(private_mode=False, storage_path=os.path.join(r.dir, "web"))
-    if sys.platform == "win32":
-        kw["gui"] = "edgechromium"
-    webview.start(r.loop, **kw)
+    web_start(webview, r.loop, os.path.join(r.dir, "web"))
 
 
 def main():
@@ -2016,10 +2058,7 @@ def main():
     if w.main:
         w.main.make()
     w.make_nw()
-    kw = dict(private_mode=False, storage_path=os.path.join(DATA, "web"))
-    if sys.platform == "win32":
-        kw["gui"] = "edgechromium"
-    webview.start(w.loop, **kw)
+    web_start(webview, w.loop, os.path.join(DATA, "web"))
 
 
 if __name__ == "__main__":

@@ -9,6 +9,12 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2026-12-22 · 사용량 창 캐시 1GB · NovelAI 추가 구매 표시
+
+- 증상: `%APPDATA%\DesktopPet\claude_usage\web` 이 0.9GB (WebView2 `Cache` 0.43GB, `Code Cache` 0.31GB). claude.ai 가 자주 업데이트돼서 계속 쌓임.
+- 고친 곳: `claude_usage.py` `web_start()` — 위젯·계정 읽기 창 모두 켜기 전에 `Code Cache` 비우고 `Cache` 가 100MB 넘으면 비움, `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 에 `--disk-cache-size=50MB`. 로그인(쿠키·Local Storage)은 안 건드림.
+- NovelAI: `/user/subscription` 의 `usage.purchasedPercent` 가 추가 구매(Extra Usage) 양. `nai_parse()` 에 `extra`·`extra_imgs`, 카드에 '추가 구매 +N% · 약 N장', 요약 줄에 '+N%'. 안드로이드는 이 저장소에 소스 없음.
+
 ## 2026-12-21 · 한 파츠의 연속 휘기
 
 - 한 관절로만 휘던 머리카락과 꼬리를 하위 뼈 순서대로 연결할 수 있도록 PC 에디터와 공통 렌더러를 변경함. 첫 `bend.joint`와 `bend.radius`는 그대로 두고 추가 관절을 선택 항목 `bend.chain`에 저장함.
