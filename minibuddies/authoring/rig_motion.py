@@ -120,10 +120,16 @@ def combined_pose(renderer, clip, tick):
 
 def subtree(bones, root, children):
     yield root
-    if children:
-        for key, bone in bones.items():
-            if bone.get("parent") == root:
-                yield from subtree(bones, key, True)
+    if not children:
+        return
+    branches = {}
+    for key, bone in bones.items():
+        branches.setdefault(bone.get("parent"), []).append(key)
+    stack = list(reversed(branches.get(root, ())))
+    while stack:
+        key = stack.pop()
+        yield key
+        stack.extend(reversed(branches.get(key, ())))
 
 
 def apply_motion(renderer, clip, tick):

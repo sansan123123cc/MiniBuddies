@@ -134,7 +134,7 @@ class Program:
 def load_program(record):
     """Use the same validator and path checks at startup as when importing the pack."""
     from minibuddies.authoring.project import JSON_LIMIT, read_image
-    from minibuddies.authoring.rig import MAX_BONES, MAX_PART_BYTES
+    from minibuddies.authoring.rig import MAX_PARTS, MAX_PART_BYTES
     folder = Path(record["dir"]).parent
     path = pack_file(folder, RIG_FILE)
     if path.stat().st_size > JSON_LIMIT:
@@ -143,7 +143,7 @@ def load_program(record):
     parts = {}
     for candidate in (folder / "rig" / "parts").glob("*.png"):
         name = "rig/parts/" + candidate.name
-        if not PART_FILE.fullmatch(name) or len(parts) >= MAX_BONES:
+        if not PART_FILE.fullmatch(name) or len(parts) >= MAX_PARTS:
             raise ValueError("리깅 파츠 목록을 확인하세요.")
         file = pack_file(folder, name)
         if file.stat().st_size > MAX_PART_BYTES:

@@ -28,7 +28,7 @@ from minibuddies.plugins.scenes import MAX_RIG_STEPS, MAX_TIMELINE_TICKS, intege
 RIG_FILE = "rig/rig.json"
 PART_FILE = re.compile(r"rig/parts/[a-f0-9]{24}\.png")
 ITEM_ID = re.compile(r"[a-z0-9]{1,32}")
-MAX_BONES = 32
+MAX_PARTS = 128
 MAX_CLIPS = 24
 MAX_TRACKS = 128  # Live-only clips need no menu entry and no generated PNGs.
 MAX_SAMPLES = MAX_RIG_STEPS
@@ -58,13 +58,31 @@ def part_image(data):
     return image
 
 
-def read_part(path):
+def linked_parts(rig, *, replacing=None):
+    """Count active PNG paths, ignoring detached files still in the editor cache."""
+    def slots():
+        yield from rig["bones"]
+        for clip in rig["clips"]:
+            for track in clip["tracks"].values():
+                yield from track
+        profile = rig.get(PROFILE, {})
+        yield from profile.get("art", {}).values()
+        for view in profile.get("views", {}).values():
+            yield from view.get("art", {}).values()
+
+    return {slot["part"] for slot in slots() if slot is not replacing and slot.get("part")}
+
+
+def read_part(path, *, rig=None, replacing=None):
     path = Path(path)
     if path.stat().st_size > MAX_PART_BYTES:
         raise ValueError("파츠 PNG는 1MB 이하로 준비하세요.")
     data = path.read_bytes()
+    name = f"rig/parts/{sha256(data).hexdigest()[:24]}.png"
+    if rig is not None and len(linked_parts(rig, replacing=replacing) | {name}) > MAX_PARTS:
+        raise ValueError(f"파츠 PNG는 최대 {MAX_PARTS}장이에요. 다른 파츠의 연결을 해제하거나 이미 쓰는 그림을 골라 주세요.")
     part_image(data)
-    return f"rig/parts/{sha256(data).hexdigest()[:24]}.png", data
+    return name, data
 
 
 def check_pose(item):
@@ -72,8 +90,10 @@ def check_pose(item):
         integer(item.get(name, default if name == "stretch" else None), minimum, maximum, name)
 
 
-def indexed(items, limit, label):
-    if not isinstance(items, list) or len(items) > limit:
+def indexed(items, label, limit=None):
+    if not isinstance(items, list):
+        raise ValueError(f"{label} 목록을 확인하세요.")
+    if limit is not None and len(items) > limit:
         raise ValueError(f"{label}을(를) 최대 {limit}개까지 넣을 수 있어요.")
     result = {}
     for item in items:
@@ -86,21 +106,44 @@ def indexed(items, limit, label):
     return result
 
 
+def parent_order(bones):
+    """Resolve each chain once, independent of depth and drawing order."""
+    order = []
+    seen = set()
+    for key in bones:
+        if key in seen:
+            continue
+        chain = []
+        while key is not None:
+            if not isinstance(key, str) or key not in bones:
+                raise ValueError("존재하는 상위 뼈를 골라 주세요.")
+            if key in seen:
+                if key in chain:
+                    raise ValueError("뼈를 순환 연결할 수 없어요.")
+                break
+            seen.add(key)
+            chain.append(key)
+            key = bones[key].get("parent")
+        order.extend(reversed(chain))
+    return order
+
+
 def validate_rig(rig, parts, frames=None):
     """Check references and return the images used by the skeleton."""
     if not isinstance(rig, dict) or type(rig.get("version")) is not int or rig["version"] != 1:
         raise ValueError("지원하지 않는 리깅 형식이에요.")
-    bones = indexed(rig.get("bones"), MAX_BONES, "뼈")
+    bones = indexed(rig.get("bones"), "뼈")
+    parent_order(bones)
     validate_groups(bones)
-    clips = indexed(rig.get("clips"), MAX_TRACKS, "리깅 동작")
+    clips = indexed(rig.get("clips"), "리깅 동작", MAX_TRACKS)
     images = {}
 
     def register_part(source):
         if not isinstance(source, str) or not PART_FILE.fullmatch(source) or source not in parts:
             raise ValueError("리깅에 연결한 파츠 이미지가 팩 안에 없어요.")
         if source not in images:
-            if len(images) >= MAX_BONES:
-                raise ValueError(f"교체용 PNG까지 포함해 파츠 이미지는 최대 {MAX_BONES}장이에요.")
+            if len(images) >= MAX_PARTS:
+                raise ValueError(f"교체용 PNG까지 포함해 파츠 이미지는 최대 {MAX_PARTS}장이에요.")
             images[source] = part_image(parts[source])
         return images[source]
 
@@ -108,13 +151,6 @@ def validate_rig(rig, parts, frames=None):
         check_pose(bone)
         for name in ("pivot_x", "pivot_y"):
             integer(bone.get(name), -MAX_PART_SIDE, MAX_PART_SIDE, "파츠 기준점")
-        seen = {key}
-        parent = bone.get("parent")
-        while parent is not None:
-            if not isinstance(parent, str) or parent not in bones or parent in seen:
-                raise ValueError("존재하는 상위 뼈를 골라 주세요. 뼈를 순환 연결할 수 없어요.")
-            seen.add(parent)
-            parent = bones[parent].get("parent")
         source = bone.get("part")
         if source is not None:
             register_part(source)
@@ -222,6 +258,7 @@ def _drawing(data):
 class RigRenderer:
     def __init__(self, bones, images, frames=None, clips=()):
         self.bones = {bone["id"]: bone for bone in bones}
+        self._parent_order = parent_order(self.bones)
         self.clips = {clip["id"]: clip for clip in clips}
         self.images = images
         self.frames = frames if frames is not None else {}
@@ -254,17 +291,10 @@ class RigRenderer:
 
     def world_transforms(self, poses):
         transforms = {}
-
-        def world(key):
-            if key not in transforms:
-                bone = self.bones[key]
-                transform = pose_transform(poses[key])
-                parent = bone.get("parent")
-                transforms[key] = transform * world(parent) if parent else transform
-            return transforms[key]
-
-        for key in self.bones:
-            world(key)
+        for key in self._parent_order:
+            transform = pose_transform(poses[key])
+            parent = self.bones[key].get("parent")
+            transforms[key] = transform * transforms[parent] if parent else transform
         return transforms
 
     def paint(self, painter, poses):

@@ -14,9 +14,10 @@ from PyQt5.QtWidgets import (
 from minibuddies.authoring.project import FRAME_LIMIT
 from minibuddies.authoring.rig_drawings import drawing_at, neighbors, tween_pair
 from minibuddies.authoring.rig_layers import layer_at, refresh_orders
+from minibuddies.authoring.rig_motion import subtree
 from minibuddies.authoring.rig import (
-    MAX_BONES, MAX_TRACKS, MAX_PART_SIDE, MAX_SAMPLES, POSE_FIELDS, RigRenderer,
-    part_image, pose_at, read_part, sample_times,
+    MAX_PARTS, MAX_TRACKS, MAX_PART_SIDE, MAX_SAMPLES, POSE_FIELDS, RigRenderer,
+    linked_parts, part_image, pose_at, read_part, sample_times,
 )
 from minibuddies.catalog import TICK
 from minibuddies.plugins.packs import sprite_bounds
@@ -204,7 +205,11 @@ class RigPanel(QWidget):
         skeleton = QWidget()
         left = QVBoxLayout(skeleton)
         left.setContentsMargins(0, 0, 0, 0)
-        left.addWidget(QLabel("뼈 · 기본 순서"))
+        self.bone_heading = QLabel()
+        self.part_usage = QLabel()
+        self.part_usage.setToolTip("키프레임·표정·소품에 연결한 PNG를 포함해요. 같은 파일은 한 장으로 세요.")
+        left.addWidget(self.bone_heading)
+        left.addWidget(self.part_usage)
         left.addWidget(self.bone_list, 1)
         bone_tools = QHBoxLayout()
         bone_tools.addWidget(button("추가…", self.add_bone))
@@ -263,6 +268,7 @@ class RigPanel(QWidget):
         self.bone_name.setMaxLength(80)
         self.bone_name.editingFinished.connect(self.rename_bone)
         self.parent_pick = QComboBox()
+        self.parent_pick.setToolTip("여러 뼈에 같은 상위 뼈를 지정할 수 있어요. PNG가 없는 뼈도 연결할 수 있어요.")
         self.parent_pick.activated.connect(self.change_parent)
         self.part_button = button("PNG 연결…", self.choose_part)
         self.detach_button = button("연결 해제", self.detach_part)
@@ -327,6 +333,7 @@ class RigPanel(QWidget):
         self.parts = project.rig_parts
         self.frames = project.frames
         self.rest_png = None
+        self.update_counts()
         self.images = {path: part_image(data) for path, data in self.parts.items()}
         self.inspector.setCurrentIndex(0)
         self.slider.setValue(0)
@@ -468,23 +475,21 @@ class RigPanel(QWidget):
         self.loading = False
 
     def descendants(self, key):
-        children = {key}
-        while child := next((bone["id"] for bone in self.bones
-                             if bone.get("parent") in children and bone["id"] not in children), None):
-            children.add(child)
-        return children
+        return set(subtree(self.canvas.renderer.bones, key, True))
+
+    def update_counts(self):
+        self.bone_heading.setText(f"뼈 {len(self.bones)}개 · 기본 순서")
+        self.part_usage.setText(f"파츠 {len(linked_parts(self.rig))} / {MAX_PARTS}장")
 
     def changed(self):
         self.stop()
         self.rest_png = None
+        self.update_counts()
         self.editor.project.rig = self.rig if self.bones or self.clips else {}
         self.editor.frames.update_summary()
         self.editor.changed()
 
     def add_bone(self):
-        if len(self.bones) >= MAX_BONES:
-            show_error(self, f"뼈는 최대 {MAX_BONES}개까지 추가할 수 있어요.")
-            return
         name, accepted = QInputDialog.getText(self, "뼈 추가", "뼈 이름", text=f"뼈 {len(self.bones) + 1}")
         if not accepted or not name.strip():
             return
@@ -585,13 +590,13 @@ class RigPanel(QWidget):
         if parent is not None and parent.get("bend", {}).get("joint") == joint["id"]:
             parent.pop("bend")
 
-    def import_part(self):
+    def import_part(self, replacing):
         self.stop()
         path, _ = run_native_dialog(QFileDialog.getOpenFileName, self, "파츠 PNG 고르기", "", "PNG (*.png)")
         if not path:
             return
         try:
-            key, data = read_part(path)
+            key, data = read_part(path, rig=self.rig, replacing=replacing)
             image = part_image(data)
         except (OSError, ValueError) as error:
             show_error(self, error)
@@ -603,7 +608,7 @@ class RigPanel(QWidget):
         bone = self.bone()
         if bone is None:
             return
-        key = self.import_part()
+        key = self.import_part(bone)
         if not key:
             return
         if not bone.get("part"):
@@ -614,7 +619,12 @@ class RigPanel(QWidget):
         self.refresh_fields()
 
     def choose_key_part(self):
-        key = self.import_part()
+        clip, bone = self.clip(), self.bone()
+        if clip is None or bone is None:
+            return
+        track = clip["tracks"].get(bone["id"], ())
+        current = next((item for item in track if item["at"] == self.slider.value()), None)
+        key = self.import_part(current)
         if key:
             self.key_part = key
             self.change_pose()

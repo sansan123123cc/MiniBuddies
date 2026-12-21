@@ -10,7 +10,7 @@ from PyQt5.QtWidgets import (
 
 from minibuddies.authoring.rig import part_image, read_part
 from minibuddies.behaviors.catalog import EXPRESSIONS, HANDS, LIMBS, PROPS, ROLES
-from minibuddies.behaviors.profile import validate_profile
+from minibuddies.behaviors.profile import PROFILE, validate_profile
 from minibuddies.behaviors.skeleton import ink, suggest_tips
 from minibuddies.behaviors.views import picture
 from minibuddies.ui.editor.rig_layers import button, finish
@@ -207,8 +207,10 @@ class ArtDialog(QDialog):
         self.resize(650, 554)
         self.setWindowTitle("기본 동작 · 표정과 소품")
         view = parent.view.currentData()
-        source = parent.profile.get("views", {}).get(view, {}) if view else parent.profile
-        self.art = deepcopy(source.get("art", {}))
+        profile = deepcopy(parent.profile)
+        self.rig = {**parent.source, PROFILE: profile}
+        source = profile.setdefault("views", {}).setdefault(view, {}) if view else profile
+        self.art = source.setdefault("art", {})
         self.parts, self.images, self.rects = parent.parts.copy(), parent.images.copy(), parent.rects.copy()
         self.names = EXPRESSIONS if view else {**EXPRESSIONS, **PROPS, **HANDS}
         if view:
@@ -297,7 +299,7 @@ class ArtDialog(QDialog):
         if not path:
             return
         try:
-            part, data = read_part(path)
+            part, data = read_part(path, rig=self.rig, replacing=self.art.get(self.name))
             image = part_image(data)
             item = {**self.art.get(self.name, {}), "part": part}
             item.pop("tile", None)
