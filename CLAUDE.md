@@ -9,6 +9,14 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2026-12-22 · 표정·세부 리깅 (MiniBuddies PR #10, ttn218 — pet 에 옮겨 넣고 PR 닫음)
+
+- 제작 에디터 → 리깅 → 표정·세부 리깅: 파라미터·동작 트랙, 메시 변형(격자점), 부분 표정(눈 주변만 교체), 마스크, 물리(가속도·착지 반응, 꼬리 마디 따라가기), 실시간 출력 256/512/1024px·CPU/OpenGL(실패 시 CPU).
+- 새 코드: `authoring/rig_controls.py`·`rig_document.py`·`rig_masks.py`·`rig_mesh.py`·`rig_physics.py`, `behaviors/face_region.py`·`rig_gl_mesh.py`·`rig_surface.py`, `ui/editor/rig_control*.py`.
+- 팩: 세부 리깅을 쓰거나 커지면 `rig/rig.json` 의 `sections` 로 `rig/bones|clips|behaviors|controls.json` 분리 (항목 1MiB, 합계 2MiB). 파츠 PNG 한 장 최대 2048px·4MiB. 기존 팩은 그대로.
+- 창작마당 워커 `devkit/market_worker.js` 도 바뀜(분리 파일 허용, 압축 해제 크기 엄격 검사). 워커를 배포해야 새 형식 팩이 올라감. 예전 앱은 새 형식 팩을 못 읽음.
+- 옮겨 넣을 때 테스트 156개 통과(1개 OpenGL 건너뜀, 원래 깨져 있던 test_ld_stay 제외).
+
 ## 2026-12-22 · 사용량 창 캐시 1GB · NovelAI 추가 구매 표시
 
 - 증상: `%APPDATA%\DesktopPet\claude_usage\web` 이 0.9GB (WebView2 `Cache` 0.43GB, `Code Cache` 0.31GB). claude.ai 가 자주 업데이트돼서 계속 쌓임.

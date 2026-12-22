@@ -114,7 +114,8 @@ class DrawingDialog(QDialog):
     def capture(self):
         panel = self.parent()
         try:
-            renderer = RigRenderer(panel.bones, panel.images, clips=panel.clips)
+            renderer = RigRenderer(panel.bones, panel.images, clips=panel.clips,
+                                   controls=panel.rig.get("controls"))
             self.set_extra(renderer.sprite({**panel.clip(), "drawings": []}, panel.slider.value()))
         except ValueError as error:
             show_error(self, error)

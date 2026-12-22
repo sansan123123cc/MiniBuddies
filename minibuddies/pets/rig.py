@@ -1,8 +1,9 @@
 """Bridge the desktop state machine to optional live animation. Physics stays authoritative."""
 
+from math import hypot
 from weakref import ref
 
-from PyQt5.QtCore import QPointF, Qt
+from PyQt5.QtCore import QPointF, QRectF, Qt
 from PyQt5.QtGui import QImage, QPainter
 
 from minibuddies.behaviors.catalog import state_key
@@ -134,6 +135,9 @@ class DesktopPlayer(Player):
             speed=round(clamp(abs(pet.vy) / 13) * 8) / 8 if key == "fall" else 1.,
             impact=getattr(pet, "_rig_impact", .65) if key == "land" else .65,
             focus=(getattr(pet, "_rig_input", None) or (None, 0.))[1] if key in ("pat", "poke") else 0.,
+            travel=round(min(1., hypot(dx, dy) * 64 / pet.S)*32)/32 if "speed" in self.program.sources else None,
+            velocity_x=clamp(dx * pet.face * 256 / pet.S, -24., 24.) if self.physics else 0.,
+            velocity_y=clamp(dy * 256 / pet.S, -24., 24.) if self.physics else 0.,
             near=near, far=far)
         air = .5 + pet.vy / (2 * getattr(pet, "_rig_takeoff", 12.))
         result = self.advance(key, now, moved, inp, air_phase=air, phase=phase, restart=restart)
@@ -174,17 +178,18 @@ def visual(pet, frame):
 def rotated(image, angle, grounded, floor):
     # Rasterize in an oversized cell so the pose can roll around its own center.
     box = ink(image)
-    canvas = QImage(384, 384, QImage.Format_ARGB32_Premultiplied)
+    scale = image.width() // 256
+    canvas = QImage(384*scale, 384*scale, QImage.Format_ARGB32_Premultiplied)
     canvas.fill(Qt.transparent)
     p = QPainter(canvas)
     p.setRenderHint(QPainter.SmoothPixmapTransform)
-    p.translate(192, 192)
+    p.translate(192*scale, 192*scale)
     p.rotate(angle)
     p.drawImage(-box.center(), image)
     p.end()
-    top = round(ink(canvas).bottom() - floor) if grounded else 64
-    left = round(192 - box.center().x()) if grounded else 64
-    return canvas.copy(left, top, 256, 256)
+    top = round(ink(canvas).bottom() - floor*scale) if grounded else 64*scale
+    left = round(192*scale - box.center().x()) if grounded else 64*scale
+    return canvas.copy(left, top, 256*scale, 256*scale)
 
 
 def paint(painter, pet, frame, result):
@@ -199,5 +204,8 @@ def paint(painter, pet, frame, result):
     painter.setRenderHint(QPainter.SmoothPixmapTransform, not result.pixel)
     painter.translate(pet.S / 2., 0.)
     painter.scale(pet.face * pet.S / 256, pet.S / 256)
-    painter.drawImage(QPointF(-128, 0), image)
+    if image.width() == 256:
+        painter.drawImage(QPointF(-128, 0), image)
+    else:
+        painter.drawImage(QRectF(-128, 0, 256, 256 + result.overhead), image)
     painter.restore()

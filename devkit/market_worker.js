@@ -7,9 +7,11 @@ const MAX_ENTRIES = 3000;
 const DAILY_UPLOADS = 10;                 // PC(올리는 사람) 하나당 하루 최대
 const HIDE_REPORTS = 3;                   // 신고가 이만큼 쌓이면 자동 숨김
 const ID = /^[a-z0-9][a-z0-9_-]{0,47}$/;
-const NAME_OK = /^(pack\.json|plugin\.json|preview\.png|character\/(0|[1-9][0-9]{0,3})\.png|character\/meta\.json|character\/name\.txt|character\/lines\.json|assets\/[a-f0-9]{24}\.png|rig\/rig\.json|rig\/parts\/[a-f0-9]{24}\.png|skins\/[a-z0-9][a-z0-9_-]{0,47}\/((0|[1-9][0-9]{0,3})\.png|meta\.json|name\.txt|lines\.json))$/;
+const NAME_OK = /^(pack\.json|plugin\.json|preview\.png|character\/(0|[1-9][0-9]{0,3})\.png|character\/meta\.json|character\/name\.txt|character\/lines\.json|assets\/[a-f0-9]{24}\.png|rig\/(rig|bones|clips|behaviors|controls)\.json|rig\/parts\/[a-f0-9]{24}\.png|skins\/[a-z0-9][a-z0-9_-]{0,47}\/((0|[1-9][0-9]{0,3})\.png|meta\.json|name\.txt|lines\.json))$/;
 // 앱과 동일하게 뼈 수와 관계없이 rig/parts/ 아래의 PNG 파일 수만 센다.
 const RIG_FILE = "rig/rig.json";
+const RIG_SECTIONS = new Set(["bones", "clips", "behaviors", "controls"]);
+const SECTION_FILES = new Set([...RIG_SECTIONS].map((k) => "rig/" + k + ".json"));
 const PART_FILE = /^rig\/parts\/[a-f0-9]{24}\.png$/;
 const MAX_PARTS = 128;
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-owner-key, x-author, x-admin-key", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
@@ -53,12 +55,23 @@ async function zipRead(buf, e) {
   if (v.getUint32(e.local, true) !== 0x04034b50) throw new Error("ZIP 파일이 깨져 있어요.");
   const start = e.local + 30 + v.getUint16(e.local + 26, true) + v.getUint16(e.local + 28, true);
   const raw = buf.subarray(start, start + e.csize);
-  if (e.method === 0) return raw;
+  if (e.method === 0 && raw.byteLength === e.usize) return raw;
   if (e.method !== 8) throw new Error("지원하지 않는 압축 방식이에요.");
-  const ds = new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw")));
-  const ab = await ds.arrayBuffer();
-  if (ab.byteLength > e.usize + 16) throw new Error("압축 크기가 맞지 않아요.");
-  return new Uint8Array(ab);
+  const reader = new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+  const out = new Uint8Array(e.usize);
+  let offset = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    if (offset + value.length > out.length) {
+      await reader.cancel();
+      throw new Error("압축 크기가 맞지 않아요.");
+    }
+    out.set(value, offset);
+    offset += value.length;
+  }
+  if (offset !== out.length) throw new Error("압축 크기가 맞지 않아요.");
+  return out;
 }
 
 function cleanText(s, max) {
@@ -68,15 +81,22 @@ function cleanText(s, max) {
 async function inspect(buf) {
   const entries = zipEntries(buf);
   const seen = new Set();
-  let total = 0;
+  let total = 0, rigSize = 0;
+  const sections = [];
   for (const e of entries) {
     if (!NAME_OK.test(e.name)) throw new Error("지원하지 않는 파일이 들어 있어요: " + e.name.slice(0, 80));
     if (seen.has(e.name)) throw new Error("같은 파일이 두 번 들어 있어요.");
     if (e.flags & 1) throw new Error("암호 걸린 팩은 올릴 수 없어요.");
-    if (e.usize > (e.name.endsWith(".png") ? 1024 * 1024 : 64 * 1024)) throw new Error("파일이 너무 커요: " + e.name);
+    const section = SECTION_FILES.has(e.name);
+    if (section) sections.push(e);
+    if (section || e.name === RIG_FILE) rigSize += e.usize;
+    const limit = PART_FILE.test(e.name) ? 4 * 1024 * 1024
+      : (section || e.name.endsWith(".png") ? 1024 * 1024 : 64 * 1024);
+    if (e.usize > limit) throw new Error("파일이 너무 커요: " + e.name);
     seen.add(e.name);
     total += e.usize;
   }
+  if (rigSize > 2 * 1024 * 1024) throw new Error("리깅 설정이 너무 커요.");
   if (total > 128 * 1024 * 1024) throw new Error("압축 해제 크기가 너무 커요.");
   const pj = entries.find((e) => e.name === "pack.json");
   if (!pj) throw new Error("pack.json 이 없어요. MiniBuddies 팩인지 확인해 주세요.");
@@ -88,13 +108,26 @@ async function inspect(buf) {
   if (!["character", "plugin", "skin"].includes(info.kind)) throw new Error("지원하지 않는 팩 종류예요.");
   const rig = info.rig === undefined ? false : info.rig;
   const parts = [...seen].filter((n) => PART_FILE.test(n)).length;
-  if (typeof rig !== "boolean" || rig !== seen.has(RIG_FILE) || (rig && info.kind !== "character") || (!rig && parts))
+  if (typeof rig !== "boolean" || rig !== seen.has(RIG_FILE) || (rig && info.kind !== "character") || (!rig && (parts || sections.length)))
     throw new Error("팩의 리깅 정보와 파일이 일치하지 않아요.");
   if (parts > MAX_PARTS) throw new Error("리깅 파츠 이미지는 최대 " + MAX_PARTS + "장이에요.");
   if (info.version === 2 && (!rig || seen.has("character/meta.json"))) throw new Error("경량 팩에는 리깅 원본만 넣어 주세요.");
   if (rig) {
-    try { const r = JSON.parse(new TextDecoder().decode(await zipRead(buf, entries.find((e) => e.name === RIG_FILE)))); if (!r || typeof r !== "object" || Array.isArray(r)) throw 0; }
-    catch (x) { throw new Error("리깅 정보(rig.json)를 읽지 못했어요."); }
+    try {
+      const read = async (entry) => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await zipRead(buf, entry)));
+      const r = await read(entries.find((e) => e.name === RIG_FILE));
+      if (!r || typeof r !== "object" || Array.isArray(r)) throw new Error();
+      const keys = r.sections === undefined ? [] : r.sections;
+      if (!Array.isArray(keys) || keys.length !== sections.length || new Set(keys).size !== keys.length)
+        throw new Error();
+      for (const key of keys) {
+        if (!RIG_SECTIONS.has(key) || !r.source || typeof r.source !== "object"
+            || Array.isArray(r.source) || Object.hasOwn(r.source, key)) throw new Error();
+        const part = await read(sections.find((e) => e.name === "rig/" + key + ".json"));
+        if (!part || typeof part !== "object" || Array.isArray(part) !== (key === "bones" || key === "clips"))
+          throw new Error();
+      }
+    } catch (x) { throw new Error("리깅 정보(rig.json)와 분리한 설정 파일을 확인해 주세요."); }
   }
   const name = cleanText(info.name, 80).trim();
   if (!name) throw new Error("팩 이름이 비어 있어요.");

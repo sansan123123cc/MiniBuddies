@@ -262,7 +262,8 @@ class LayerDialog(QDialog):
 
     def render_preview(self):
         panel = self.panel
-        renderer = RigRenderer(list(self.bones.values()), panel.images, panel.frames, panel.clips)
+        renderer = RigRenderer(list(self.bones.values()), panel.images, panel.frames, panel.clips,
+                               panel.rig.get("controls"))
         if self.keyed:
             clip = dict(self.clip, drawings=[], layer_keys=[{"at": 0, "order": list(self.bones)}])
             image = renderer.frame(clip, self.tick)

@@ -13,7 +13,10 @@ from minibuddies.authoring.project import (
     ASSET, FRAME_LIMIT, ID, IMAGE_LIMIT, JSON_LIMIT, SKIN_LIMIT, Project, Skin, materialize,
     json_file, sections, skin_details, validate_id, validate_skin_id, validate_text,
 )
-from minibuddies.authoring.rig import MAX_PARTS, PART_FILE, RIG_FILE, validate_rig
+from minibuddies.authoring.rig import MAX_PART_BYTES, MAX_PARTS, PART_FILE, RIG_FILE, validate_rig
+from minibuddies.authoring.rig_document import (
+    SECTION_FILES, SECTION_LIMIT, check_sizes, read_document, write_document,
+)
 from minibuddies.authoring.rig_drawings import drawing_at, validate_drawings
 from minibuddies.plugins.scenes import integer
 
@@ -27,21 +30,25 @@ MAX_SIZE = 128 * 1024 * 1024
 def index(archive):
     entries = archive.infolist()
     names = set()
-    if len(entries) > (FRAME_LIMIT + 2) * (SKIN_LIMIT + 1) + 69 + MAX_PARTS or sum(entry.file_size for entry in entries) > MAX_SIZE:
+    if len(entries) > (FRAME_LIMIT + 2) * (SKIN_LIMIT + 1) + 69 + MAX_PARTS + len(SECTION_FILES) or sum(entry.file_size for entry in entries) > MAX_SIZE:
         raise ValueError("팩의 파일 수 또는 압축 해제 크기가 제한을 넘었어요.")
     for entry in entries:
         name = entry.filename
         skin = SKIN_FILE.fullmatch(name)
-        if (name not in CONTROL_FILES and not CHARACTER_FRAME.fullmatch(name)
+        if (name not in CONTROL_FILES and name not in SECTION_FILES and not CHARACTER_FRAME.fullmatch(name)
                 and not ASSET.fullmatch(name) and not PART_FILE.fullmatch(name) and not skin):
             raise ValueError(f"지원하지 않는 팩 경로예요. {name}")
         if skin:
             validate_skin_id(skin[1])
         if name != entry.orig_filename or name in names or entry.flag_bits & 1 or entry.compress_type not in (ZIP_DEFLATED, ZIP_STORED):
             raise ValueError("중복 파일이 있거나 지원하지 않는 압축 방식이에요.")
-        if entry.file_size > (IMAGE_LIMIT if name.endswith(".png") else JSON_LIMIT):
+        limit = SECTION_LIMIT if name in SECTION_FILES else JSON_LIMIT
+        if name.endswith(".png"):
+            limit = MAX_PART_BYTES if PART_FILE.fullmatch(name) else IMAGE_LIMIT
+        if entry.file_size > limit:
             raise ValueError(f"팩 파일이 너무 커요. {name}")
         names.add(name)
+    check_sizes({e.filename: e.file_size for e in entries})
     if sum(PART_FILE.fullmatch(name) is not None for name in names) > MAX_PARTS:
         raise ValueError(f"리깅 파츠 이미지는 최대 {MAX_PARTS}장이에요.")
     return names
@@ -62,7 +69,7 @@ def read_info(archive, names):
     if info["version"] == 2 and (not rig or "character/meta.json" in names):
         raise ValueError("경량 팩에는 리깅 원본만 넣어 주세요.")
     if (type(rig) is not bool or rig != (RIG_FILE in names)
-            or (rig and kind != "character") or (not rig and any(PART_FILE.fullmatch(name) for name in names))):
+            or (rig and kind != "character") or (not rig and (SECTION_FILES & names or any(PART_FILE.fullmatch(name) for name in names)))):
         raise ValueError("팩의 리깅 정보와 파일이 일치하지 않아요.")
     declared_skins = skin_details(info.get("skins", []))
     if kind == "skin":
@@ -98,7 +105,7 @@ def inspect_archive(path):
 
 
 def load_rig(project, archive, names):
-    document = json.loads(archive.read(RIG_FILE))
+    document = read_document(archive.read, {e.filename: e.file_size for e in archive.infolist()})
     if not isinstance(document, dict) or type(document.get("auto_cover")) is not bool:
         raise ValueError("리깅 파일 형식을 확인하세요.")
     source, baked = document.get("source"), document.get("baked")
@@ -203,7 +210,7 @@ def export_archive(project, path):
         compact = project.compact_rig and project.rig
         if compact:
             json_file(root / "pack.json", {**info, "version": 2})
-            json_file(root / RIG_FILE, {"source": project.rig, "auto_cover": project.cover is None}, compact=True)
+            compact_files = write_document(root, {"source": project.rig, "auto_cover": project.cover is None})
             if (root / "plugin.json").exists():
                 json_file(root / "plugin.json", {**project.rules, "name": project.name, "version": 1})
         staged = Path(directory) / "export.mbpack"
@@ -211,6 +218,7 @@ def export_archive(project, path):
             for item in sorted(root.rglob("*")):
                 name = item.relative_to(root).as_posix()
                 if compact and (name == "character/meta.json"
+                                or (name in SECTION_FILES and name not in compact_files)
                                 or (CHARACTER_FRAME.fullmatch(name) and int(item.stem) not in project.frames)):
                     continue
                 if item.is_file():

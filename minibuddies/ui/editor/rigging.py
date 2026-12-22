@@ -13,6 +13,7 @@ from PyQt5.QtWidgets import (
 
 from minibuddies.authoring.project import FRAME_LIMIT
 from minibuddies.authoring.rig_chain import truncate_bends
+from minibuddies.authoring.rig_controls import references_bone, references_clip, uses_image
 from minibuddies.authoring.rig_drawings import drawing_at, neighbors, tween_pair
 from minibuddies.authoring.rig_layers import layer_at, refresh_orders
 from minibuddies.authoring.rig_motion import subtree
@@ -25,6 +26,7 @@ from minibuddies.plugins.packs import sprite_bounds
 from minibuddies.plugins.scenes import MAX_TIMELINE_TICKS
 from minibuddies.ui.editor.rig_bend import RigBendDialog
 from minibuddies.ui.editor.rig_canvas import RigCanvas
+from minibuddies.ui.editor.rig_controls import RigControlsDialog
 from minibuddies.ui.editor.rig_drawings import MODE_NAMES, DrawingBar
 from minibuddies.ui.editor.rig_motion import MotionDialog
 from minibuddies.ui.editor.rig_layers import LayerBar, LayerDialog, reorder
@@ -199,6 +201,9 @@ class RigPanel(QWidget):
         self.behavior_button = button("기본 동작 연결…", self.edit_behaviors)
         self.behavior_button.setToolTip("뼈 역할을 정하고 대기, 달리기, 점프와 놀이에 동작을 연결해요.")
         left.addWidget(self.behavior_button)
+        self.detail_button = button("표정·세부 리깅…", self.edit_controls)
+        self.detail_button.setToolTip("파라미터와 메시, 마스크, 물리 효과, 실시간 해상도를 설정해요.")
+        left.addWidget(self.detail_button)
 
         self.inspector = QTabWidget()
         form_width = 0
@@ -330,7 +335,7 @@ class RigPanel(QWidget):
     def rest_sprite(self):
         if self.rest_png is None and self.images:
             try:
-                self.rest_png = RigRenderer(self.bones, self.images).sprite()
+                self.rest_png = RigRenderer(self.bones, self.images, controls=self.rig.get("controls")).sprite()
             except ValueError:
                 # The part may still be outside the canvas while its pivot is being edited.
                 return None
@@ -340,6 +345,7 @@ class RigPanel(QWidget):
         names = {bone["id"]: bone["name"] for bone in self.bones}
         self.groups_button.setEnabled(bool(names))
         self.behavior_button.setEnabled(bool(names or self.clips))
+        self.detail_button.setEnabled(bool(names))
         self.bone_list.blockSignals(True)
         self.bone_list.clear()
         for bone in self.bones:
@@ -352,7 +358,8 @@ class RigPanel(QWidget):
         row = next((i for i, bone in enumerate(self.bones) if bone["id"] == selected), 0)
         self.bone_list.setCurrentRow(row)
         self.bone_list.blockSignals(False)
-        self.canvas.renderer = RigRenderer(self.bones, self.images, self.frames, self.clips)
+        self.canvas.renderer = RigRenderer(self.bones, self.images, self.frames, self.clips,
+                                           self.rig.get("controls"))
         self.refresh_fields()
 
     def refresh_clips(self, selected=None):
@@ -484,6 +491,9 @@ class RigPanel(QWidget):
         if bone is None:
             return
         key = bone["id"]
+        if references_bone(self.rig.get("controls", {}), key):
+            show_error(self, "표정·세부 리깅에서 이 뼈의 연결을 먼저 해제하세요.")
+            return
         profile = self.rig.get("behaviors", {})
         if key in profile.get("roles", {}).values() or any(
                 key in cfg.get("offsets", {}) for cfg in profile.get("actions", {}).values()):
@@ -514,6 +524,14 @@ class RigPanel(QWidget):
     def edit_behaviors(self):
         self.stop()
         dialog = BehaviorDialog(self)
+        if dialog.exec_() == QDialog.Accepted:
+            self.changed()
+            self.refresh_bones(self.bone()["id"] if self.bone() else None)
+        dialog.deleteLater()
+
+    def edit_controls(self):
+        self.stop()
+        dialog = RigControlsDialog(self)
         if dialog.exec_() == QDialog.Accepted:
             self.changed()
             self.refresh_bones(self.bone()["id"] if self.bone() else None)
@@ -607,6 +625,9 @@ class RigPanel(QWidget):
 
     def detach_part(self):
         bone = self.bone()
+        if bone and uses_image(self.rig.get("controls", {}), bone["id"]):
+            show_error(self, "표정·세부 리깅에서 이 파츠의 메시와 마스크를 먼저 해제하세요.")
+            return
         if bone is not None and bone.pop("part", None):
             bone.pop("bend", None)
             self.changed()
@@ -717,6 +738,9 @@ class RigPanel(QWidget):
     def remove_clip(self):
         clip = self.clip()
         if clip is not None:
+            if references_clip(self.rig.get("controls", {}), clip["id"]):
+                show_error(self, "표정·세부 리깅에서 이 동작의 트랙과 구도 연결을 먼저 해제하세요.")
+                return
             if any(clip["id"] in (cfg.get("clip"), cfg.get("view"))
                    for cfg in self.rig.get("behaviors", {}).get("actions", {}).values()):
                 show_error(self, "기본 동작 연결에서 이 동작을 먼저 해제하세요.")

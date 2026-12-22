@@ -135,6 +135,16 @@ def paint_bent_part(painter, image, bone, joint, primary, secondary, ankle=None,
         mix = eased_progress(min(1, (x - ankle_x + span) / (2 * span)), "ease-in-out")
         return [p + (turn.map(p - pivot) + pivot - p) * mix for p in points]
 
+    batch = getattr(painter, "mesh_batch", None)
+    if batch and not painter.hasClipping():
+        try:
+            inverse = to_axis.inverted()[0]
+            src = [inverse.map(QPointF(x, y)) for x in cuts for y in rows]
+            dst = [pt for x in cuts for pt in section(x)]
+            batch.draw(painter, image, src, dst, len(rows))
+        finally:
+            painter.restore()
+        return True
     previous = section(cuts[0])
     for left, right in zip(cuts, cuts[1:]):
         if live:

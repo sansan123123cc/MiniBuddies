@@ -114,8 +114,15 @@ def _art(profile, register_part, choices):
     art = profile.get("art", {})
     _mapping(art, choices, "표정·소품 이름을 확인하세요.")
     for name, item in art.items():
-        _mapping(item, ("part", "x", "y", "size", "angle", "front", "tile"), "표정·소품 설정을 확인하세요.")
+        _mapping(item, ("part", "x", "y", "size", "angle", "front", "tile", "region"), "표정·소품 설정을 확인하세요.")
         image = register_part(item.get("part"))
+        if "region" in item:
+            rect = item["region"]
+            if name not in EXPRESSIONS or not isinstance(rect, list) or len(rect) != 4:
+                raise ValueError("표정에서 바꿀 영역을 확인하세요.")
+            for i in (0, 1):
+                start = integer(rect[i], 0, 99, "영역 시작점")
+                integer(rect[i+2], start+1, 100, "영역 끝점")
         if "tile" in item:
             cell = item["tile"]
             if not isinstance(cell, list) or len(cell) != 3 or name in HANDS:
