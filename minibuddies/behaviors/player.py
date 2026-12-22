@@ -1,11 +1,16 @@
 """Per-pet playback state. This is also used by the editor simulation."""
 
+from dataclasses import replace
+
+from minibuddies.authoring.rig_physics import Physics
 from minibuddies.behaviors.pose import Inputs, clamp
 
 
 class Player:
     def __init__(self, program):
         self.program = program
+        springs = program.controls.get("physics")
+        self.physics = Physics(springs) if springs else None
         self.key = None
         self.current = None
         self.start = None
@@ -16,10 +21,13 @@ class Player:
     def advance(self, key, now, moved=0., inputs=Inputs(), *, air_phase=0., restart=False, phase=None):
         if key not in self.program.config:
             self.key = self.current = self.start = self.stamp = None
+            if self.physics:
+                self.physics.reset()
             return None
         cfg = self.program.config[key]
         if key != self.key or restart:
             self.start = self.current.pose if self.current else None
+            self.start = getattr(self.start, "natural", self.start)
             self.entered = now
             old = self.program.config.get(self.key)
             self.duration = cfg["blend"]
@@ -50,5 +58,7 @@ class Player:
         if self.age >= duration:
             self.start = None
         mix = (self.age + 1) / (duration + 1) if self.start is not None else 1.
-        self.current = self.program.sample(key, self.u, inputs, self.start, mix)
+        if (self.physics or self.program.clocked) and inputs.tick < 0:
+            inputs = replace(inputs, tick=now)
+        self.current = self.program.sample(key, self.u, inputs, self.start, mix, physics=self.physics)
         return self.current

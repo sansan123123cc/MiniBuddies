@@ -12,13 +12,18 @@ from PyQt5.QtCore import QByteArray, QBuffer, QIODevice, QPointF, Qt
 from PyQt5.QtGui import QImage, QImageReader, QPainter
 
 from minibuddies.authoring.rig_chain import paint_chain, rest_links, validate_bend
+from minibuddies.authoring.rig_controls import apply_controls, validate_controls, values_for
 from minibuddies.authoring.rig_deform import paint_bent_part, pose_transform
+from minibuddies.authoring.rig_document import RIG_FILE
 from minibuddies.authoring.rig_drawings import (
     bind_grid, drawing_at, skin_image, skin_source, tween_pair, validate_drawings,
 )
 from minibuddies.authoring.rig_tween import TweenRenderer
+from minibuddies.authoring.rig_masks import MaskLayers
+from minibuddies.authoring.rig_mesh import paint_mesh, warped_texture
 from minibuddies.authoring.rig_motion import apply_motion, validate_motion
 from minibuddies.authoring.rig_layers import drawing_order, layer_at, validate_groups, validate_layer_keys
+from minibuddies.authoring.rig_physics import solve_clip
 from minibuddies.authoring.rig_pixel import pixel_frame
 from minibuddies.behaviors.profile import PROFILE, validate_profile
 from minibuddies.plugins.motion import EASINGS, eased_progress
@@ -26,15 +31,16 @@ from minibuddies.plugins.packs import CELL, sprite_bounds
 from minibuddies.plugins.scenes import MAX_RIG_STEPS, MAX_TIMELINE_TICKS, integer
 
 
-RIG_FILE = "rig/rig.json"
 PART_FILE = re.compile(r"rig/parts/[a-f0-9]{24}\.png")
 ITEM_ID = re.compile(r"[a-z0-9]{1,32}")
 MAX_PARTS = 128
 MAX_CLIPS = 24
 MAX_TRACKS = 128  # Live-only clips need no menu entry and no generated PNGs.
 MAX_SAMPLES = MAX_RIG_STEPS
-MAX_PART_SIDE = 1024
-MAX_PART_BYTES = 1024 * 1024
+MAX_PART_SIDE = 2048
+MAX_BEND_RADIUS = 1024
+MAX_PART_BYTES = 4 * 1024 * 1024
+MAX_TEXTURE_PIXELS = 128 * 1024 * 1024
 KEY_EASINGS = (*EASINGS, "flow", "hold")
 POSE_FIELDS = {
     "x": (-1024, 1024, 0), "y": (-1024, 1024, 0),
@@ -45,14 +51,14 @@ POSE_FIELDS = {
 
 def part_image(data):
     if not isinstance(data, bytes) or len(data) > MAX_PART_BYTES:
-        raise ValueError("파츠는 1MB 이하의 투명 PNG를 사용하세요.")
+        raise ValueError("파츠는 4MB 이하의 투명 PNG를 사용하세요.")
     buffer = QBuffer()
     buffer.setData(QByteArray(data))
     buffer.open(QIODevice.ReadOnly)
     reader = QImageReader(buffer, b"png")
     size = reader.size()
     if not size.isValid() or max(size.width(), size.height()) > MAX_PART_SIDE:
-        raise ValueError("파츠는 가로·세로 1024px 이하의 PNG를 사용하세요.")
+        raise ValueError("파츠는 가로·세로 2048px 이하의 PNG를 사용하세요.")
     image = reader.read()
     if image.isNull() or not image.hasAlphaChannel():
         raise ValueError("파츠는 투명 배경이 있는 PNG를 사용하세요.")
@@ -77,7 +83,7 @@ def linked_parts(rig, *, replacing=None):
 def read_part(path, *, rig=None, replacing=None):
     path = Path(path)
     if path.stat().st_size > MAX_PART_BYTES:
-        raise ValueError("파츠 PNG는 1MB 이하로 준비하세요.")
+        raise ValueError("파츠 PNG는 4MB 이하로 준비하세요.")
     data = path.read_bytes()
     name = f"rig/parts/{sha256(data).hexdigest()[:24]}.png"
     if rig is not None and len(linked_parts(rig, replacing=replacing) | {name}) > MAX_PARTS:
@@ -139,13 +145,20 @@ def validate_rig(rig, parts, frames=None):
     clips = indexed(rig.get("clips"), "리깅 동작", MAX_TRACKS)
     images = {}
 
+    texels = 0
+
     def register_part(source):
+        nonlocal texels
         if not isinstance(source, str) or not PART_FILE.fullmatch(source) or source not in parts:
             raise ValueError("리깅에 연결한 파츠 이미지가 팩 안에 없어요.")
         if source not in images:
             if len(images) >= MAX_PARTS:
                 raise ValueError(f"교체용 PNG까지 포함해 파츠 이미지는 최대 {MAX_PARTS}장이에요.")
-            images[source] = part_image(parts[source])
+            image = part_image(parts[source])
+            texels += image.width() * image.height()
+            if texels > MAX_TEXTURE_PIXELS:
+                raise ValueError("파츠의 전체 해상도가 너무 커요. 큰 그림을 줄여 주세요.")
+            images[source] = image
         return images[source]
 
     for key, bone in bones.items():
@@ -156,7 +169,7 @@ def validate_rig(rig, parts, frames=None):
         if source is not None:
             register_part(source)
     for bone in bones.values():
-        validate_bend(bone, bones, MAX_PART_SIDE)
+        validate_bend(bone, bones, MAX_BEND_RADIUS)
     if sum(bool(c.get("walk_cycle")) for c in clips.values()) > 1:
         raise ValueError("기본 걷기는 한 동작만 지정하세요.")
     for clip in clips.values():
@@ -191,6 +204,8 @@ def validate_rig(rig, parts, frames=None):
                 previous = key["at"]
     if PROFILE in rig:
         validate_profile(rig[PROFILE], bones, clips, register_part)
+    if "controls" in rig:
+        validate_controls(rig["controls"], bones, clips, rig.get(PROFILE, {}).get("actions", {}))
     return images
 
 
@@ -252,7 +267,8 @@ def _drawing(data):
 
 
 class RigRenderer:
-    def __init__(self, bones, images, frames=None, clips=()):
+    def __init__(self, bones, images, frames=None, clips=(), controls=None):
+        self.controls = controls or {}
         self.bones = {bone["id"]: bone for bone in bones}
         self._parent_order = parent_order(self.bones)
         self.clips = {clip["id"]: clip for clip in clips}
@@ -260,7 +276,7 @@ class RigRenderer:
         self.frames = frames if frames is not None else {}
         self._binding = None
         self._tween = TweenRenderer()
-        self.motion_history = None
+        self.motion_history = self.spring_history = None
 
     def key_pose(self, clip, key, tick):
         return pose_at(self.bones[key], clip["tracks"].get(key, ()), tick)
@@ -269,7 +285,7 @@ class RigRenderer:
         tracks = clip["tracks"] if clip else {}
         return {key: pose_at(bone, tracks.get(key, ()), tick) for key, bone in self.bones.items()}
 
-    def poses(self, clip, tick):
+    def poses(self, clip, tick, *, drive=True, overrides=(), physics=True):
         if clip and clip.get("motion"):
             poses = apply_motion(self, clip, tick)
         else:
@@ -280,6 +296,13 @@ class RigRenderer:
             # Include stacking in the bake cache key even if no joint moved.
             for rank, key in enumerate(drawing_order(self.bones, poses, order)):
                 poses[key]["draw_rank"] = rank
+        if self.controls and drive:
+            phase = tick / max(1, clip["ticks"] - 1) if clip else 0.
+            key = clip["id"] if clip else ""
+            values = values_for(self.controls, tick, phase, clip=key, overrides=overrides)
+            apply_controls(self.controls, poses, values, view=key)
+            if clip and physics and self.controls.get("physics"):
+                solve_clip(self, clip, tick, poses, overrides)
         return poses
 
     def transforms(self, clip, tick):
@@ -295,9 +318,36 @@ class RigRenderer:
 
     def paint(self, painter, poses):
         transforms = self.world_transforms(poses)
-        for key in sorted(self.bones, key=lambda key: poses[key].get("draw_rank", poses[key]["layer"])):
-            self.paint_part(painter, poses, transforms, key)
+        self.paint_layers(painter, poses, transforms)
         return transforms
+
+    def paint_layers(self, painter, poses, transforms, *, live=False, custom=None, before=None):
+        def draw(p, key):
+            self.paint_layer(p, poses, transforms, key, live=live, custom=custom and custom.get(key))
+
+        masks = self.controls.get("masks")
+        stack = MaskLayers(painter, masks, draw) if masks else None
+        for key in sorted(poses, key=lambda k: poses[k].get("draw_rank", poses[k]["layer"])):
+            if before:
+                before(key)
+            if stack:
+                stack.paint(key)
+            else:
+                draw(painter, key)
+
+    def paint_layer(self, painter, poses, transforms, key, *, live=False, custom=None):
+        opacity = poses[key].get("opacity", 1.)
+        if opacity <= 0:
+            return
+        alpha = painter.opacity()
+        if opacity < 1.:
+            painter.setOpacity(alpha * opacity)
+        if custom:
+            custom(painter)
+        else:
+            self.paint_part(painter, poses, transforms, key, live=live)
+        if opacity < 1.:
+            painter.setOpacity(alpha)
 
     def paint_part(self, painter, poses, transforms, key, *, live=False):
         """Shared by the authoring canvas and the live layered renderer."""
@@ -306,6 +356,11 @@ class RigRenderer:
         if image is None:
             return
         bend = bone.get("bend")
+        warp = poses[key].get("warp")
+        mesh = self.controls.get("meshes", {}).get(key)
+        if bend and mesh and warp:
+            image = warped_texture(image, mesh, warp)
+            warp = None
         if bend:
             joint = bend["joint"]
             if bend.get("chain"):
@@ -317,7 +372,11 @@ class RigRenderer:
                 return
         painter.save()
         painter.setWorldTransform(transforms[key], True)
-        painter.drawImage(QPointF(-bone["pivot_x"], -bone["pivot_y"]), image)
+        if mesh and warp:
+            painter.translate(-bone["pivot_x"], -bone["pivot_y"])
+            paint_mesh(painter, image, mesh, warp)
+        else:
+            painter.drawImage(QPointF(-bone["pivot_x"], -bone["pivot_y"]), image)
         painter.restore()
 
     def render(self, poses):
@@ -413,6 +472,10 @@ def sample_times(clip, renderer=None):
     duration = clip["ticks"]
     drawings = clip.get("drawings", [])
     ticks = {0, *(item["at"] for item in drawings)}
+    if renderer and not drawings:
+        for curve in renderer.controls.get("curves", ()):
+            if curve["target"] == "clip:" + clip["id"]:
+                ticks.update(round(k["at"] * (duration - 1) / 100) for k in curve.get("keys", ()))
     ticks.update(item["at"] for item in clip.get("layer_keys", ()))
     ticks.update(key["at"] for track in clip["tracks"].values() for key in track
                  if not drawings or drawing_at(clip, key["at"]) is None)
@@ -468,7 +531,8 @@ def sample_times(clip, renderer=None):
 
 def bake_rig(project, images, frame_limit):
     """Build runtime frames and rules without modifying the open editor project."""
-    renderer = RigRenderer(project.rig["bones"], images, project.frames, project.rig["clips"])
+    renderer = RigRenderer(project.rig["bones"], images, project.frames, project.rig["clips"],
+                           project.rig.get("controls"))
     frames = dict(project.frames)
     actions = list(project.rules.get("actions", []))
     names = {rule["name"] for rule in actions + project.rules.get("interactions", [])

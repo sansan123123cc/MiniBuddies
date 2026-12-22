@@ -119,12 +119,13 @@ class Skeleton:
         self.renderer = renderer
         self.roles = roles = profile.get("roles", {})
         self.art = profile.get("art", {})
+        self.expressions = {}
         self.bones = bones = renderer.bones
         self.rects = dict(rects or {})
         for part, image in renderer.images.items():
             if part not in self.rects:
                 self.rects[part] = ink(image)
-        self.rest = renderer.poses(None, 0)
+        self.rest = renderer.poses(None, 0, drive=False)
         self.world = renderer.world_transforms(self.rest)
         self.origin = {role: self.world[key].map(QPointF()) for role, key in roles.items()}
         self.root = roles.get("root")

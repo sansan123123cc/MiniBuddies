@@ -7,7 +7,7 @@ from PyQt5.QtWidgets import QWidget
 from minibuddies.authoring.rig_gait import limb_tip
 from minibuddies.behaviors.catalog import LIMBS, definition
 from minibuddies.behaviors.formation import preview_pair
-from minibuddies.behaviors.paint import Visual, draw_pose, render_pose
+from minibuddies.behaviors.paint import Visual, draw_pose
 from minibuddies.behaviors.player import Player
 from minibuddies.behaviors.pose import Inputs, ease
 from minibuddies.catalog import F
@@ -73,7 +73,7 @@ class BehaviorStage(QWidget):
         painter.setRenderHint(QPainter.SmoothPixmapTransform, not visual.pixel)
         vector = visual.pose and size > 256
         if not vector:
-            painter.drawImage(QPointF(0, -visual.overhead), visual.image)
+            painter.drawImage(QRectF(0, -visual.overhead, 256, 256 + visual.overhead), visual.image)
         painter.translate(*visual.offset)
         if vector:
             draw_pose(painter, visual.pose)
@@ -234,14 +234,14 @@ class Simulation:
             v = self.program.sample(key, phase, Inputs(far=left))
             partner = self.program.sample(key, phase, Inputs(near=right))
         elif percent is not None and "clip" not in self.program.config[key]:
-            v = render_pose(self.program.evaluate(key, phase))
+            v = self.program.preview(key, phase)
         else:
             v = self.player.advance(key, tick, phase=phase)
         if key in ("roll", "thrown", "knocked") and v and v.bounds and key in self.program.config:
             from minibuddies.pets.rig import rotated
             image = rotated(v.image, phase * (360 if key != "knocked" else -360),
                             key == "roll", self.program.skeleton.floor)
-            v = Visual(image, sprite_bounds(image))
+            v = Visual(image, sprite_bounds(image.scaled(256, 256)))
         if v is None or not v.bounds:
             stage.display(None, message="이 시점에 보이는 그림이 없어요. 뼈와 파츠 위치를 확인하세요.")
         else:

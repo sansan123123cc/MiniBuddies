@@ -5,6 +5,7 @@ from math import atan2, cos, degrees, hypot, radians, sin, tau
 from PyQt5.QtCore import QPointF
 from PyQt5.QtGui import QTransform
 
+from minibuddies.authoring.rig_mesh import mixed_points
 from minibuddies.authoring.rig_gait import Foot, limb_lengths, limb_tip
 from minibuddies.authoring.rig_motion import solve_limb
 from minibuddies.behaviors.catalog import LIMBS
@@ -39,6 +40,12 @@ class Inputs:
     # Targets are in facing-local 256px cell coordinates, before scaling.
     near: tuple = ()
     far: tuple = ()
+    wind: float = 0.
+    velocity_x: float = 0.
+    velocity_y: float = 0.
+    travel: float = None
+    parameters: tuple = ()
+    tick: int = -1
 
 
 class Pose:
@@ -245,6 +252,10 @@ def between(a, b, weight):
         for field in ("x", "y", "scale", "stretch"):
             part[field] = mix(start[field], target[field], t)
         part["angle"] = blend_angle(start["angle"], target["angle"], t)
+        if "warp" in start or "warp" in target:
+            part["warp"] = mixed_points(start.get("warp", ()), target.get("warp", ()), t)
+        if "opacity" in start or "opacity" in target:
+            part["opacity"] = mix(start.get("opacity", 1.), target.get("opacity", 1.), t)
         if "ankle" in start or "ankle" in target:
             part["ankle"] = start.get("ankle") or target["ankle"]
             part["foot_pitch"] = mix(start.get("foot_pitch", 0), target.get("foot_pitch", 0), t)

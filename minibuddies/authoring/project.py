@@ -8,7 +8,8 @@ from pathlib import Path
 import re
 
 from minibuddies.authoring.lines import validate_lines
-from minibuddies.authoring.rig import RIG_FILE, bake_rig, validate_rig
+from minibuddies.authoring.rig import bake_rig, validate_rig
+from minibuddies.authoring.rig_document import write_document
 from minibuddies.plugins.packs import load_sprite, pack_file, read_pack
 from minibuddies.plugins.scenes import read_effect_designs
 
@@ -251,7 +252,7 @@ def materialize(project, root, *, cache=False):
     if rig_output is not None:
         document, images = rig_output
         (root / "rig").mkdir()
-        json_file(root / RIG_FILE, document, compact=True)
+        write_document(root, document)
         for name in images:
             path = root / name
             path.parent.mkdir(exist_ok=True)

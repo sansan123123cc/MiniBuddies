@@ -5,7 +5,7 @@ from PyQt5.QtWidgets import (
     QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
-from minibuddies.authoring.rig import MAX_PART_SIDE
+from minibuddies.authoring.rig import MAX_BEND_RADIUS
 from minibuddies.authoring.rig_chain import bend_steps, validate_bend
 from minibuddies.ui.editor.widgets import options, show_error, spin
 
@@ -70,7 +70,7 @@ class RigBendDialog(QDialog):
         if not index:
             choices = [("없음", None), *choices]
         joint = options(choices, selected)
-        radius = spin(1, MAX_PART_SIDE, value, " px")
+        radius = spin(1, MAX_BEND_RADIUS, value, " px")
         joint.setAccessibleName(f"휘기 관절 {index + 1}")
         radius.setAccessibleName(f"관절 {index + 1} 양쪽 범위")
         row.addWidget(QLabel(f"관절 {index + 1}"))
@@ -119,7 +119,7 @@ class RigBendDialog(QDialog):
         if len(steps) > 1:
             self.result_bend["chain"] = steps[1:]
             try:
-                validate_bend({**self.bone, "bend": self.result_bend}, self.bones, MAX_PART_SIDE)
+                validate_bend({**self.bone, "bend": self.result_bend}, self.bones, MAX_BEND_RADIUS)
             except ValueError as error:
                 show_error(self, error)
                 return

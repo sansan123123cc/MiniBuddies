@@ -10,6 +10,7 @@ from PyQt5.QtWidgets import (
 
 from minibuddies.authoring.rig import part_image, read_part
 from minibuddies.behaviors.catalog import EXPRESSIONS, HANDS, LIMBS, PROPS, ROLES
+from minibuddies.behaviors.face_region import subrect
 from minibuddies.behaviors.profile import PROFILE, validate_profile
 from minibuddies.behaviors.skeleton import ink, suggest_tips
 from minibuddies.behaviors.views import picture
@@ -186,7 +187,11 @@ class PartView(QWidget):
             w, h = rect.width() * scale, rect.height() * scale
             target = QRectF((self.width()-w)/2, (self.height()-h)/2, w, h)
             p.drawImage(target, d.image, rect)
-            if d.name not in HANDS:
+            if item.get("region") and d.name in EXPRESSIONS:
+                self.target = target
+                p.setPen(QPen(QColor("#65ffe1"), 2, Qt.DashLine))
+                p.drawRect(subrect(target, item["region"]))
+            elif d.name not in HANDS:
                 self.target = target
                 x, y = target.left() + w * item.get("x", 50)/100, target.top() + h * item.get("y", 50)/100
                 p.setPen(QPen(QColor("#281d3d"), 2))
@@ -196,9 +201,26 @@ class PartView(QWidget):
 
     def mousePressEvent(self, event):
         if self.target and self.target.contains(QPointF(event.pos())):
+            if self.dialog.partial.isChecked():
+                self.origin = event.localPos()
+                return
             for axis, pos, start, size in (("x", event.x(), self.target.left(), self.target.width()),
                                            ("y", event.y(), self.target.top(), self.target.height())):
                 self.dialog.fields[axis].setValue(round((pos-start)*100/size))
+
+    def mouseMoveEvent(self, event):
+        if getattr(self, "origin", None) is None or not self.target:
+            return
+        box = QRectF(self.origin, event.localPos()).normalized().intersected(self.target)
+        xy = [round((pos-start)*100/size) for x, y in ((box.left(), box.top()), (box.right(), box.bottom()))
+              for pos, start, size in ((x, self.target.left(), self.target.width()),
+                                       (y, self.target.top(), self.target.height()))]
+        if xy[0] < xy[2] and xy[1] < xy[3]:
+            self.dialog.art[self.dialog.name]["region"] = xy
+            self.update()
+
+    def mouseReleaseEvent(self, event):
+        self.origin = None
 
 
 class ArtDialog(QDialog):
@@ -247,6 +269,9 @@ class ArtDialog(QDialog):
         self.front = QCheckBox("손 앞에 그리기")
         self.front.toggled.connect(self.update_art)
         form.addRow(self.front)
+        self.partial = QCheckBox("선택한 영역만 바꾸기 (그림 위에서 끌기)")
+        self.partial.toggled.connect(self.update_art)
+        form.addRow(self.partial)
         right.addWidget(self.inspector)
         body.addLayout(right, 1)
         layout.addLayout(body, 1)
@@ -268,9 +293,11 @@ class ArtDialog(QDialog):
         is_prop = self.name in PROPS
         self.hint.setText("같은 기준점을 가진 손목 또는 팔 전체 그림을 넣어 주세요." if self.name in HANDS else
                           "그림에서 손으로 잡을 곳을 누르세요. 크기는 긴 변 기준이에요." if is_prop else
-                          "머리 전체를 교체해요. 원래 머리의 중심에 맞출 위치를 누르세요.")
+                          "그림에서 기준점을 누르거나 영역을 지정해 눈·입만 바꿀 수 있어요.")
         self.inspector.setVisible(self.name not in HANDS)
         self.inspector.setEnabled(bool(item))
+        self.partial.setVisible(self.name in EXPRESSIONS)
+        self.partial.setChecked("region" in item)
         self.front.setVisible(is_prop)
         self.front.setChecked(bool(item.get("front", False)))
         self.fields["size"].setSuffix(" px" if is_prop else "%")
@@ -286,6 +313,10 @@ class ArtDialog(QDialog):
         item = self.art[self.name]
         item.update({k: w.value() for k, w in self.fields.items()})
         item["front"] = self.front.isChecked()
+        if self.name in EXPRESSIONS and self.partial.isChecked():
+            item.setdefault("region", [20, 34, 80, 80])
+        else:
+            item.pop("region", None)
         self.preview.update()
 
     def choose(self):

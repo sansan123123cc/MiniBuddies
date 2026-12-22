@@ -219,6 +219,17 @@ def paint_chain(painter, image, bone, bones, transforms, first_pose, *, live=Fal
     if not grid:
         return False
 
+    batch = getattr(painter, "mesh_batch", None)
+    if batch and not painter.hasClipping():
+        src, dst = [], []
+        for row in grid:
+            for uv, pt, i, weight in row:
+                mapped = _map(pt, i, weight, matrices, pivots)
+                src.append(uv)
+                dst.append(foot(pt, mapped) if foot else mapped)
+        batch.draw(painter, image, src, dst, len(grid[0]))
+        return True
+
     identity = QTransform()
     painter.save()
     painter.setRenderHint(QPainter.Antialiasing, False)
