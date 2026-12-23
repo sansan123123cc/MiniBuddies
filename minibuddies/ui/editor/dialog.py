@@ -15,6 +15,7 @@ from minibuddies.ui.pack_group import ask_group
 from minibuddies.authoring.project import IMAGE_LIMIT, Project, load_legacy
 from minibuddies.ui.editor.effects import EffectPanel
 from minibuddies.ui.editor.frames import CharacterFrames
+from minibuddies.ui.editor.pixel_dot import DotMaker
 from minibuddies.ui.editor.lines import LinesPanel
 from minibuddies.ui.editor.rigging import RigPanel
 from minibuddies.ui.editor.rules import RuleList
@@ -54,6 +55,7 @@ class PackEditor(QDialog):
         self.status.setTextFormat(Qt.PlainText)
         self.tabs = QTabWidget()
         self.frames = CharacterFrames(self)
+        self.dot = DotMaker(self)
         self.rig = RigPanel(self)
         self.rules = RuleList(self)
         self.skins = SkinPanel(self)
@@ -74,6 +76,7 @@ class PackEditor(QDialog):
         layout.addWidget(self.status)
         self.tabs.addTab(self.info_page(), "팩 정보")
         self.tabs.addTab(self.frames, "캐릭터 프레임")
+        self.tabs.addTab(self.dot, "도트 만들기")
         self.tabs.addTab(self.rig, "리깅")
         self.tabs.addTab(self.lines, "대사")
         self.tabs.addTab(self.rules, "트리거 · 조건 · 액션")
@@ -135,6 +138,7 @@ class PackEditor(QDialog):
             if index < 0:
                 self.target.setEditText(project.target)
         self.tabs.setTabVisible(self.tabs.indexOf(self.frames), project.kind == "character")
+        self.tabs.setTabVisible(self.tabs.indexOf(self.dot), project.kind == "character")
         self.tabs.setTabVisible(self.tabs.indexOf(self.rig), project.kind == "character")
         self.tabs.setTabVisible(self.tabs.indexOf(self.lines), project.kind == "character")
         self.lines.set_lines(project.lines)

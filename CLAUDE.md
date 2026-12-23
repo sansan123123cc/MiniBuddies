@@ -9,6 +9,16 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2026-12-24 · 제작 에디터 '도트 만들기' (pixelbanana, MIT)
+
+- 원본: https://github.com/pkid9212/pixelbanana-skills (나노바나나로 정확한 칸 수 도트 그림 만드는 스킬). `vendor/pixelbanana/` 에 그대로 가져옴(LICENSE·UPSTREAM_COMMIT·README_MINIBUDDIES.md). 바꾼 곳은 `anim.py` 의 `WORK` 한 줄(환경 변수 `PIXELBANANA_ANIM_WORK`).
+- 반자동: 펫이 체커보드 캔버스+프롬프트를 만들고, 사용자가 Gemini 에 붙여 넣어 받은 그림을 넣으면 칸마다 읽어서 캐릭터 프레임(256×256, 정수배 확대, 같은 바닥선)으로 넣음. Gemini 자동 조작은 안 함(화면 바뀌면 깨지고 약관상 애매).
+- 코드: `minibuddies/authoring/pixel_dot.py`(명령·결과 위치·프레임 변환), `minibuddies/ui/editor/pixel_dot.py`('도트 만들기' 탭, 캐릭터 팩에서만 보임). 도구는 numpy·pillow·scipy 가 필요해서 펫 본체에 넣지 않고 따로 된 파이썬(`python.exe`, 창 없이)으로 실행. 부품이 없으면 탭의 [부품 설치] 가 `pip install --user` (사용량 창 pywebview 와 같은 방식).
+- 작업 파일: `%APPDATA%\DesktopPet\pixelbanana`. 칸이 어긋난 그림은 원본 규칙대로 거절(REJECTED) → 같은 캔버스 다시 보내기.
+- 동작 → 프레임 번호: 걷기 8장 → 300–307(+1·2·3), 달리기 4장 → 308–311(+8·9), 점프 → 10·5·6, 대기 → 0, 공격 → 400–403.
+- 테스트 `tests/test_pixel_dot.py`: Gemini 대신 캔버스 설명대로 그린 그림으로 한 장 → 걷기 8장 → 프레임 넣기, 칸 크기 다른 그림 거절. 실제 Gemini 그림으로는 아직 안 해 봄.
+- 이미지 작업 규칙(ChatGPT)은 Claude 가 그림을 만들 때 얘기고, 이 기능은 사용자가 직접 Gemini 를 씀.
+
 ## 2026-12-22 · 표정·세부 리깅 (MiniBuddies PR #10, ttn218 — pet 에 옮겨 넣고 PR 닫음)
 
 - 제작 에디터 → 리깅 → 표정·세부 리깅: 파라미터·동작 트랙, 메시 변형(격자점), 부분 표정(눈 주변만 교체), 마스크, 물리(가속도·착지 반응, 꼬리 마디 따라가기), 실시간 출력 256/512/1024px·CPU/OpenGL(실패 시 CPU).
