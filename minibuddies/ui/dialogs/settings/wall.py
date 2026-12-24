@@ -158,8 +158,9 @@ class WallpaperTab:
         wc = app.wcfg()
         pbox = QGroupBox("재생"); pf = QVBoxLayout(pbox)
         for key, lab in (("mouse", "바탕화면 클릭·마우스를 웹 배경에 넘겨주기"), ("pause_fullscreen", "게임·전체화면 창이 있으면 그 모니터 배경 멈추기"),
+                         ("pause_covered", "최대화한 창에 가려지면 그 모니터 배경 멈추기 (가벼워짐)"),
                          ("pause_battery", "노트북 배터리로 쓸 때 멈추기")):
-            cb = QCheckBox(lab); cb.setChecked(bool(wc.get(key))); cb.toggled.connect(lambda on, k=key: self.wall_cfg(k, on)); pf.addWidget(cb)
+            cb = QCheckBox(lab); cb.setChecked(bool(wc.get(key, key == "pause_covered"))); cb.toggled.connect(lambda on, k=key: self.wall_cfg(k, on)); pf.addWidget(cb)
         v.addWidget(pbox)
         rbox = QGroupBox("자동 바꾸기"); rf = QHBoxLayout(rbox)
         rot = QCheckBox("정해진 시간마다 다른 배경으로"); rot.setChecked(bool(wc.get("rotate"))); rot.toggled.connect(lambda on: self.wall_cfg("rotate", on))

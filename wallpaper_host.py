@@ -294,13 +294,17 @@ WE_SHIM = r"""
  window.wallpaperRegisterMediaTimelineListener=function(){};
  window.__mbProps=function(p){try{var l=window.wallpaperPropertyListener;if(l&&l.applyUserProperties)l.applyUserProperties(p);
    if(l&&l.applyGeneralProperties)l.applyGeneralProperties({fps:60});}catch(e){console.log(e)}};
- window.__mbPause=function(on){try{var l=window.wallpaperPropertyListener;if(l&&l.setPaused)l.setPaused(on);}catch(e){}
-   document.querySelectorAll('video,audio').forEach(function(v){on?v.pause():v.play().catch(function(){})})};
+ var rAF=window.requestAnimationFrame.bind(window),held=[];window.__mbHold=false;
+ window.requestAnimationFrame=function(cb){if(window.__mbHold){held.push(cb);return held.length}return rAF(cb)};   // 멈춤 동안은 그리기 반복을 붙잡아 둠
+ window.__mbPause=function(on){window.__mbHold=!!on;try{var l=window.wallpaperPropertyListener;if(l&&l.setPaused)l.setPaused(on);}catch(e){}
+   document.querySelectorAll('video,audio').forEach(function(v){on?v.pause():v.play().catch(function(){})});
+   try{document.getAnimations().forEach(function(a){on?a.pause():a.play()})}catch(e){}
+   if(!on){var q=held;held=[];q.forEach(function(cb){rAF(cb)})}};
  window.__mbVolume=function(v){document.querySelectorAll('video,audio').forEach(function(m){m.volume=v/100;m.muted=v<=0})};
  window.__mbMouse=function(type,x,y,btn){var r=window.devicePixelRatio||1;x=x/r;y=y/r;
    var el=document.elementFromPoint(x,y)||document.body;var o={clientX:x,clientY:y,screenX:x,screenY:y,bubbles:true,cancelable:true,button:btn||0,buttons:type=='mousedown'?1:0,view:window};
    try{el.dispatchEvent(new MouseEvent(type,o));if(type=='mousedown'||type=='mouseup'||type=='mousemove')el.dispatchEvent(new PointerEvent(type.replace('mouse','pointer'),o));}catch(e){}};
- setInterval(function(){if(!window.__mbAudio.length)return;var a=new Array(128).fill(0);window.__mbAudio.forEach(function(cb){try{cb(a)}catch(e){}})},33);
+ setInterval(function(){if(!window.__mbAudio.length||window.__mbHold)return;var a=new Array(128).fill(0);window.__mbAudio.forEach(function(cb){try{cb(a)}catch(e){}})},33);
 })();
 """
 
@@ -452,6 +456,12 @@ class Host:
                     break
                 time.sleep(0.1)
             slot["ready"].set()
+            if self.wins.get(mon) is not slot:          # 늦게 뜬 창: 이미 버리고 새로 만든 뒤면 닫음 (안 닫으면 숨은 채로 계속 그림)
+                log(f"window {mon} 늦게 뜬 창 닫음")
+                try:
+                    w.destroy()
+                except Exception:
+                    pass
         w.events.shown += lambda: threading.Thread(target=shown, daemon=True).start()
         w.events.loaded += lambda: threading.Thread(target=self.after_load, args=(mon, w), daemon=True).start()
         return slot

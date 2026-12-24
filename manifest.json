@@ -1,6 +1,6 @@
 {
-"build": 29967413,
-"version": "26.12.24.0153",
+"build": 29968951,
+"version": "26.12.25.0331",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -24988,7 +24988,7 @@
 "minibuddies/controllers/roster.py": "a5112f9eaba2185c835125b3bdb5c1562d893e1218ee165237f0cfd46d6fb4d1",
 "minibuddies/controllers/sprites.py": "60f854eada17934f07017143ca137f82e5ffd0f9624798c8d52eaf4b9c0589ec",
 "minibuddies/controllers/usage.py": "9564e136e4d724ea95d98379fb0aafa924f62398a00a74adc7c14ad057e25f63",
-"minibuddies/controllers/wallpaper.py": "8b22f5ea6f7af8c5a75e9513eabe9a7d45294d8ba856bb9fa8db473133219522",
+"minibuddies/controllers/wallpaper.py": "5595dc8e86c87b61b2b9122bc36fd8b6ad6c52c8fcbf895f14e4b79ddf947018",
 "minibuddies/controllers/widgets.py": "fd5da3fe991cec5f067739a80d50bdc3ec2b0fc1f8307f37bf4e9c5c1c4eaef0",
 "minibuddies/controllers/windows.py": "6ee12867714489385d7d68c1e068b7e36520b65bbab9d742bc4a58c06f1751f4",
 "minibuddies/desktop.py": "120e09dc42fcea13e8dc89d188bb9a7481bf518b43bc823028467bb6037247c6",
@@ -25032,7 +25032,7 @@
 "minibuddies/ui/dialogs/settings/integrations.py": "85f1382b5953b6bc19b3870b1d6322851cfe264a4b65c48533ef3a82f5d87f80",
 "minibuddies/ui/dialogs/settings/market.py": "266e0846b6138699b70eafcf0bc804b07f0de0e2569fe82f1c11e3c3f616ed34",
 "minibuddies/ui/dialogs/settings/packs.py": "77246fedc4ec27252367b9e49833afaea6e6fdfe34acd8a65199bde258ab6b96",
-"minibuddies/ui/dialogs/settings/wall.py": "7c8054acbe2266d07693b1d124c9b5735c08ed4e24ecab8d4542513b19fba1ee",
+"minibuddies/ui/dialogs/settings/wall.py": "83473a41ddef9e1a08ab0443d1a7ee8b64246803057b1893be80513f931e4ba0",
 "minibuddies/ui/dialogs/settings/widgets_tab.py": "90d6ae1d13230fa7191629cd199f63ad9528fa79a247b53406c4d066616efe5f",
 "minibuddies/ui/editor/__init__.py": "5af461e795d3e6d8a9316236cad41021769ae72615d7202f86333768e9f90b3c",
 "minibuddies/ui/editor/behavior_keys.py": "49aef9c77775e4514307f5b9c21f847fe667079587a28e13f2a3e4e759dbe2ee",
@@ -25072,7 +25072,7 @@
 "minibuddies/updates.py": "8c0e57ae1c027a2d1ebf92e2608cfcd98fc3c93b1a053644fa88a75a0ade53db",
 "minibuddies/wallpaper/__init__.py": "bef6e10502acd114c45c79618303b9c340b85b3c7538d8db066ff6f35b3f6846",
 "minibuddies/wallpaper/cloud.py": "6e98f43e0a8ae56319841f8d4159f4d63202167feb733f78e665a5c367d57948",
-"minibuddies/wallpaper/desktop_win.py": "bfb559a2a361e35bc619e135e4c48e1434fba1c871cf785c878f6d56cd1e12d3",
+"minibuddies/wallpaper/desktop_win.py": "4e1ae6b5768dc651526d574562fe89300a018b6afc80037b4ba834958edc934d",
 "minibuddies/wallpaper/library.py": "c651f84f0765a7ff4ef8d0a3ab6717298a447f204712970a9b6dfb80b0727651",
 "minibuddies/wallpaper/scene_player.html": "9f8b2b6a2016b19bcb6c48d72614083ad26b24d0d54e127bfc1cdd87f4c54efd",
 "minibuddies/widgets/__init__.py": "79a601c2f31d11a2fda834aa6ef72deb612246b55f6ab5448f38514f2e74c770",
@@ -25146,6 +25146,6 @@
 "vendor/pixelbanana/pixelbanana/lab/tools/gemini_import.py": "cc826ec51f1e0c5ccfcddb9050d2b01875a087db194d7c4b397120b976762b3f",
 "vendor/pixelbanana/pixelbanana/lab/tools/gemini_pixel.py": "3250fa3e28d2ebd2c9016b5d892baec449fc5dcb74d6287f13d8835a98e0a405",
 "vendor/pixelbanana/pixelbanana/lab/tools/tile512.py": "76d2eec471ee1e0dc01c03008e608deaa972c6b49be5aa34a5fb2c3e9c7ce0b8",
-"wallpaper_host.py": "152a4e06e90839747d397c1eeccb4e3ef60342ef3745c2a1c1764972e5eeb700"
+"wallpaper_host.py": "f7bf6e64abbc7e807d2ee8a4253a24f7da6151ff78b0c80d5e8d887a623fdaed"
 }
 }

@@ -5,7 +5,7 @@
   "mon": {모니터 이름: 항목 id}, "span": 항목 id,
   "fit": {id: "cover"}, "vol": {id: 0~100}, "speed": {id: 1.0}, "props": {id: {키: 값}},
   "mute": {모니터 이름: bool},  (장면 배경은 미리보기 그림 — 월페이퍼 엔진은 안 씀)
-  "pause_fullscreen": True, "pause_battery": True, "mouse": True,
+  "pause_fullscreen": True, "pause_covered": True, "pause_battery": True, "mouse": True,
   "rotate": False, "rotate_min": 60, "match": True, "folders": [...] }
 """
 
@@ -34,7 +34,7 @@ class WallpaperController:
     def wcfg(self):
         w = self.cfg.setdefault("wallpaper", {})
         for k, v in (("on", False), ("mode", "each"), ("mon", {}), ("fit", {}), ("vol", {}), ("speed", {}), ("props", {}),
-                     ("mute", {}), ("mvol", {}), ("pause_fullscreen", True), ("pause_battery", True), ("mouse", True),
+                     ("mute", {}), ("mvol", {}), ("pause_fullscreen", True), ("pause_covered", True), ("pause_battery", True), ("mouse", True),
                      ("rotate", False), ("rotate_min", 60), ("match", True), ("folders", [])):
             w.setdefault(k, v)
         if not w.get("folders_v2"):                  # 예전엔 받은 배경 폴더를 알아서 찾았음 → 그 폴더를 '더한 폴더'로 한 번만 옮겨 둠
@@ -392,13 +392,15 @@ class WallpaperController:
         w["mute"][mon] = bool(on); self.save_cfg()
         self.wall_send(cmd="volume", mon=mon, value=0 if on else self.wall_vol(mon))
 
-    # ── 2초마다: 게임·전체화면이면 그 모니터만 멈춤, 배터리면 멈춤 ──
+    # ── 2초마다: 게임·전체화면·최대화한 창에 가려졌으면 그 모니터만 멈춤, 배터리면 멈춤 ──
     def wall_poll(self):
         w = self.wcfg()
         p = getattr(self, "wall_proc", None)
         if not w.get("on") or p is None or p.poll() is not None or getattr(self, "wall_paused", False):
             return
         full = dw.fullscreen_monitors() if w.get("pause_fullscreen") else set()
+        if w.get("pause_covered", True):
+            full = full | dw.covered_monitors()      # 최대화한 창 뒤에 가려진 모니터도 멈춤 (안 보이는데 계속 그리면 다른 프로그램까지 느려짐)
         batt = w.get("pause_battery") and dw.on_battery()
         state = (frozenset(full), bool(batt))
         if state == getattr(self, "wall_state", None):

@@ -176,6 +176,39 @@ def fullscreen_monitors():
     return out
 
 
+
+def covered_monitors():
+    """최대화된 창이 꽉 채우고 있는 모니터 이름들 (그 모니터 배경은 안 보이니 멈춰도 됨). 최소화·숨김·다른 가상 데스크톱 창은 뺌"""
+    if not WIN:
+        return set()
+    mons = monitors()
+    out = set()
+    dwm = getattr(ctypes.windll, "dwmapi", None)
+    ENUM = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+    def cb(h, lp):
+        if not user32.IsWindowVisible(h) or user32.IsIconic(h) or not user32.IsZoomed(h):
+            return True
+        if dwm is not None:
+            cloaked = ctypes.c_int(0)
+            try:
+                if dwm.DwmGetWindowAttribute(h, 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked)) == 0 and cloaked.value:
+                    return True                          # DWMWA_CLOAKED: 다른 가상 데스크톱 등
+            except Exception:
+                pass
+        r = RECT(); user32.GetWindowRect(h, ctypes.byref(r))
+        cx, cy = (r.left + r.right) // 2, (r.top + r.bottom) // 2
+        for m in mons:
+            l, t, rr, b = m["rect"]
+            if l <= cx < rr and t <= cy < b:
+                out.add(m["name"])
+        return True
+    try:
+        user32.EnumWindows(ENUM(cb), 0)
+    except Exception:
+        return set()
+    return out
+
 def on_battery():
     if not WIN:
         return False
