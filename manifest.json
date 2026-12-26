@@ -1,6 +1,6 @@
 {
-"build": 29971306,
-"version": "26.12.26.1846",
+"build": 29971307,
+"version": "26.12.26.1847",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -25062,7 +25062,7 @@
 "minibuddies/ui/editor/steps.py": "d863db2ade794708b186af7feb4066e8d7bf73d465872d68e6e0dfff8cdaa75a",
 "minibuddies/ui/editor/tracks.py": "1d7b3c292af9a1beb6f862b8da78bde08cacce3a18c396a40558dddc5d2f0357",
 "minibuddies/ui/editor/widgets.py": "abd93e69e327615353edbc5ae1611c91af434c7fab98bc1cc8b7f8e01aa95cd4",
-"minibuddies/ui/menus.py": "5a9521e110a6d4cc3da7356c24974ceaf2d3769f4c64cb65cbbe50724e6b0601",
+"minibuddies/ui/menus.py": "5de255dbf0dda5b730f33f9f35fbca6f380d02f29b42e989e06aa75c681c6fe8",
 "minibuddies/ui/pack_dialogs.py": "33f71e83292de4049b91be9d764570b89d80053a24ddb21e237bc35a24740d05",
 "minibuddies/ui/pack_group.py": "080b6ca066e9ab4b86fb6eb22703e1d7a9788d8ef3f358fe9b0c1334ba77b8d0",
 "minibuddies/ui/picker.py": "a23c570b02907ff9b1a56b35c1b60c3063bb2710b167f17c54f9541df202e10a",

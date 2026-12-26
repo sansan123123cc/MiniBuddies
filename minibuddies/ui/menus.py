@@ -270,6 +270,7 @@ class AppMenus:
         top.addAction("캐릭터 고르기 (받기·지우기)…", self.open_char_picker)
         top.addAction("환경설정…", self.open_settings)
         top.addSeparator()                  # 환경설정 바로 아래 '종료'를 잘못 누르지 않게
+        top.addAction("다시 시작", self.restart_self)
         top.addAction("종료", self.qapp.quit)
         def _menus(mn, seen, par=None, act=None):
             if any(mn is s[0] for s in seen):
@@ -370,6 +371,7 @@ class AppMenus:
             tm.addAction("Claude 이력 관리…", self.open_claude_history)
             tm.addAction("사용량 보기", self.open_usage)
             tm.addSeparator()
+            tm.addAction("다시 시작", self.restart_self)
             tm.addAction("종료", self.qapp.quit)
             self.tray_menu = tm
             self.tray.setContextMenu(tm)
