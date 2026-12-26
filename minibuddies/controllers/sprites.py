@@ -6,8 +6,11 @@ from PyQt5.QtGui import QPixmap
 from minibuddies.catalog import FALLBACK
 
 
-PIX_BUDGET = 64 * 1024 * 1024         # 원본 그림 보관 한도 — 줄인 그림만 있으면 되니 작게
-SPIX_BUDGET = 640 * 1024 * 1024       # 화면 크기 그림 보관 한도 — 대기·동작 한 바퀴가 다 들어가야 안 버벅임
+PIX_BUDGET = 24 * 1024 * 1024         # 원본 그림 보관 한도 — 굴러갈 때(회전)만 씀. 줄인 그림은 원본을 안 남기고 만듦
+PIX_COUNT = 48
+SPIX_BASE = 192 * 1024 * 1024         # 화면 크기 그림 보관 한도 (작은 캐릭터들)
+SPIX_PER_BIG = 160 * 1024 * 1024      # 큰 그림 캐릭터(LD·제미니판, 칸 512 이상) 한 명마다 더 — 대기·동작 한 바퀴가 다 들어가야 안 버벅임
+SPIX_BUDGET = 640 * 1024 * 1024       # 최대 (예전엔 늘 이만큼까지 찼음 → 오래 켜 두면 메모리가 계속 늘어 보임)
 
 
 def _bytes(cache):
@@ -22,6 +25,31 @@ def _bytes(cache):
 
 
 class SpriteCache:
+    def spix_budget(self):
+        """지금 화면에 있는 캐릭터에 맞춘 보관 한도"""
+        big = set()
+        for b in list(getattr(self, "buddies", []) or []):
+            c = getattr(b, "char", None)
+            try:
+                if int((self.chars.get(c) or {}).get("cell") or 0) >= 512:
+                    big.add(c)
+            except Exception:
+                pass
+        return min(SPIX_BUDGET, SPIX_BASE + SPIX_PER_BIG * len(big))
+
+    def _trim_spix(self, room=0):
+        """보관(_spix)과 미리 읽어 둔 것(_pre)을 합쳐 한도 안으로 — 오래된 미리 읽기부터 버림"""
+        budget = self.spix_budget() - room
+        pre = getattr(self, "_pre", None)
+        total = _bytes(self._spix) + (sum(im.width() * im.height() * 4 for im in list(pre.values())) if pre else 0)
+        while total > budget and pre:
+            _, im = pre.popitem(last=False)
+            total -= im.width() * im.height() * 4
+        while self._spix and (len(self._spix) > 1500 or (len(self._spix) > 8 and total > budget)):
+            old, pm = self._spix.popitem(last=False)
+            getattr(self, "_soff", {}).pop(old, None)
+            total -= pm.width() * pm.height() * 4
+
     def resolve(self, char, f):
         """그림이 없는 프레임은 FALLBACK 을 따라가며 있는 그림으로 (아직 덜 그린 모습도 안 깨지게)"""
         if f in self.plugins.sprites:
@@ -76,17 +104,19 @@ class SpriteCache:
         """frames 를 화면 크기로 미리 줄여 둠 — 보관 한도 안에서만, 뒤 일꾼이 천천히"""
         import threading, queue
         if not hasattr(self, "_pre"):
-            self._pre, self._pre_q, self._pre_set = {}, queue.Queue(), set()
+            from collections import OrderedDict
+            self._pre, self._pre_q, self._pre_set = OrderedDict(), queue.Queue(), set()
             threading.Thread(target=self._pre_worker, daemon=True).start()
         px = max(1, int(round(S * dpr)))
-        room = SPIX_BUDGET - _bytes(self._spix) - sum(im.width() * im.height() * 4 for im in list(self._pre.values()))
+        budget = self.spix_budget()
+        room = budget - _bytes(self._spix) - sum(im.width() * im.height() * 4 for im in list(self._pre.values()))
         for f in dict.fromkeys(frames):
             key = (char, f, S, face, dpr)
             if key in self._spix or key in self._pre or key in self._pre_set:
                 continue
             rc = self._crop_rect(char, f, px, face)
             room -= (rc[2] * rc[3] if rc else px * px) * 4
-            if room < SPIX_BUDGET * 0.1 or len(self._pre_set) + len(self._pre) > 400:   # 한도를 넘겨 가며 미리 읽지 않음
+            if room < budget * 0.1 or len(self._pre_set) + len(self._pre) > 240:   # 한도를 넘겨 가며 미리 읽지 않음
                 break
             try:
                 path = self._frame_path(char, f)
@@ -130,10 +160,8 @@ class SpriteCache:
             return pm
         if not hasattr(self, "_soff"):
             self._soff = {}
-        while len(self._spix) > 1500 or (len(self._spix) > 8 and _bytes(self._spix) > SPIX_BUDGET):   # 큰 그림은 장수 대신 용량으로
-            old, _ = self._spix.popitem(last=False)
-            self._soff.pop(old, None)
         px = max(1, int(round(S * dpr)))
+        self._trim_spix(px * px * 4)                # 큰 그림은 장수 대신 용량으로 (미리 읽어 둔 것까지 합쳐서)
         rc = self._crop_rect(char, f, px, face)
         pre = getattr(self, "_pre", None)
         img = pre.pop(key, None) if pre is not None else None
@@ -141,7 +169,9 @@ class SpriteCache:
             pm = QPixmap.fromImage(img)
         else:
             from PyQt5.QtGui import QTransform
-            src = self.pix(f, char)
+            src = self._pix.get((char, f))
+            if src is None:                         # 원본은 보관하지 않고 읽어서 줄이고 버림 (원본까지 들고 있으면 메모리 두 배)
+                src = QPixmap(self._frame_path(char, f))
             pm = src.scaled(px, px, Qt.IgnoreAspectRatio, self._sprite_filter(char, f))
             if face < 0:
                 pm = pm.transformed(QTransform().scale(-1, 1))
@@ -159,7 +189,7 @@ class SpriteCache:
         key = (char, f)
         pm = self._pix.get(key)
         if pm is None:
-            while len(self._pix) > 400 or (len(self._pix) > 8 and _bytes(self._pix) > PIX_BUDGET):
+            while len(self._pix) > PIX_COUNT or (len(self._pix) > 8 and _bytes(self._pix) > PIX_BUDGET):
                 self._pix.popitem(last=False)
             frame = self.resolve(char, f)
             sprite = self.plugins.sprites.get(frame)

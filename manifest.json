@@ -1,10 +1,10 @@
 {
-"build": 29968951,
-"version": "26.12.25.0331",
+"build": 29971293,
+"version": "26.12.26.1833",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
-"CLAUDE.md": "40bfd646aa0a38edb51503c35f43a59d94a402c43996a8618daa8ab3f1895f41",
+"CLAUDE.md": "f4fa79df12fad391f5733b9598ce0d88b632ad1678591c94902ce1885b78d6eb",
 "CREDITS_MMD.txt": "138f72c972d5bc38ec2e057fb3929a4451a7be9217cbc2fb2cfeb4178f3ed3b2",
 "Claude_연결_가이드.txt": "d701392c55115c0f64ac92f2b35a687b0c3f91321b53ebd97f4412dbc1c46e17",
 "GitHub_업데이트_가이드.txt": "6bcb0cc0fe5e7e70177ca0d62a45014fa9b8c8204e7b515f496f69356aad102d",
@@ -24986,7 +24986,7 @@
 "minibuddies/controllers/music.py": "48eeea88e1f6b7aa828a0e3172303a6b8751738763a09ae7ac38e3db12b1572e",
 "minibuddies/controllers/outfits.py": "e6c5aa06dbaa9c96467ee381f1c0a7c0bf75e27ec25f850efa986b5989a031c3",
 "minibuddies/controllers/roster.py": "a5112f9eaba2185c835125b3bdb5c1562d893e1218ee165237f0cfd46d6fb4d1",
-"minibuddies/controllers/sprites.py": "60f854eada17934f07017143ca137f82e5ffd0f9624798c8d52eaf4b9c0589ec",
+"minibuddies/controllers/sprites.py": "986e7a04b489dc2c3760d7199deb0b878b6dbe8ef138159dc73c088433ad001a",
 "minibuddies/controllers/usage.py": "9564e136e4d724ea95d98379fb0aafa924f62398a00a74adc7c14ad057e25f63",
 "minibuddies/controllers/wallpaper.py": "5595dc8e86c87b61b2b9122bc36fd8b6ad6c52c8fcbf895f14e4b79ddf947018",
 "minibuddies/controllers/widgets.py": "fd5da3fe991cec5f067739a80d50bdc3ec2b0fc1f8307f37bf4e9c5c1c4eaef0",
