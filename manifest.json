@@ -1,10 +1,10 @@
 {
-"build": 29971293,
-"version": "26.12.26.1833",
+"build": 29971306,
+"version": "26.12.26.1846",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
-"CLAUDE.md": "f4fa79df12fad391f5733b9598ce0d88b632ad1678591c94902ce1885b78d6eb",
+"CLAUDE.md": "a5d625dc2eb6f2c68ba67aa75903a8cfffee7104c162f287172806f500d7a841",
 "CREDITS_MMD.txt": "138f72c972d5bc38ec2e057fb3929a4451a7be9217cbc2fb2cfeb4178f3ed3b2",
 "Claude_연결_가이드.txt": "d701392c55115c0f64ac92f2b35a687b0c3f91321b53ebd97f4412dbc1c46e17",
 "GitHub_업데이트_가이드.txt": "6bcb0cc0fe5e7e70177ca0d62a45014fa9b8c8204e7b515f496f69356aad102d",
@@ -24889,7 +24889,7 @@
 "chars/yuni/meta_event.json": "0367eb18e5c05239b9119a53f11436c2b1bd468a511ca3e05df4c62ce2955750",
 "chars/yuni/meta_weather.json": "6510ecba2ec9d389cebae5216749562c5250b6e9b4f6047214ca7b62e950b20d",
 "chars/yuni/name.txt": "7edc5e252a02a54bab75d022623560c12bd3bdad98326ac5c16052b650a1f66e",
-"claude_usage.py": "3ee3a1ee4a5b3720cde867e7d4328de05d6a63883c98089bf20a43110775fa78",
+"claude_usage.py": "608b8720e0a3befe4b3f02493489a3596131f9f7996c069cb7fbabb89aafd768",
 "devkit/EVENT_README.md": "169acda0db1515d9d0d5f1b65c03ad029fc751cffd8288967688bf82b7656786",
 "devkit/PLUGIN_README.md": "424248641149dab8f5589d9682a4611a7e7510a3aa170e505c4f49ad2a0f7138",
 "devkit/README.md": "0d784dc4f56588d2febf20d5d5eb94d43e9275315d7acbd9382e92f7310e4a76",

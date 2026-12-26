@@ -47,6 +47,7 @@ RESET = re.compile(r"(초기화|reset)", re.I)
 WEEK = re.compile(r"^(주간\s*한도|이번\s*주|weekly(\s*limits?)?|this\s*week)\s*$", re.I)
 WORD = re.compile(r"[가-힣A-Za-z]")
 DIGIT = re.compile(r"\d")
+GUIDE = re.compile(r"(현재|중|분|시간|남음|current|of|left|min|hour)", re.I)   # '현재: 5시간 중 24분' 같은 안내 줄
 NAI_URL = "https://novelai.net/image"
 NAI_HOME = re.compile(r"^https://novelai\.net/", re.I)
 # novelai.net 페이지 안에서만 실행: 그 페이지의 로그인으로 구독 상태를 물어보고 결과만 window.__nai 에 남김
@@ -461,7 +462,7 @@ def parse(text):
     화면 순서: 이름 줄 → (초기화 시각 줄) → (현재: 5시간 중 24분 같은 안내 줄) → 'NN%' 줄.
     '이번 주'/'주간 한도' 제목 아래 줄은 '주간 · ' 를 붙이고, 제목 바로 아래 숫자는 이름이 '주간'"""
     lines = [l.strip() for l in str(text or "").splitlines() if l.strip()]
-    rows, sec = [], ""
+    rows, sec, unknown = [], "", False
     for i, l in enumerate(lines):
         if WEEK.match(l):
             sec = "주간"
@@ -469,7 +470,7 @@ def parse(text):
         m = PCT.match(l)
         if not m:
             continue
-        j, reset, label = i - 1, "", "?"
+        j, reset, label, spare = i - 1, "", "?", ""
         for _ in range(5):                     # 위로 올라가며 초기화 줄·이름 줄 찾기. 아이콘(글자 없는 줄)·숫자 섞인 안내 줄은 건너뜀
             if j < 0 or PCT.match(lines[j]):
                 break
@@ -482,10 +483,23 @@ def parse(text):
             elif WORD.search(t) and not DIGIT.search(t):
                 label = t
                 break
+            elif WORD.search(t) and not RESET.search(t) and not GUIDE.search(t) and not spare:
+                spare = t                      # 숫자 섞인 이름(예: 모델 이름·버전) — 맞는 이름이 없을 때만 씀
             j -= 1
+        if label == "?" and spare:
+            label = spare
+        if label == "?":
+            unknown = True
         if sec and label != "주간" and not label.startswith(("현재", "Current")):
             label = sec + " · " + label
         rows.append({"label": label[:28], "pct": max(0, min(100, int(m.group(1)))), "reset": reset[:40]})
+    if unknown:                                 # 이름을 못 찾은 칸이 있으면 화면 글자를 남겨 둠 (화면이 또 바뀌면 이걸 보고 고침)
+        try:
+            os.makedirs(DATA, exist_ok=True)
+            with open(os.path.join(DATA, "last_usage_unknown.txt"), "w", encoding="utf-8") as f:
+                f.write("\n".join(lines))
+        except Exception:
+            pass
     return rows
 
 
