@@ -30,8 +30,7 @@ class WidgetController:
                 self.widget_open(it)
         self.widget_t = QTimer(timeout=self.widgets_tick); self.widget_t.start(1000)
         self.widget_saver = QTimer(singleShot=True, timeout=self.save_cfg)
-        if w.get("hotkey", True):
-            self.widget_hotkey()
+        self.widget_hotkey(lock_key=w.get("hotkey", True))        # Ctrl+Alt+G(게임 모드)는 늘, Ctrl+Alt+W 는 설정 따라
 
     def widgets_tick(self):
         for win in list(getattr(self, "widget_wins", {}).values()):
@@ -116,22 +115,25 @@ class WidgetController:
         return lock
 
     # ── Ctrl+Alt+W ──
-    def widget_hotkey(self):
+    def widget_hotkey(self, lock_key=True):
         try:
             import ctypes
             from ctypes import wintypes
             from PyQt5.QtCore import QAbstractNativeEventFilter
             MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, WM_HOTKEY, HK = 0x1, 0x2, 0x4000, 0x0312, 0x5711
-            if not ctypes.windll.user32.RegisterHotKey(None, HK, MOD_ALT | MOD_CONTROL | MOD_NOREPEAT, ord("W")):
-                return False
             app = self
+            keys = {HK: lambda: app.widgets_lock_all(), HK + 1: lambda: app.game_toggle()}     # Ctrl+Alt+W 위젯 잠금 · Ctrl+Alt+G 게임 모드
+            ok = [k for k, ch in (((HK, "W"),) if lock_key else ()) + ((HK + 1, "G"),)
+                  if ctypes.windll.user32.RegisterHotKey(None, k, MOD_ALT | MOD_CONTROL | MOD_NOREPEAT, ord(ch))]
+            if not ok:
+                return False
 
             class F(QAbstractNativeEventFilter):
                 def nativeEventFilter(self, etype, msg):
                     try:
                         m = wintypes.MSG.from_address(int(msg))
-                        if m.message == WM_HOTKEY and m.wParam == HK:
-                            QTimer.singleShot(0, app.widgets_lock_all)
+                        if m.message == WM_HOTKEY and m.wParam in keys:
+                            QTimer.singleShot(0, keys[m.wParam])
                             return True, 0
                     except Exception:
                         pass

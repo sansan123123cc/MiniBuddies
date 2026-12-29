@@ -218,6 +218,14 @@ class IntegrationTabs:
         return w
 
     # 업데이트: GitHub 에서 새 버전 자동으로 받기
+    def show_whatsnew(self):
+        from PyQt5.QtWidgets import QDialog, QPlainTextEdit, QVBoxLayout
+        from minibuddies.whatsnew import full_text, load_notes
+        d = QDialog(self); d.setWindowTitle("바뀐 것"); d.resize(520, 420)
+        t = QPlainTextEdit(full_text(load_notes())); t.setReadOnly(True)
+        lay = QVBoxLayout(d); lay.addWidget(t)
+        d.exec_()
+
     def tab_update(self):
         from PyQt5.QtWidgets import QLineEdit
         w = QWidget(); f = QFormLayout(w)
@@ -242,6 +250,9 @@ class IntegrationTabs:
         bt.clicked.connect(go)
         f.addRow("", bt)
         f.addRow("", self.upd_lbl)
+        bw = QPushButton("바뀐 것 보기 (업데이트 소식)")
+        bw.clicked.connect(self.show_whatsnew)
+        f.addRow("", bw)
         bc = QPushButton("캐릭터 고르기 (쓰는 캐릭터만 받기·안 쓰는 캐릭터 지우기)…")
         bc.clicked.connect(self.app.open_char_picker)
         f.addRow("", bc)
@@ -249,7 +260,74 @@ class IntegrationTabs:
                       "업데이트가 끝나면 펫이 잠깐 사라졌다가 다시 켜져요.")
         note.setWordWrap(True)
         f.addRow("", note)
+        hb = QHBoxLayout()
+        for lab, fn in (("문제 보기…", self.show_problems), ("설정 되돌리기…", self.show_cfg_restore)):
+            b = QPushButton(lab); b.clicked.connect(fn); hb.addWidget(b)
+        hb.addStretch(1)
+        f.addRow("문제 해결:", hb)
         return w
+
+    def show_problems(self):
+        """최근 로그에서 문제만 골라 사람 말로 + 진단 묶음 만들기"""
+        from PyQt5.QtWidgets import QDialog, QListWidget, QListWidgetItem, QVBoxLayout
+        from minibuddies.controllers.care import problems
+        d = QDialog(self); d.setWindowTitle("문제 보기"); d.resize(720, 460)
+        lay = QVBoxLayout(d)
+        rows = problems()
+        lay.addWidget(QLabel("최근 기록에서 문제로 보이는 것 (새것부터)" if rows else "최근 기록에 문제가 안 보여요 🎉"))
+        lst = QListWidget(); lst.setWordWrap(True)
+        for name, line, hint in rows:
+            it = QListWidgetItem((f"💡 {hint}\n" if hint else "") + f"{line}   [{name}]")
+            lst.addItem(it)
+        lay.addWidget(lst, 1)
+        tip = QLabel("고치기 어려우면 [진단 묶음 만들기] → 생긴 zip 을 Claude 에게 주세요. 토큰·키는 *** 로 가려져요.")
+        tip.setWordWrap(True); lay.addWidget(tip)
+        hb = QHBoxLayout(); lay.addLayout(hb)
+        mk = QPushButton("진단 묶음 만들기 (다운로드 폴더)"); hb.addWidget(mk); hb.addStretch(1)
+        res = QLabel(""); res.setWordWrap(True); lay.addWidget(res)
+
+        def make():
+            try:
+                path = self.app.diag_bundle()
+            except Exception as e:
+                res.setText(f"못 만들었어요: {e}"); return
+            res.setText(f"만들었어요: {path}")
+            try:
+                import subprocess
+                subprocess.Popen(["explorer", "/select,", path])
+            except Exception:
+                pass
+        mk.clicked.connect(make)
+        d.exec_()
+
+    def show_cfg_restore(self):
+        from PyQt5.QtWidgets import QDialog, QListWidget, QListWidgetItem, QMessageBox, QVBoxLayout
+        items = self.app.cfg_backups()
+        if not items:
+            QMessageBox.information(self, "설정 되돌리기", "아직 백업이 없어요. (하루 한 번, 환경설정을 열 때마다 알아서 남겨요)")
+            return
+        d = QDialog(self); d.setWindowTitle("설정 되돌리기"); d.resize(420, 420)
+        lay = QVBoxLayout(d)
+        lay.addWidget(QLabel("어느 때로 되돌릴까요? (지금 설정도 '되돌리기 전'으로 남겨 둬요)"))
+        lst = QListWidget()
+        for path, lab in items:
+            it = QListWidgetItem(lab); it.setData(Qt.UserRole, path); lst.addItem(it)
+        lst.setCurrentRow(0)
+        lay.addWidget(lst, 1)
+        go = QPushButton("이때로 되돌리고 다시 켜기"); lay.addWidget(go)
+
+        def do():
+            it = lst.currentItem()
+            if not it:
+                return
+            if QMessageBox.question(d, "설정 되돌리기", f"'{it.text()}' 설정으로 바꾸고 펫을 다시 켤까요?") != QMessageBox.Yes:
+                return
+            if self.app.cfg_restore(it.data(Qt.UserRole)):
+                d.accept(); self.close()
+            else:
+                QMessageBox.warning(d, "설정 되돌리기", "그 백업을 못 읽었어요. 다른 걸 골라 주세요.")
+        go.clicked.connect(do); lst.itemDoubleClicked.connect(lambda _i: do())
+        d.exec_()
 
     def save_update_cfg(self):
         uc = upd_load("update.json")

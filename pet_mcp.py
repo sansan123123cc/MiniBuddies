@@ -88,6 +88,11 @@ TOOLS = [
        list={"type": "boolean"}, cancel={"type": "integer"}, app=APP),
      lambda a: {"op": "remind", "text": a.get("text", ""), "time": a.get("time"), "minutes": a.get("minutes"), "who": a.get("who"),
                 "list": a.get("list", False), "cancel": a.get("cancel")}),
+    ("pet_settings", "사용자가 펫 프로그램 설정을 말로 부탁할 때 쓴다 (예: '배경 30fps로', '캐릭터 좀 작게', '말풍선 꺼 줘', '게임 모드'). "
+     "action=find(query 로 찾기, 지금 값·고를 수 있는 값이 나옴) → action=set(key, value) 로 바꾼다. 사용자가 부탁한 것만 바꾸고, 바꾼 뒤엔 무엇을 어떻게 바꿨는지 말해 준다. "
+     "목록에 없는 설정(AI 권한·연결·토큰 등)은 못 바꾸니 action=open(query) 으로 설정 창의 그 칸을 열어 준다.",
+     {**S(action=STR("find / set / open"), query=STR("찾을 말 (find·open)"), key=STR("find 로 받은 key (set)"), value=STR("새 값 (set)"), app=APP), "required": ["action"]},
+     lambda a: {"op": "settings", "action": a["action"], "query": a.get("query"), "key": a.get("key"), "value": a.get("value")}),
     ("pet_alarm", "특별 이벤트 알림을 바로 틀기: morning, lunch, snack, off, night",
      {**S(kind=STR("알림 종류"), app=APP), "required": ["kind"]},
      lambda a: {"op": "alarm", "kind": a["kind"]}),

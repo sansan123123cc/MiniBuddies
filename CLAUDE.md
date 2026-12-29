@@ -9,6 +9,15 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2026-12-30 · UX: 바뀐 것 안내 · 게임 모드 · 문제 보기·진단 · 설정 되돌리기 · 말로 설정
+
+- 바뀐 것: 루트 `whatsnew.json`(사용자 말투, `ver`=올린 시각 yy.mm.dd.HHMM, 새 항목 맨 위) — **눈에 띄는 걸 바꾸면 여기 한 줄 꼭 추가**. `minibuddies/whatsnew.py` 가 켜고 8초 뒤 `cfg.seen_version` 보다 새 항목을 말풍선으로(처음 깐 사람은 안 보여 줌). 환경설정 › 업데이트 › 바뀐 것 보기.
+- 게임 모드: `controllers/gamemode.py` — 메뉴·트레이·Ctrl+Alt+G(`widget_hotkey` 가 W·G 둘 다 등록, G 는 늘). 펫 타이머(`GAME_TIMERS`) 멈춤·펫·말풍선·위젯 숨김·배경 멈춤, 합동 장면은 끝냄. 그동안 `force_say` 는 `game_missed` 에 모았다가 돌아올 때 한 번에. 트레이 클릭 = 돌아오기.
+- 문제 해결(환경설정 › 업데이트): `controllers/care.py` — `problems()` 가 ask.log·wallpaper_host.log·crash.log 에서 문제 줄 + `HINTS` 풀이. 진단 묶음 zip(다운로드 폴더): info·로그·설정(`redact`, 토큰·키 ***)·problems. update.json·토큰 파일은 안 넣음.
+- 설정 백업: `settings_backup/` — day(켤 때 하루 한 번, 14개)·open(환경설정 열 때, 10)·talk(말로 바꾸기 전, 10)·restore(되돌리기 전, 5). 되돌리면 다시 시작.
+- 말로 설정: `controllers/settings_talk.py` `SETTINGS`(보기·편의만 — AI 권한·연결·토큰은 일부러 뺌) + bridge op `settings` + `pet_mcp.py` 도구 `pet_settings`(find/set/open). open 은 설정 창 검색칸에 넣어 그 칸으로.
+- 설정 검색칸은 원래 있었음(`dialog.search_bar`).
+
 ## 2026-12-30 · 다시 시작 때 업데이트 · 배경 fps 제한 · Claude 에러 한국어
 
 - 다시 시작: 메뉴(펫·트레이) '다시 시작' → `distribution.restart_with_update()`. 설치본이면 업데이트 확인(조용히) → 새 버전이면 받고 켜짐(`upd_restarting`), 없거나 실패면 바로 다시 켬, 10초 안에 확인이 안 끝나면 기다리지 않고 켬. 다른 확인이 돌고 있으면 최대 30초 기다림.

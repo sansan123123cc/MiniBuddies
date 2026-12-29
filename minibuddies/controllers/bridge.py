@@ -140,6 +140,8 @@ class CommandBridge:
 
     def force_say(self, b, text, secs=None, raw=False):
         """Claude 가 띄우는 말풍선: secs 가 없으면 사용자가 클릭해서 닫을 때까지 유지"""
+        if getattr(self, "game_keep", None) and self.game_keep(text):     # 게임 모드: 모아 뒀다가 끝날 때 알려 줌
+            return
         if not raw and f"{b.char}@{self.outfit.get(b.char)}" == "dorothy@doro":
             text = doro_only(text)          # 도로롱은 대답도 도로롱 소리만
         elif not raw and b.char == "usagi":
@@ -163,6 +165,8 @@ class CommandBridge:
             for b in self.buddies[:1]:
                 self.force_say(b, "Claude 랑 연결됐어요!", 6)
             return {"ok": True, "app": self.app_name()}
+        if op == "settings":                             # 말로 설정 찾기·바꾸기 (정해 둔 보기·편의 설정만)
+            return self.settings_cmd(d)
         if op == "status":
             scene_list = {SQUAD_NAME.get(sq, sq): [k for _, k in SCENE_MENU.get(sq, [])] for sq in self.scene_sets}
             return {"ok": True, "app": self.app_name(),

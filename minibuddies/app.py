@@ -26,12 +26,15 @@ from minibuddies.catalog import (
 from minibuddies.controllers.activity import ActivityController
 from minibuddies.controllers.assistant import AssistantController
 from minibuddies.controllers.bridge import CommandBridge
+from minibuddies.controllers.care import CareController
 from minibuddies.controllers.distribution import DistributionController
+from minibuddies.controllers.gamemode import GameModeController
 from minibuddies.controllers.groups import GroupController
 from minibuddies.controllers.integrations import ExternalAppsController
 from minibuddies.controllers.music import MusicController
 from minibuddies.controllers.outfits import OutfitController
 from minibuddies.controllers.roster import RosterController
+from minibuddies.controllers.settings_talk import SettingsTalk
 from minibuddies.controllers.sprites import SpriteCache
 from minibuddies.controllers.usage import UsageController
 from minibuddies.controllers.wallpaper import WallpaperController
@@ -43,6 +46,7 @@ from minibuddies.pets import Buddy
 from minibuddies.plugins import PluginLibrary
 from minibuddies.runtime import BASE, CHARS_DIR, ENTRY_SCRIPT, _crash_write
 from minibuddies.ui.menus import AppMenus
+from minibuddies.whatsnew import WhatsNewController
 from minibuddies.catalog.additional_outfits import apply_char_alias
 apply_char_alias()
 
@@ -63,6 +67,10 @@ class App(
     RosterController,
     SpriteCache,
     ExternalAppsController,
+    GameModeController,
+    WhatsNewController,
+    CareController,
+    SettingsTalk,
 ):
     def __init__(self):
         self.qapp = QApplication.instance() or QApplication(sys.argv)   # 처음 고르기 창이 먼저 만들었으면 그걸 씀
@@ -263,6 +271,8 @@ class App(
         self.upd_restarting = False
         self.upd_msg = ""
         QTimer.singleShot(60000, self.update_tick)
+        QTimer.singleShot(20000, lambda: self.cfg_backup("day"))   # 설정 하루 백업 (되돌리기용)
+        QTimer.singleShot(8000, self.whatsnew_tick)          # 업데이트하고 처음 켜졌으면 '바뀐 것' 말풍선
         self.ut = QTimer(timeout=self.update_tick); self.ut.start(3 * 3600 * 1000)
         # 창작마당에서 받은 팩: 켜고 2분 뒤, 그 뒤로 3시간마다 새 판 확인 (설정에서 끌 수 있음)
         self.market_busy = False

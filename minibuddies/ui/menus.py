@@ -270,6 +270,7 @@ class AppMenus:
         top.addAction("캐릭터 고르기 (받기·지우기)…", self.open_char_picker)
         top.addAction("환경설정…", self.open_settings)
         top.addSeparator()                  # 환경설정 바로 아래 '종료'를 잘못 누르지 않게
+        top.addAction("게임 모드 (펫·위젯 숨기고 배경 멈춤)  Ctrl+Alt+G", self.game_toggle)
         top.addAction("다시 시작", self.restart_with_update)
         top.addAction("종료", self.qapp.quit)
         def _menus(mn, seen, par=None, act=None):
@@ -371,11 +372,15 @@ class AppMenus:
             tm.addAction("Claude 이력 관리…", self.open_claude_history)
             tm.addAction("사용량 보기", self.open_usage)
             tm.addSeparator()
+            gm = tm.addAction("게임 모드  (Ctrl+Alt+G)")
+            gm.setCheckable(True)
+            tm.aboutToShow.connect(lambda: gm.setChecked(bool(self.game_on)))
+            gm.triggered.connect(lambda on: self.game_mode(on))
             tm.addAction("다시 시작", self.restart_with_update)
             tm.addAction("종료", self.qapp.quit)
             self.tray_menu = tm
             self.tray.setContextMenu(tm)
-            self.tray.activated.connect(lambda r: self.open_settings() if r in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick) else None)
+            self.tray.activated.connect(lambda r: (self.game_mode(False) if self.game_on else self.open_settings()) if r in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick) else None)   # 게임 모드 중엔 트레이 클릭 = 돌아오기
             self.tray.show()
         except Exception as ex:
             _crash_write(f"\n트레이 아이콘을 못 만들었어요: {ex}\n")
@@ -384,6 +389,10 @@ class AppMenus:
     def open_settings(self, tab=None):
         if native_dialog_open() or QApplication.activeModalWidget() is not None:
             return
+        try:
+            self.cfg_backup("open")                     # 바꾸기 전 설정을 남겨 둠 (환경설정 › 업데이트 › 설정 되돌리기)
+        except Exception:
+            pass
         d = self.settings_dlg
         try:
             if d is not None and d.isVisible():          # 이미 열려 있으면 앞으로만

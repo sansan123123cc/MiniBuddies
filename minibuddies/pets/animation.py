@@ -39,6 +39,8 @@ class PetAnimation:
             self.update()
 
     def say(self, text, ticks=150, force=False, sticky=False):
+        if getattr(self.app, "game_on", False):        # 게임 모드: 말풍선 안 띄움 (중요한 건 force_say 가 모아 둠)
+            return
         if not force and ((self.bubble and self.bubble.sticky) or getattr(self, "say_lock", 0) > 0):
             return                                   # Claude 가 띄운 말풍선은 사용자가 닫을 때까지 그대로
         if not force and not self.app.cfg.get("bubbles", True):
