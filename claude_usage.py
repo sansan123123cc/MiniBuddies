@@ -258,7 +258,8 @@ def load_cf_accounts():
         seen.add(x["id"])
         out.append({"id": str(x["id"]), "name": str(x.get("name") or "")[:16], "acct": str(x.get("acct") or "")[:64],
                     "color": x.get("color") if x.get("color") in COLORS else COLORS[(i + 3) % len(COLORS)],
-                    "plan": x.get("plan") if x.get("plan") in ("auto", "paid", "free") else "auto"})
+                    "plan": x.get("plan") if x.get("plan") in ("auto", "paid", "free") else "auto",
+                    "bill_day": int(x["bill_day"]) if str(x.get("bill_day") or "").isdigit() and 1 <= int(x["bill_day"]) <= 31 else 0})
     return out
 
 
@@ -344,11 +345,77 @@ def cf_num(v, unit=""):
     return "{:,}".format(int(v))
 
 
+# 넘은 양 요금 (USD, Cloudflare 문서 2026-12 기준): 라벨 → (단위당 가격, 단위, 무료 계획에서도 청구?, 저장 용량?)
+CF_PRICE = {
+    "Workers 요청": (0.30, 1e6, False, False), "KV 읽기": (0.50, 1e6, False, False), "KV 쓰기": (5.0, 1e6, False, False),
+    "KV 지우기": (5.0, 1e6, False, False), "KV 목록": (5.0, 1e6, False, False),
+    "D1 읽은 줄": (0.001, 1e6, False, False), "D1 쓴 줄": (1.0, 1e6, False, False), "D1 저장 용량": (0.75, 1e9, False, True),
+    "DO 요청": (0.15, 1e6, False, False),
+    "R2 저장 용량": (None, 1e9, True, True), "R2 쓰기": (4.50, 1e6, True, False), "R2 읽기": (0.36, 1e6, True, False),
+}
+CF_BASE = 5.0                                     # Workers Paid 한 달 기본
+
+
+def cf_r2_price(now=None):
+    """R2 저장 1GB·월: 2027-01-01 전에 시작한 구독은 2027-03-15 까지 $0.015, 그 뒤 $0.0185"""
+    now = now or datetime.datetime.utcnow()
+    return 0.015 if now < datetime.datetime(2027, 3, 15) else 0.0185
+
+
 def cf_row(label, used, limit, reset, unit="", always=False):
     if not used and not always:
         return None
     pct = int(round(100.0 * float(used or 0) / limit)) if limit else 0
-    return {"label": label, "pct": pct, "reset_kind": "day" if reset == CF_DAY else "paid" if reset == CF_PAID_RESET else "", "val": "%s/%s" % (cf_num(used, unit), cf_num(limit, unit)), "reset": reset}
+    return {"label": label, "pct": pct, "reset_kind": "day" if reset == CF_DAY else "paid" if reset == CF_PAID_RESET else "", "val": "%s/%s" % (cf_num(used, unit), cf_num(limit, unit)), "reset": reset,
+            "used": float(used or 0), "limit": float(limit or 0)}
+
+
+def cf_period(since, bill_day, now=None):
+    """이번 결제 주기 (시작, 다음 결제일) — Cloudflare 가 알려 준 시작일, 아니면 카드에 적은 결제일(한국 시간 기준). 둘 다 없으면 (None, None)"""
+    now = now or datetime.datetime.utcnow()
+    def add_month(d):
+        y, m = (d.year + (d.month == 12), d.month % 12 + 1)
+        last = (datetime.date(y + (m == 12), m % 12 + 1, 1) - datetime.timedelta(days=1)).day
+        return d.replace(year=y, month=m, day=min(d.day, last))
+    if since:
+        start = since
+    elif bill_day:
+        kst = now + datetime.timedelta(hours=9)
+        def on(y, m):
+            last = (datetime.date(y + (m == 12), m % 12 + 1, 1) - datetime.timedelta(days=1)).day
+            return datetime.datetime(y, m, min(bill_day, last)) - datetime.timedelta(hours=9)
+        start = on(kst.year, kst.month)
+        if start > now:
+            py, pm = (kst.year - (kst.month == 1), (kst.month - 2) % 12 + 1)
+            start = on(py, pm)
+    else:
+        return None, None
+    nxt = add_month(start)
+    while nxt <= now:                               # 주기가 지났는데 아직 새 시작일을 못 받은 경우
+        start, nxt = nxt, add_month(nxt)
+    return start, nxt
+
+
+def cf_estimate(rows, paid, start, nxt, now=None):
+    """줄마다 넘은 양 요금(지금 속도로 결제일까지 늘려 잡음)을 넣고 (합계, 넘은 양 요금) 돌려줌. 저장 용량은 지금 크기가 한 달 내내 간다고 봄"""
+    now = now or datetime.datetime.utcnow()
+    scale = 1.0
+    if start and nxt and now > start:
+        scale = max(1.0, (nxt - start).total_seconds() / max(3600.0, (now - start).total_seconds()))
+    over = 0.0
+    for r in rows:
+        pr = CF_PRICE.get(r.get("label"))
+        if not pr or not (paid or pr[2]):
+            continue
+        price, per, _, storage = pr
+        if price is None:
+            price = cf_r2_price(now)
+        used = r.get("used", 0.0) * (1.0 if storage or r.get("reset_kind") == "day" else scale)
+        c = max(0.0, used - r.get("limit", 0.0)) / per * price
+        if c > 0:
+            r["cost"] = round(c, 2)
+        over += c
+    return round((CF_BASE if paid else 0.0) + over, 2), round(over, 2)
 
 
 CF_PAID_RESET = "한 달 포함량 · 넘으면 그만큼 요금"
@@ -752,7 +819,7 @@ input.tx{flex:1;min-width:0;border:1px solid var(--ln);border-radius:6px;padding
 <div class="sec" id="sx"><div class="st"><span class="tt" onclick="tog('sx')" title="눌러서 접기/펴기"><i id="ar_sx">▾</i>ChatGPT · Gemini<em id="sm_sx"></em></span></div><div id="ai" class="col"></div></div>
 <div id="f"></div></div>
 <script>
-var D={},SH={claude:true,nai:true,gpt:false,gem:false,cf:true},UI={del:null,ren:null,ndel:null,nren:null,cdel:null,cren:null};
+var D={},SH={claude:true,nai:true,gpt:false,gem:false,cf:true},UI={del:null,ren:null,ndel:null,nren:null,cdel:null,cren:null,cday:null};
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function bar(label,val,pct,c,sub){return '<div class="r"><div class="t"><b>'+esc(label)+'</b><span>'+val+'</span></div><div class="k"><i style="width:'+pct+'%'+(c?';background:'+c:'')+'"></i></div>'+(sub?'<div class="s">'+esc(sub)+'</div>':'')+'</div>'}
 function fit(){setTimeout(function(){try{pywebview.api.fit(Math.ceil(document.getElementById('p').getBoundingClientRect().height)+2)}catch(e){}},30)}
@@ -788,7 +855,16 @@ function cfHtml(a,i,n){
     h+='<button class="ic" title="계정 삭제" onclick="UI.cdel=\\''+a.id+'\\';UI.cren=null;paint()">🗑</button></div>';
   }
   if(UI.cdel===a.id)h+='<div class="ask"><div class="s" style="color:#a0474b">「'+esc(nm)+'」 계정을 지울까요? 저장한 토큰도 같이 지워져요.</div><div class="t"><button class="del" onclick="UI.cdel=null;pywebview.api.cf_delete('+q+')">삭제</button><button class="no" onclick="cancel()">취소</button></div></div>';
-  rows.forEach(function(r){var p=r.pct;h+='<div title="'+esc(r.reset||'')+'">'+bar(r.label+(r.reset_kind==='day'?' · 오늘':r.reset_kind==='paid'?' · 이번 달':/한 달/.test(r.reset||'')?' · 이번 달':''),esc(r.val)+' <b>'+p+'%</b>',Math.min(100,p),p>=95?'var(--hot)':p>=80?'var(--warn)':'','')+'</div>'});
+  rows.forEach(function(r){var p=r.pct;h+='<div title="'+esc(r.reset||'')+(r.cost?' · 결제일까지 이 속도면 넘은 양 약 $'+r.cost.toFixed(2):'')+'">'+bar(r.label+(r.reset_kind==='day'?' · 오늘':r.reset_kind==='paid'?' · 이번 달':/한 달/.test(r.reset||'')?' · 이번 달':''),esc(r.val)+' <b>'+p+'%</b>'+(r.cost?' <span style="color:var(--hot)">+$'+r.cost.toFixed(2)+'</span>':''),Math.min(100,p),p>=95?'var(--hot)':p>=80?'var(--warn)':'','')+'</div>'});
+  if(rows.length&&(a.paid||a.over)){
+    var bd=a.bill_day||0;
+    if(UI.cday===a.id){
+      h+='<div class="t"><span class="s">결제일 매달</span><input class="tx" id="cbd" style="width:46px" maxlength="2" value="'+(bd||'')+'" placeholder="26" onkeydown="if(event.key===\\'Enter\\'){pywebview.api.cf_billday('+q+',this.value);UI.cday=null}if(event.key===\\'Escape\\')cancel()"><span class="s">일</span><button onclick="pywebview.api.cf_billday('+q+',document.getElementById(\\'cbd\\').value);UI.cday=null">저장</button><button class="no" onclick="cancel()">취소</button></div>';
+    }else{
+      var nx2=a.next?('다음 결제 '+esc(a.next)):(a.paid?'결제일 모름':'');
+      h+='<div class="s" title="지금까지 쓴 속도로 결제일까지 늘려 잡은 값 · 세금·환율 빼고 · 저장 용량은 지금 크기가 한 달 간다고 봄">'+nx2+(a.paid&&!a.bday_auto?' <a href="#" onclick="UI.cday=\\''+a.id+'\\';paint();return false">('+(bd?bd+'일 ✎':'결제일 넣기')+')</a>':'')+' · 예상 <b>$'+(a.est||0).toFixed(2)+'</b>'+(a.paid?' (기본 $5'+(a.over?' + 넘은 양 $'+a.over.toFixed(2):'')+')':' (넘은 양)')+'</div>';
+    }
+  }
   if(rows.length)h+='<div class="s">'+(a.paid?'유료(Workers Paid) 한 달 포함량 기준 · 이번 달 = 결제일부터 · 넘으면 그만큼 요금':'오늘 = 매일 오전 9시 · 이번 달 = 매달 1일 초기화 · 저장 용량은 넘으면 요금')+'</div>';
   if(!rows.length)h+='<div class="s">'+esc(a.status||'읽는 중…')+'</div>';
   else if(a.status)h+='<div class="warn">'+esc(a.status)+'</div>';
@@ -815,7 +891,7 @@ function renOpen(id){UI.ren=id;UI.del=null;paint();var i=document.getElementById
 function renGo(id){var i=document.getElementById('rn');pywebview.api.acc_rename(id,(i&&i.value||'').trim());UI.ren=null}
 function delOpen(id){UI.del=id;UI.ren=null;paint()}
 function delGo(id){UI.del=null;pywebview.api.acc_delete(id)}
-function cancel(){UI.del=UI.ren=UI.ndel=UI.nren=UI.cdel=UI.cren=null;paint()}
+function cancel(){UI.del=UI.ren=UI.ndel=UI.nren=UI.cdel=UI.cren=UI.cday=null;paint()}
 function accHtml(a,i,n,dup){
   var nm=a.name||('계정 '+(i+1)),rows=a.rows||[],h='';
   h+='<div class="acc" style="--c:'+a.color+'"><div class="ah">';
@@ -1556,13 +1632,18 @@ class Widget:
         if a.get("acct") and plan != "free":
             det, since = cf_plan(tok, a["acct"])     # 구독 못 보면 None
         paid = plan == "paid" or (plan == "auto" and det is True)
-        rows, st, acct = cf_fetch(a.get("acct") or "", tok, paid, since)
+        start, nxt = cf_period(since, a.get("bill_day") or 0) if paid else (None, None)
+        rows, st, acct = cf_fetch(a.get("acct") or "", tok, paid, start or since)
         if acct and acct != a.get("acct"):
             with self.lock:
                 a["acct"] = acct
                 save_json(CF_ACCTS, {"list": self.caccs})
         if rows or not st:
-            self.set_cf(aid, {"rows": rows, "status": st, "ts": time.time(), "paid": paid, "det": det})
+            total, over = cf_estimate(rows, paid, start, nxt)
+            kst = (nxt + datetime.timedelta(hours=9)) if nxt else None
+            self.set_cf(aid, {"rows": rows, "status": st, "ts": time.time(), "paid": paid, "det": det,
+                              "est": total, "over": over, "next": ("%d월 %d일" % (kst.month, kst.day)) if kst else "",
+                              "bday_auto": bool(since)})
         else:
             old = self.cst.get(aid) or {}
             self.set_cf(aid, {"rows": old.get("rows") or [], "status": st, "need": "토큰" in st, "ts": old.get("ts", 0)})
@@ -1599,6 +1680,8 @@ class Widget:
                         a["name"] = (val or "")[:16]
                     elif key == "acct":
                         a["acct"] = re.sub(r"[^0-9a-fA-F]", "", val or "")[:64]
+                    elif key == "bill_day":
+                        a["bill_day"] = int(val) if str(val).isdigit() and 1 <= int(val) <= 31 else 0
                     elif key == "plan":
                         a["plan"] = val if val in ("auto", "paid", "free") else "auto"
                         c = self.cst.get(aid)
@@ -1610,7 +1693,7 @@ class Widget:
             save_json(CF_ACCTS, {"list": self.caccs})
         self.save()
         self.push()
-        if key in ("plan", "acct"):
+        if key in ("plan", "acct", "bill_day"):
             self.cf_kick.set()                     # 10분 기다리지 않고 새 한도로 다시 읽기 (예전엔 버튼을 눌러도 다음 읽기 때까지 그대로였음)
 
     def cf_delete(self, aid):
@@ -1893,6 +1976,9 @@ class Api:
         set_cf_token(aid, tok)
         self._w.set_cf(aid, {"rows": (self._w.cst.get(aid) or {}).get("rows") or [], "status": "확인 중…" if tok else ""})
         threading.Thread(target=self._w.read_cf, args=(aid,), daemon=True).start()
+
+    def cf_billday(self, aid, day):
+        self._w.cf_edit(aid, "bill_day", str(day or "").strip())
 
     def cf_rename(self, aid, name):
         self._w.cf_edit(aid, "name", name)
