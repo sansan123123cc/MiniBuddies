@@ -3,7 +3,7 @@
 import datetime
 import os
 from PyQt5.QtCore import QPoint, QTimer, Qt
-from PyQt5.QtWidgets import QApplication, QMenu
+from PyQt5.QtWidgets import QAction, QApplication, QMenu
 from minibuddies.authoring.pack_groups import layout as pack_layout
 from minibuddies.catalog import APP_NAME, F, OUTFIT_NAME, SCENE_MENU, SQUADS, SQUAD_NAME, TRANSFORM
 from minibuddies.features.dorothy import DMODE
@@ -216,6 +216,7 @@ class AppMenus:
         if wm.actions():
             top.addMenu(wm)
         top.addSeparator()
+        recent_at = len(top.actions())                # 여기에 '최근 쓴 것' 을 끼워 넣음 (메뉴를 다 만든 뒤)
         if m.actions():
             top.addMenu(m)
         mu = top.addMenu("노래 틀기 ♪")
@@ -231,11 +232,6 @@ class AppMenus:
             mu.addAction(f"노래 끄기 ({self.music_on})", self.stop_music)
         mu.addSeparator()
         mu.addAction("노래 목록 편집…", lambda: self.open_settings("알림·노래"))
-        rems = self.cfg.get("reminders", [])
-        if rems:
-            rm_ = top.addMenu(f"예약 알림 ({len(rems)})")
-            for i, r in enumerate(rems):
-                rm_.addAction(f"{r['label']}  {r['text'][:30]}  — 취소", lambda i=i: self.cancel_reminder(i))
         wpm = top.addMenu("배경화면")                                         # 펫이 직접 트는 배경 (월페이퍼 엔진 없어도 됨)
         _wc = self.wcfg()
         if _wc.get("on"):
@@ -255,24 +251,31 @@ class AppMenus:
             wgm.addAction("모두 잠그기/풀기  (Ctrl+Alt+W)", self.widgets_lock_all)
             wgm.addAction("위젯 숨기기" if _wg.get("on") else "위젯 보이기", lambda: self.widgets_show(not _wg.get("on")))
         wgm.addAction("위젯 관리…", lambda: self.open_settings("위젯"))
-        top.addAction("사용량 보기 (Claude·NovelAI…)", self.open_usage)     # 여러 서비스라 Claude 아래가 아니라 바로 보이게
-        cm_ = top.addMenu("Claude")
-        bm = cm_.addMenu("관심사 브리핑")
+        tl = top.addMenu("도구")                                              # 사용량·브리핑·예약 알림
+        tl.addAction("사용량 보기 (Claude·NovelAI…)", self.open_usage)
+        bm = tl.addMenu("관심사 브리핑")
         bm.addAction("지금 브리핑 받기", lambda: self.start_briefing(force=True))
         bm.addAction("오늘 브리핑 보기", self.open_briefing)
         bon = bm.addAction("매일 자동으로 받기")
         bon.setCheckable(True); bon.setChecked(self.cfg.get("brief_on", False))
         bon.triggered.connect(lambda on: (self.cfg.__setitem__("brief_on", bool(on)), self.save_cfg()))
         bm.addAction("키워드·시간 설정…", lambda: self.open_settings("AI 대화"))
+        rems = self.cfg.get("reminders", [])
+        rm_ = tl.addMenu(f"예약 알림 ({len(rems)})" if rems else "예약 알림")
+        for i, r in enumerate(rems):
+            rm_.addAction(f"{r['label']}  {r['text'][:30]}  — 취소", lambda i=i: self.cancel_reminder(i))
+        if not rems:
+            na = rm_.addAction("없어요 — 캐릭터에게 '10분 뒤에 알려 줘' 라고 물어보면 돼요"); na.setEnabled(False)
         top.addSeparator()
         self.passthru_menu(top)             # 터치 OFF · 투명도
         # 켜고 끄는 옵션(마중·수다·커서·항상 위·수면·제자리 …)은 환경설정 '화면·움직임' / 'AI 연결' 탭으로 옮김
-        top.addAction("캐릭터 고르기 (받기·지우기)…", self.open_char_picker)
+        # '캐릭터 고르기'는 환경설정 › 업데이트 와 트레이 메뉴에
+        top.addAction("게임 모드 (펫·위젯 숨기고 배경 멈춤)  Ctrl+Alt+G", self.game_toggle)
         top.addAction("환경설정…", self.open_settings)
         top.addSeparator()                  # 환경설정 바로 아래 '종료'를 잘못 누르지 않게
-        top.addAction("게임 모드 (펫·위젯 숨기고 배경 멈춤)  Ctrl+Alt+G", self.game_toggle)
         top.addAction("다시 시작", self.restart_with_update)
         top.addAction("종료", self.qapp.quit)
+        self.menu_add_recent(top, recent_at)
         def _menus(mn, seen, par=None, act=None):
             if any(mn is s[0] for s in seen):
                 return
@@ -338,6 +341,48 @@ class AppMenus:
         top.aboutToShow.connect(lambda: QTimer.singleShot(0, _keep_in))
         QTimer.singleShot(0, self.raise_popups)
         top.exec_(mpos)
+
+    # ── 우클릭 메뉴 '최근 쓴 것' (메뉴 글자 경로로 기억 → 다음 메뉴에서 같은 글자를 찾아 그대로 누름) ──
+    RECENT_SKIP = ("종료", "다시 시작", "환경설정…")
+
+    def menu_add_recent(self, top, at):
+        paths, where = {}, {}
+
+        def walk(mn, pre):
+            for ac in mn.actions():
+                if ac.isSeparator() or not ac.text():
+                    continue
+                path = pre + (ac.text(),)
+                if ac.menu():
+                    walk(ac.menu(), path)
+                else:
+                    paths[path] = ac; where[id(ac)] = path
+        walk(top, ())
+        acts = []
+        for p in (self.cfg.get("menu_recent") or [])[:3]:
+            ac = paths.get(tuple(p))
+            if ac is None or not ac.isEnabled():
+                continue
+            ra = QAction(("★ " + " › ".join(p[-2:])) if len(p) > 1 else "★ " + p[0], top)
+            ra.triggered.connect(lambda _=False, ac=ac: ac.trigger())
+            ra.setProperty("recent_of", list(p))
+            acts.append(ra)
+        cur = top.actions()
+        before = cur[at] if at < len(cur) else None
+        for ra in acts:
+            top.insertAction(before, ra)
+        if acts:
+            top.insertSeparator(before)
+
+        def remember(ac):
+            p = ac.property("recent_of") or where.get(id(ac))
+            if not p or p[-1] in self.RECENT_SKIP or (len(p) == 1 and ac.isCheckable()):
+                return
+            p = list(p)
+            lst = [x for x in (self.cfg.get("menu_recent") or []) if list(x) != p]
+            self.cfg["menu_recent"] = ([p] + lst)[:6]           # 6개 기억, 보이는 건 지금 메뉴에 있는 3개
+            self.save_cfg()
+        top.triggered.connect(remember)
 
     def setup_tray(self):
         """작업표시줄 알림 영역 아이콘: 클릭하면 환경설정, 우클릭하면 메뉴"""

@@ -1,10 +1,10 @@
 {
-"build": 29976121,
-"version": "26.12.30.0301",
+"build": 29976124,
+"version": "26.12.30.0304",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
-"CLAUDE.md": "8857d2e7cbc7dc427d611b4b1a0780cdcd363e25d6a54efb008973f87fdebad0",
+"CLAUDE.md": "50058185f2f07dd2c67fefe89c643dccbbc0a7858ab16cc9f0c9513326bee8d9",
 "CREDITS_MMD.txt": "138f72c972d5bc38ec2e057fb3929a4451a7be9217cbc2fb2cfeb4178f3ed3b2",
 "Claude_연결_가이드.txt": "d701392c55115c0f64ac92f2b35a687b0c3f91321b53ebd97f4412dbc1c46e17",
 "GitHub_업데이트_가이드.txt": "6bcb0cc0fe5e7e70177ca0d62a45014fa9b8c8204e7b515f496f69356aad102d",
@@ -25065,7 +25065,7 @@
 "minibuddies/ui/editor/steps.py": "d863db2ade794708b186af7feb4066e8d7bf73d465872d68e6e0dfff8cdaa75a",
 "minibuddies/ui/editor/tracks.py": "1d7b3c292af9a1beb6f862b8da78bde08cacce3a18c396a40558dddc5d2f0357",
 "minibuddies/ui/editor/widgets.py": "abd93e69e327615353edbc5ae1611c91af434c7fab98bc1cc8b7f8e01aa95cd4",
-"minibuddies/ui/menus.py": "4ffb3a90850c12540dde27e5a58ed9c836c1578a6eb645c69f66d4c681196e4c",
+"minibuddies/ui/menus.py": "d3525ead8e0d22a28d8f0275f79de954e3da438ad65c7d6acdfbe4aff0ec46bd",
 "minibuddies/ui/pack_dialogs.py": "33f71e83292de4049b91be9d764570b89d80053a24ddb21e237bc35a24740d05",
 "minibuddies/ui/pack_group.py": "080b6ca066e9ab4b86fb6eb22703e1d7a9788d8ef3f358fe9b0c1334ba77b8d0",
 "minibuddies/ui/picker.py": "a23c570b02907ff9b1a56b35c1b60c3063bb2710b167f17c54f9541df202e10a",
@@ -25151,6 +25151,6 @@
 "vendor/pixelbanana/pixelbanana/lab/tools/gemini_pixel.py": "3250fa3e28d2ebd2c9016b5d892baec449fc5dcb74d6287f13d8835a98e0a405",
 "vendor/pixelbanana/pixelbanana/lab/tools/tile512.py": "76d2eec471ee1e0dc01c03008e608deaa972c6b49be5aa34a5fb2c3e9c7ce0b8",
 "wallpaper_host.py": "3a79eea077728351d0bbea8d3ec974e5c0aee6754e58900956fee0a12b8762d1",
-"whatsnew.json": "203247543256d7778dbf19b4f52e1ebca8575d807bd960cf756bd86a82a9c6e1"
+"whatsnew.json": "778ec5828c225d447c684f81b6287e6ccdd5fabc87f44b970d79325e63efbe1b"
 }
 }

@@ -17,6 +17,7 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 설정 백업: `settings_backup/` — day(켤 때 하루 한 번, 14개)·open(환경설정 열 때, 10)·talk(말로 바꾸기 전, 10)·restore(되돌리기 전, 5). 되돌리면 다시 시작.
 - 말로 설정: `controllers/settings_talk.py` `SETTINGS`(보기·편의만 — AI 권한·연결·토큰은 일부러 뺌) + bridge op `settings` + `pet_mcp.py` 도구 `pet_settings`(find/set/open). open 은 설정 창 검색칸에 넣어 그 칸으로.
 - 설정 검색칸은 원래 있었음(`dialog.search_bar`).
+- 우클릭 메뉴 정리(`menus.menu`): 캐릭터 칸 → ★최근 쓴 것 3개(`menu_add_recent`, `cfg.menu_recent` 에 메뉴 글자 경로로 6개 기억, 글자가 바뀌는 항목은 안 뜸) → 다 같이·노래·배경·위젯·도구(사용량·브리핑·예약 알림) → 터치·투명도 → 게임 모드·환경설정 → 다시 시작·종료. '캐릭터 고르기'는 펫 메뉴에서 빼고 환경설정 › 업데이트·트레이에만.
 
 ## 2026-12-30 · 다시 시작 때 업데이트 · 배경 fps 제한 · Claude 에러 한국어
 
