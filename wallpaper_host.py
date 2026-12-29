@@ -71,6 +71,27 @@ def _sweep_others(script_name, keep=()):
     return n
 
 
+
+def _wait_webview_free(marker, limit=10.0):
+    """예전 재생기의 WebView2(msedgewebview2)가 같은 저장 폴더를 아직 쥐고 있으면 놓을 때까지 잠깐 기다림.
+    쥐고 있는 동안 새 창을 만들면 WebView2 가 한참(1분 넘게) 안 떠서 그 모니터 배경이 안 나왔음"""
+    if os.name != "nt":
+        return 0.0
+    import subprocess
+    ps = ("Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | "
+          "Where-Object { $_.CommandLine -like '*%s*' } | Measure-Object | ForEach-Object { $_.Count }" % marker)
+    t0 = time.time()
+    while time.time() - t0 < limit:
+        try:
+            out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=15,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.strip()
+        except Exception:
+            return time.time() - t0
+        if not out.isdigit() or int(out) == 0:
+            break
+        time.sleep(0.5)
+    return time.time() - t0
+
 def _pid_alive(pid):
     """그 프로그램이 아직 살아 있나 (윈도우: 핸들로 확인 · 그 밖: 신호 0)"""
     try:
@@ -761,6 +782,9 @@ def main():
                           "--renderer-process-limit=1 --disable-extensions --disable-component-update --disable-sync "
                           "--disable-background-networking")
     _sweep_others("wallpaper_host.py")              # 예전 펫이 남긴 재생기가 있으면 정리 (끄기가 안 먹던 원인)
+    waited = _wait_webview_free("wallweb")          # 다시 시작할 때: 예전 재생기의 WebView2 가 다 꺼진 뒤에 창 만들기
+    if waited > 1:
+        log(f"예전 재생기 WebView2 꺼지길 {waited:.1f}초 기다림")
     import webview
     h = Host(webview)
     # pywebview 는 창이 하나 있어야 시작 → 보이지 않는 작은 창

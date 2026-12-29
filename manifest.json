@@ -1,10 +1,10 @@
 {
-"build": 29976080,
-"version": "26.12.30.0220",
+"build": 29976097,
+"version": "26.12.30.0237",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
-"CLAUDE.md": "8e2c50392358c14962d37f8465b90f96593fe06c45a6815ca4fa1c6662faeec4",
+"CLAUDE.md": "b794cc09acfdbdff14856b35eae5d5b4dbff99d94b6edc7576ec20ba09ffbaed",
 "CREDITS_MMD.txt": "138f72c972d5bc38ec2e057fb3929a4451a7be9217cbc2fb2cfeb4178f3ed3b2",
 "Claude_연결_가이드.txt": "d701392c55115c0f64ac92f2b35a687b0c3f91321b53ebd97f4412dbc1c46e17",
 "GitHub_업데이트_가이드.txt": "6bcb0cc0fe5e7e70177ca0d62a45014fa9b8c8204e7b515f496f69356aad102d",
@@ -25146,6 +25146,6 @@
 "vendor/pixelbanana/pixelbanana/lab/tools/gemini_import.py": "cc826ec51f1e0c5ccfcddb9050d2b01875a087db194d7c4b397120b976762b3f",
 "vendor/pixelbanana/pixelbanana/lab/tools/gemini_pixel.py": "3250fa3e28d2ebd2c9016b5d892baec449fc5dcb74d6287f13d8835a98e0a405",
 "vendor/pixelbanana/pixelbanana/lab/tools/tile512.py": "76d2eec471ee1e0dc01c03008e608deaa972c6b49be5aa34a5fb2c3e9c7ce0b8",
-"wallpaper_host.py": "72c423be7b52acdb9a7fa0e3df9196dd9a02dfac07d8f29b4fe4eaa7ab9a1b45"
+"wallpaper_host.py": "e33f7c1590b2b0b80cd80af927438c41b32503af92d7c5bf9c5f75b8618f0c72"
 }
 }
