@@ -15,10 +15,45 @@ class GameModeController:
     def game_toggle(self):
         self.game_mode(not self.game_on)
 
-    def game_mode(self, on):
+    # ── 전체화면 게임·동영상이 앞에 오면 알아서 (설정 game_auto, 기본 켬) ──
+    def game_auto_start(self):
+        self.game_auto_hits = 0; self.game_auto_miss = 0; self.game_auto_skip = 0
+        self.gat = QTimer(timeout=self.game_auto_tick); self.gat.start(2000)
+
+    def game_auto_tick(self):
+        if not self.cfg.get("game_auto", True):
+            return
+        try:
+            from minibuddies.wallpaper import desktop_win as dw
+            mons, hwnd = dw.fullscreen_app()
+        except Exception:
+            return
+        if hwnd and hwnd == getattr(self, "game_auto_skip", 0):    # 사용자가 이 창에선 직접 끔 → 그 창이 끝날 때까진 안 켬
+            return
+        if not hwnd:
+            self.game_auto_skip = 0
+        if not self.game_on:
+            self.game_auto_hits = self.game_auto_hits + 1 if hwnd else 0
+            if self.game_auto_hits >= 2:                       # 4초 넘게 계속 전체화면이면
+                self.game_auto_hits = 0
+                self.game_mode(True, auto=hwnd)
+        elif getattr(self, "game_by_auto", 0):
+            self.game_auto_miss = 0 if hwnd else self.game_auto_miss + 1
+            if self.game_auto_miss >= 2:                       # 전체화면이 4초 넘게 없으면 돌아옴
+                self.game_auto_miss = 0
+                self.game_mode(False)
+
+    def game_mode(self, on, auto=0):
         on = bool(on)
         if on == self.game_on:
             return
+        if not on and getattr(self, "game_by_auto", 0) and not auto:
+            try:                                               # 자동으로 켜진 걸 사용자가 끄면 그 창 동안은 다시 안 켬
+                from minibuddies.wallpaper import desktop_win as dw
+                self.game_auto_skip = dw.fullscreen_app()[1]
+            except Exception:
+                pass
+        self.game_by_auto = auto if on else 0
         if on:
             if getattr(self, "scene", None):         # 합동 장면은 끝내고 숨김 (장면 창이 남지 않게)
                 try:
@@ -42,8 +77,8 @@ class GameModeController:
             self.game_wall = not getattr(self, "wall_paused", False)
             if self.game_wall:
                 self.wall_pause_all(True)
-            self.ask_log("game mode: on")
-            self._game_tray("게임 모드 중 — Ctrl+Alt+G 또는 트레이 메뉴로 끝내기")
+            self.ask_log("game mode: on" + (" (전체화면 앱이라 자동)" if auto else ""))
+            self._game_tray("게임 모드 중 — Ctrl+Alt+G 또는 트레이 메뉴로 끝내기", toast=not auto)   # 게임 위에 알림 안 띄움
             return
         self.game_on = False
         if getattr(self, "game_wall", False):
@@ -85,14 +120,14 @@ class GameModeController:
         self.game_missed = (getattr(self, "game_missed", []) + [str(text)[:120]])[-8:]
         return True
 
-    def _game_tray(self, tip):
+    def _game_tray(self, tip, toast=True):
         tray = getattr(self, "tray", None)
         if tray is None:
             return
         try:
             from minibuddies.catalog import APP_NAME
             tray.setToolTip(tip or APP_NAME)
-            if tip:
+            if tip and toast:
                 tray.showMessage(APP_NAME, "게임 모드 켰어요. 펫·위젯은 숨고 배경은 멈춰요.\nCtrl+Alt+G 를 다시 누르면 돌아와요.")
         except Exception:
             pass

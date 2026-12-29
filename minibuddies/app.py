@@ -28,11 +28,13 @@ from minibuddies.controllers.assistant import AssistantController
 from minibuddies.controllers.bridge import CommandBridge
 from minibuddies.controllers.care import CareController
 from minibuddies.controllers.distribution import DistributionController
+from minibuddies.controllers.focus import FocusController
 from minibuddies.controllers.gamemode import GameModeController
 from minibuddies.controllers.groups import GroupController
 from minibuddies.controllers.integrations import ExternalAppsController
 from minibuddies.controllers.music import MusicController
 from minibuddies.controllers.outfits import OutfitController
+from minibuddies.controllers.places import PlacesController
 from minibuddies.controllers.roster import RosterController
 from minibuddies.controllers.settings_talk import SettingsTalk
 from minibuddies.controllers.sprites import SpriteCache
@@ -71,6 +73,8 @@ class App(
     WhatsNewController,
     CareController,
     SettingsTalk,
+    PlacesController,
+    FocusController,
 ):
     def __init__(self):
         self.qapp = QApplication.instance() or QApplication(sys.argv)   # 처음 고르기 창이 먼저 만들었으면 그걸 씀
@@ -195,6 +199,8 @@ class App(
                 self.cfg = json.load(settings)
         except Exception:
             self.cfg = {}
+        self.cfg_keys_at_start = len(self.cfg) if isinstance(self.cfg, dict) else 0   # 처음 깐 사람인지 볼 때 (기본값 채우기 전)
+        self.used_before = os.path.exists(os.path.join(BASE, "ask.log"))             # 예전에 한 번이라도 켰으면 기록이 있음
         self.plugins = PluginLibrary(os.path.join(BASE, "plugins"), _crash_write, self.content_root,
                                      installed_characters=custom)
         self.size = int(self.cfg.get("size", 100))
@@ -225,6 +231,7 @@ class App(
         if getattr(self, "new_friends", None):
             QTimer.singleShot(9000, self.announce_new_friends)
         self.scan()
+        self.places_start()                           # 지난번 자리 (켜고 처음 등장할 때만)
         n0 = len(self.live_team()) if (self.one_each and self.team) else min(START_COUNT, self.cap())
         for i in range(n0):
             QTimer.singleShot(i * 600, self.add)
@@ -272,7 +279,9 @@ class App(
         self.upd_msg = ""
         QTimer.singleShot(60000, self.update_tick)
         QTimer.singleShot(20000, lambda: self.cfg_backup("day"))   # 설정 하루 백업 (되돌리기용)
-        QTimer.singleShot(8000, self.whatsnew_tick)          # 업데이트하고 처음 켜졌으면 '바뀐 것' 말풍선
+        QTimer.singleShot(8000, self.whatsnew_tick)
+        self.game_auto_start()                              # 전체화면 게임·동영상이면 알아서 게임 모드
+        QTimer.singleShot(45000, self._thumbs_warm)           # 환경설정 캐릭터 썸네일 미리 만들기          # 업데이트하고 처음 켜졌으면 '바뀐 것' 말풍선
         self.ut = QTimer(timeout=self.update_tick); self.ut.start(3 * 3600 * 1000)
         # 창작마당에서 받은 팩: 켜고 2분 뒤, 그 뒤로 3시간마다 새 판 확인 (설정에서 끌 수 있음)
         self.market_busy = False
@@ -365,6 +374,15 @@ class App(
                             and a.goal is None and b.goal is None:
                         a.greet(1 if b.cx > a.cx else -1)
                         b.greet(1 if a.cx > b.cx else -1)
+
+    def _thumbs_warm(self):
+        try:
+            from minibuddies.ui.dialogs.settings.chargrid import thumbs_warm
+            n = thumbs_warm(self)
+            if n:
+                self.ask_log(f"thumbs warm: {n}")
+        except Exception as e:
+            self.ask_log(f"thumbs warm error: {e}")
 
     def watchdog(self):
         """한 명씩 모드 안전장치: 어떤 이유로든 사라진 친구가 있으면 잠시 뒤 돌아오게"""

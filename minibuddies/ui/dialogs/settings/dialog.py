@@ -437,6 +437,9 @@ class SettingsDialog(CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, Ac
                     old.on_close = None; old.close()
                     b.place_bubble(); b.bubble.show()
         app.climb_windows = cfg["climb"] = self.climb.isChecked()
+        if getattr(self, "game_auto", None) is not None:
+            cfg["game_auto"] = self.game_auto.isChecked()
+            cfg["remember_pos"] = self.remember_pos.isChecked()
         if self.ontop.isChecked() != app.on_top:
             app.set_on_top(self.ontop.isChecked())
         cfg["alarms"] = {k: te.time().toString("HH:mm") for k, (on, te) in self.al.items()

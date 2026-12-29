@@ -99,6 +99,10 @@ class RosterController:
         else:
             lim = self.cap()
         if sum(1 for b in self.buddies if b.state not in ("balloon", "dig")) < lim:
+            if char and x is None and getattr(self, "places_take", None):     # 켜자마자 등장: 지난번 그 자리에 서서
+                got = self.places_take(char)
+                if got:
+                    x, entrance = got
             b = Buddy(self, self.size, x, entrance, char)
             self.buddies.append(b)
             hello = ENTRANCE_LINES.get(f"{b.char}@{self.outfit.get(b.char)}") or ENTRANCE_LINES.get(b.char)
@@ -218,6 +222,8 @@ class RosterController:
 
     def surprise(self):
         """가끔 깜짝 이벤트"""
+        if getattr(self, "focus_quiet", None) and self.focus_quiet():   # 집중 모드: 단체 놀이·깜짝 놀이 쉼
+            return
         if not self.buddies or self.quiet():          # 한 자리에 있기·수면 중엔 하늘에서 뚝 같은 깜짝 이벤트 없음
             return
         r = random.random()

@@ -314,6 +314,9 @@ class GroupController:
                 if (not present or self.scenes_ok(sq)) for n in self.scene_sets[sq]["scenes"]]
 
     def auto_group(self):
+        if getattr(self, "focus_quiet", None) and self.focus_quiet():   # 집중 모드: 단체 놀이·깜짝 놀이 쉼
+            self.gt.start(120000)
+            return
         if not self.group and not self.scene and self.cfg.get("auto_group", True) and not self.quiet():
             lead = next((b for b in self.buddies if b.char in ("shibuki", "rang") and b.surface), None)
             if lead and random.random() < 0.6:           # 진행 담당(시부키 / 대장 랑)이 소집하는 경우가 많음
@@ -338,6 +341,8 @@ class GroupController:
         return out
 
     def duo_tick(self):
+        if getattr(self, "focus_quiet", None) and self.focus_quiet():   # 집중 모드: 단체 놀이·깜짝 놀이 쉼
+            return
         if not self.team or not self.buddies:
             self.plugins.interactions.try_automatic(self)
             return

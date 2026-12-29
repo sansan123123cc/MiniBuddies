@@ -30,31 +30,102 @@ def short_mon(name):
     return ""
 
 
-def thumb(app, char):
-    """대기 첫 장을 잘라서 작은 그림 (그림 칸의 빈 곳은 meta 의 테두리 값으로 잘라 냄)"""
-    if char in _thumbs:
-        return _thumbs[char]
-    pm = QPixmap()
+def _thumb_src(app, char):
+    """썸네일 원본 그림 경로와 그 칸 테두리 (없으면 None)"""
     data = app.chars.get(char) or {}
     d = data.get("dir") or ""
     meta = data.get("meta") or {}
     for n in (400, 0):
         p = os.path.join(d, f"{n}.png")
         if os.path.exists(p):
-            src = QPixmap(p)
-            if src.isNull():
-                continue
-            b = meta.get(n) or {}
-            if all(k in b for k in ("top", "bottom", "left", "right")):
-                W, H = src.width(), src.height()
-                x0, x1 = int(b["left"] * W), int(b["right"] * W)
-                y0, y1 = int(b["top"] * H), int(b["bottom"] * H)
-                if x1 > x0 and y1 > y0:
-                    src = src.copy(x0, y0, x1 - x0, y1 - y0)
-            pm = src.scaled(THUMB * 2, THUMB, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            break
+            return p, meta.get(n) or {}
+    return None, {}
+
+
+def _thumb_cache(char, src):
+    """작은 그림 보관 파일 (원본이 바뀌면 이름이 바뀜) — %APPDATA%\\DesktopPet\\thumbs"""
+    from minibuddies.runtime import MCP_HOME
+    try:
+        st = os.stat(src)
+    except OSError:
+        return None
+    safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in char)
+    return os.path.join(MCP_HOME, "thumbs", f"{safe}_{THUMB}_{int(st.st_mtime)}_{st.st_size}.png")
+
+
+def _thumb_make(src, b):
+    """원본 → 작은 그림 (QImage 라 다른 스레드에서도 됨)"""
+    from PyQt5.QtGui import QImage
+    img = QImage(src)
+    if img.isNull():
+        return None
+    if all(k in b for k in ("top", "bottom", "left", "right")):
+        W, H = img.width(), img.height()
+        x0, x1 = int(b["left"] * W), int(b["right"] * W)
+        y0, y1 = int(b["top"] * H), int(b["bottom"] * H)
+        if x1 > x0 and y1 > y0:
+            img = img.copy(x0, y0, x1 - x0, y1 - y0)
+    return img.scaled(THUMB * 2, THUMB, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+
+
+def thumb(app, char):
+    """대기 첫 장을 잘라서 작은 그림 (그림 칸의 빈 곳은 meta 의 테두리 값으로 잘라 냄).
+    한 번 만든 건 디스크에 보관 → 다음에 켜고 환경설정 처음 열 때도 큰 그림 118장을 다시 안 읽음"""
+    if char in _thumbs:
+        return _thumbs[char]
+    pm = QPixmap()
+    src, b = _thumb_src(app, char)
+    if src:
+        cache = _thumb_cache(char, src)
+        if cache and os.path.exists(cache):
+            pm = QPixmap(cache)
+        if pm.isNull():
+            img = _thumb_make(src, b)
+            if img is not None:
+                pm = QPixmap.fromImage(img)
+                _thumb_save(cache, img)
     _thumbs[char] = pm
     return pm
+
+
+def _thumb_save(cache, img):
+    if not cache:
+        return
+    try:
+        d = os.path.dirname(cache); os.makedirs(d, exist_ok=True)
+        pre = os.path.basename(cache).rsplit("_", 3)[0] + "_"
+        for f in os.listdir(d):                        # 같은 캐릭터의 예전 판은 지움
+            if f.startswith(pre) and f != os.path.basename(cache) and f[len(pre):].split("_")[0].isdigit():
+                try:
+                    os.remove(os.path.join(d, f))
+                except OSError:
+                    pass
+        img.save(cache, "PNG")
+    except Exception:
+        pass
+
+
+def thumbs_warm(app):
+    """켜고 조금 뒤 뒤에서 썸네일 보관 파일을 미리 만들어 둠 (환경설정 첫 열기가 바로 뜨게)"""
+    import threading
+    jobs = []
+    for c in list(app.chars):
+        src, b = _thumb_src(app, c)
+        cache = _thumb_cache(c, src) if src else None
+        if cache and not os.path.exists(cache):
+            jobs.append((cache, src, b))
+    if not jobs:
+        return 0
+
+    def work():
+        import time
+        for cache, src, b in jobs:
+            img = _thumb_make(src, b)
+            if img is not None:
+                _thumb_save(cache, img)
+            time.sleep(0.02)                            # 펫이 버벅이지 않게 천천히
+    threading.Thread(target=work, daemon=True).start()
+    return len(jobs)
 
 
 class CharCard(QFrame):

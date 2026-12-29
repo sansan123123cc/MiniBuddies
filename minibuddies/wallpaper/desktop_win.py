@@ -2,6 +2,7 @@
 윈도우가 아니면 모든 함수가 조용히 빈 값을 돌려줌."""
 
 import ctypes
+import os
 import sys
 
 WIN = sys.platform == "win32"
@@ -175,6 +176,29 @@ def fullscreen_monitors():
             out.add(m["name"])
     return out
 
+
+
+def fullscreen_app():
+    """앞에 있는 창이 전체화면 앱(게임·전체화면 동영상)인지 — 테두리 없이 모니터를 통째로 덮을 때만.
+    최대화한 보통 창(제목 표시줄 있음)은 아님. 맞으면 (모니터 이름들, 창 hwnd), 아니면 (set(), 0)"""
+    if not WIN:
+        return set(), 0
+    mons = fullscreen_monitors()
+    if not mons:
+        return set(), 0
+    hwnd = user32.GetForegroundWindow()
+    try:
+        user32.GetWindowLongW.restype = ctypes.c_long
+        style = user32.GetWindowLongW(hwnd, -16) & 0xFFFFFFFF          # GWL_STYLE
+    except Exception:
+        return set(), 0
+    if style & 0x00C00000 == 0x00C00000:                               # WS_CAPTION: 제목 표시줄 있는 보통 창
+        return set(), 0
+    pid = wintypes.DWORD(0)
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    if pid.value == os.getpid():                                        # 펫 자기 창
+        return set(), 0
+    return mons, int(hwnd)
 
 
 def covered_monitors():

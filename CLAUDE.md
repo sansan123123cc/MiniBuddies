@@ -9,6 +9,15 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2026-12-30 · 집중 모드 · 자동 게임 모드 · 자리 기억 · 처음 안내 · 썸네일 보관 · 안드로이드
+
+- 집중 모드: `controllers/focus.py` — 25·50·90분 집중/쉬기 되풀이(끝내기 전까지). 집중 중엔 `Buddy.say`(force 아닌 것)·`auto_group`·`surprise`·`duo_tick` 쉼 + 제자리 모드(끝나면 원래대로). 메뉴·트레이 '집중 모드', 말로 `focus`(분).
+- 자동 게임 모드: `desktop_win.fullscreen_app()`(앞 창이 제목 표시줄 없이 모니터 통째로 덮을 때, 펫 자기 창 제외) 2초마다, 4초 이어지면 켬·4초 없으면 끔. 사용자가 끄면 그 창 동안은 다시 안 켬. 자동일 땐 트레이 알림 안 띄움. 설정 `game_auto`(기본 켬).
+- 자리 기억: `controllers/places.py` — 1분마다·끌 때 `cfg.pet_pos[캐릭터]` = 화면 왼쪽부터 비율. 켜고 30초 안에 처음 등장하는 캐릭터만 그 x 에 'stand' 로(`roster.add`, 캐릭터가 정해진 경우만). 설정 `remember_pos`.
+- 처음 안내: `whatsnew.tour_start` 말풍선 3번. 새로 깐 사람 판단 = 켤 때 ask.log 없음 + 설정 키 6개 미만(`used_before`·`cfg_keys_at_start`, 기본값 채우기 전 값). 원래 쓰던 사람은 `FIRST_VER` 뒤 소식을 봄.
+- 썸네일: `chargrid.thumb` 가 `%APPDATA%\DesktopPet\thumbs\<캐릭터>_<크기>_<mtime>_<size>.png` 보관, 켜고 45초 뒤 `thumbs_warm` 이 뒤에서 미리 만듦(QImage, 스레드).
+- 안드로이드: `Focus.kt`(길게 누르기 메뉴 '집중 모드', 수다 쉼, 끝나면 만세+알림), `WhatsNew.kt` + `assets/whatsnew_android.json`(폰용 바뀐 것, 켜고 8초 뒤 말풍선). 여기엔 안드로이드 SDK 가 없어 빌드는 GitHub Actions(android-apk)로만 확인.
+
 ## 2026-12-30 · UX: 바뀐 것 안내 · 게임 모드 · 문제 보기·진단 · 설정 되돌리기 · 말로 설정
 
 - 바뀐 것: 루트 `whatsnew.json`(사용자 말투, `ver`=올린 시각 yy.mm.dd.HHMM, 새 항목 맨 위) — **눈에 띄는 걸 바꾸면 여기 한 줄 꼭 추가**. `minibuddies/whatsnew.py` 가 켜고 8초 뒤 `cfg.seen_version` 보다 새 항목을 말풍선으로(처음 깐 사람은 안 보여 줌). 환경설정 › 업데이트 › 바뀐 것 보기.

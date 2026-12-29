@@ -270,6 +270,7 @@ class AppMenus:
         self.passthru_menu(top)             # 터치 OFF · 투명도
         # 켜고 끄는 옵션(마중·수다·커서·항상 위·수면·제자리 …)은 환경설정 '화면·움직임' / 'AI 연결' 탭으로 옮김
         # '캐릭터 고르기'는 환경설정 › 업데이트 와 트레이 메뉴에
+        self.focus_menu(top)
         top.addAction("게임 모드 (펫·위젯 숨기고 배경 멈춤)  Ctrl+Alt+G", self.game_toggle)
         top.addAction("환경설정…", self.open_settings)
         top.addSeparator()                  # 환경설정 바로 아래 '종료'를 잘못 누르지 않게
@@ -417,6 +418,8 @@ class AppMenus:
             tm.addAction("Claude 이력 관리…", self.open_claude_history)
             tm.addAction("사용량 보기", self.open_usage)
             tm.addSeparator()
+            fm_ = tm.addMenu("집중 모드 (뽀모도로)")              # 열 때마다 남은 시간으로 다시 채움
+            tm.aboutToShow.connect(lambda fm_=fm_: (fm_.setTitle(self.focus_title()), self.focus_fill(fm_)))
             gm = tm.addAction("게임 모드  (Ctrl+Alt+G)")
             gm.setCheckable(True)
             tm.aboutToShow.connect(lambda: gm.setChecked(bool(self.game_on)))
