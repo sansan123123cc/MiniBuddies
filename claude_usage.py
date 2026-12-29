@@ -782,7 +782,8 @@ function cfHtml(a,i,n){
   }else{
     h+='<span class="tag">'+(n>1?'<span class="no2">'+(i+1)+'</span>':'')+'<u title="'+esc(nm)+'">'+esc(nm)+'</u></span>';
     var pl=a.plan||'auto',pd=!!a.paid,nx=pd?'free':'paid';
-    h+='<button class="ic" style="width:auto;padding:0 5px;font-size:11px" title="'+(pl==='auto'?'자동으로 알아냄 · ':'')+'누르면 '+(pd?'무료':'유료(Workers Paid)')+' 한도로 봐요" onclick="pywebview.api.cf_plan('+q+',\\''+nx+'\\')">'+(pd?'유료':'무료')+'</button>';
+    var unk=pl==='auto'&&a.det==null&&a.rows&&a.rows.length;
+    h+='<button class="ic" style="width:auto;padding:0 5px;font-size:11px" title="'+(unk?'결제 정보를 못 봐요(토큰에 결제 읽기 권한 없음) · ':pl==='auto'?'자동으로 알아냄 · ':'')+'누르면 '+(pd?'무료':'유료(Workers Paid)')+' 한도로 봐요" onclick="pywebview.api.cf_plan('+q+',\\''+nx+'\\')">'+(pd?'유료':unk?'무료?':'무료')+'</button>';
     h+='<button class="ic" title="이름 바꾸기" onclick="UI.cren=\\''+a.id+'\\';UI.cdel=null;paint()">✎</button>';
     h+='<button class="ic" title="계정 삭제" onclick="UI.cdel=\\''+a.id+'\\';UI.cren=null;paint()">🗑</button></div>';
   }
@@ -1600,12 +1601,17 @@ class Widget:
                         a["acct"] = re.sub(r"[^0-9a-fA-F]", "", val or "")[:64]
                     elif key == "plan":
                         a["plan"] = val if val in ("auto", "paid", "free") else "auto"
+                        c = self.cst.get(aid)
+                        if c is not None and a["plan"] != "auto":
+                            c["paid"] = a["plan"] == "paid"      # 버튼 글자는 바로 바꾸고, 숫자는 아래에서 바로 다시 읽음
                     elif key == "color":
                         j = COLORS.index(a["color"]) if a["color"] in COLORS else -1
                         a["color"] = COLORS[(j + 1) % len(COLORS)]
             save_json(CF_ACCTS, {"list": self.caccs})
         self.save()
         self.push()
+        if key in ("plan", "acct"):
+            self.cf_kick.set()                     # 10분 기다리지 않고 새 한도로 다시 읽기 (예전엔 버튼을 눌러도 다음 읽기 때까지 그대로였음)
 
     def cf_delete(self, aid):
         with self.lock:
