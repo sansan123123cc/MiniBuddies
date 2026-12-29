@@ -1,0 +1,217 @@
+"""트레이 빠른 패널: 트레이 아이콘 왼쪽 클릭 → 작은 분홍 패널 (기획안 ①).
+
+상태 한 줄 · 토글 4개(게임·집중·배경 멈춤·말풍선) · 집중 진행 · 최근 알림 3개 · 친구 부르기·환경설정·다시 시작.
+게임 모드 중 클릭은 바로 돌아오기, 두 번 클릭은 환경설정(예전 그대로).
+"""
+
+from PyQt5.QtCore import QPoint, QRectF, Qt, QTimer
+from PyQt5.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen
+from PyQt5.QtWidgets import (
+    QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QMenu, QProgressBar, QPushButton, QVBoxLayout, QWidget,
+)
+
+QSS = """
+QWidget{font-family:'Malgun Gothic','맑은 고딕',sans-serif;font-size:10pt;color:#5a3a4c;background:transparent;}
+QLabel#name{font-size:11.5pt;font-weight:bold;}
+QLabel#status{color:#a0708a;font-size:9pt;}
+QLabel#sec{color:#d0588a;font-weight:bold;}
+QLabel#sub{color:#a0708a;font-size:8.5pt;}
+QPushButton{background:#fbe3ee;color:#b0476f;border:1px solid #f3c6d8;border-radius:9px;padding:6px 8px;}
+QPushButton:hover{background:#f7cfe0;}
+QPushButton#tg{background:white;color:#9a4d6e;border-radius:12px;padding:8px 2px;font-size:9pt;}
+QPushButton#tg:checked{background:#e86a9b;border-color:#e86a9b;color:white;font-weight:bold;}
+QPushButton#tg:disabled{color:#d6bcc8;background:#fdf6f9;}
+QPushButton#link{background:transparent;border:none;color:#a0708a;text-decoration:underline;padding:0;font-size:9pt;}
+QPushButton#x{background:transparent;border:none;color:#a0708a;font-size:11pt;padding:0 4px;}
+QFrame#box{background:white;border:1px solid #f3c6d8;border-radius:12px;}
+QProgressBar{background:#fbe3ee;border:none;border-radius:3px;max-height:6px;}
+QProgressBar::chunk{background:#e86a9b;border-radius:3px;}
+"""
+DOT = {"claude": "#e86a9b", "remind": "#f0a040", "brief": "#9b8ad6", "update": "#5fb3a8"}
+
+
+class QuickPanel(QWidget):
+    def __init__(self, app):
+        super().__init__(None, Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+        self.app = app
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setStyleSheet(QSS)
+        self.setFixedWidth(360)
+        self.t = QTimer(self, timeout=self.refresh); self.t.setInterval(5000)
+        v = QVBoxLayout(self); v.setContentsMargins(16, 14, 16, 14); v.setSpacing(10)
+        # 머리
+        hd = QHBoxLayout(); hd.setSpacing(10)
+        self.av = QLabel(); self.av.setFixedSize(38, 38); self.av.setAlignment(Qt.AlignCenter)
+        self.av.setStyleSheet("background:#fbe3ee;border:1px solid #f3c6d8;border-radius:19px;")
+        hd.addWidget(self.av)
+        nm = QVBoxLayout(); nm.setSpacing(0)
+        from minibuddies.catalog import APP_NAME
+        a = QLabel(APP_NAME); a.setObjectName("name"); nm.addWidget(a)
+        self.status = QLabel(); self.status.setObjectName("status"); nm.addWidget(self.status)
+        hd.addLayout(nm, 1)
+        x = QPushButton("✕"); x.setObjectName("x"); x.clicked.connect(self.close); hd.addWidget(x, 0, Qt.AlignTop)
+        v.addLayout(hd)
+        # 토글 4개
+        g = QGridLayout(); g.setSpacing(8)
+        self.tg = {}
+        for i, (k, ic, lab) in enumerate((("game", "🎮", "게임 모드"), ("focus", "⏱", "집중 모드"), ("wall", "⏸", "배경 멈춤"), ("bubble", "💬", "말풍선"))):
+            b = QPushButton(f"{ic}\n{lab}"); b.setObjectName("tg"); b.setCheckable(True); b.setMinimumHeight(58)
+            b.clicked.connect(lambda _c, k=k: self.toggle(k))
+            g.addWidget(b, 0, i); self.tg[k] = b
+        v.addLayout(g)
+        # 집중 진행
+        self.fbox = QFrame(); self.fbox.setObjectName("box")
+        fl = QVBoxLayout(self.fbox); fl.setContentsMargins(12, 8, 12, 10); fl.setSpacing(6)
+        self.flab = QLabel(); self.flab.setStyleSheet("font-weight:bold;"); fl.addWidget(self.flab)
+        self.fbar = QProgressBar(); self.fbar.setRange(0, 1000); self.fbar.setTextVisible(False); fl.addWidget(self.fbar)
+        fr = QHBoxLayout(); fr.setSpacing(6)
+        self.fpause = QPushButton(); self.fpause.clicked.connect(lambda: (self.app.focus_pause(), self.refresh()))
+        self.fskip = QPushButton(); self.fskip.clicked.connect(lambda: (self.app.focus_skip(), self.refresh()))
+        fstop = QPushButton("끝내기"); fstop.clicked.connect(lambda: (self.app.focus_stop(), self.refresh()))
+        for b in (self.fpause, self.fskip, fstop):
+            b.setStyleSheet("padding:3px 8px;font-size:9pt;"); fr.addWidget(b, 1)
+        fl.addLayout(fr)
+        v.addWidget(self.fbox)
+        # 최근 알림
+        sec = QHBoxLayout(); s = QLabel("최근 알림"); s.setObjectName("sec"); sec.addWidget(s); sec.addStretch(1)
+        self.open_ib = QPushButton(); self.open_ib.setObjectName("link"); self.open_ib.setCursor(Qt.PointingHandCursor)
+        self.open_ib.clicked.connect(lambda: (self.close(), self.app.open_inbox()))
+        sec.addWidget(self.open_ib); v.addLayout(sec)
+        self.recent = QVBoxLayout(); self.recent.setSpacing(0); v.addLayout(self.recent)
+        # 아래 버튼
+        line = QFrame(); line.setFixedHeight(1); line.setStyleSheet("background:#f6d6e4;"); v.addWidget(line)
+        ft = QHBoxLayout(); ft.setSpacing(6)
+        call = QPushButton("친구 부르기 ▾"); call.clicked.connect(lambda: self.call_menu(call)); ft.addWidget(call, 1)
+        st = QPushButton("환경설정"); st.clicked.connect(lambda: (self.close(), self.app.open_settings())); ft.addWidget(st, 1)
+        rs = QPushButton("다시 시작"); rs.clicked.connect(lambda: (self.close(), self.app.restart_with_update())); ft.addWidget(rs, 1)
+        v.addLayout(ft)
+
+    def paintEvent(self, e):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        path = QPainterPath(); path.addRoundedRect(r, 16, 16)
+        p.fillPath(path, QColor(255, 240, 247, 248))
+        p.setPen(QPen(QColor(232, 106, 155, 90), 1)); p.drawPath(path)
+
+    # ── 채우기 ──
+    def refresh(self):
+        a = self.app
+        live = [b for b in a.buddies if b.state not in ("balloon", "dig")]
+        if live:
+            try:
+                from minibuddies.ui.dialogs.settings.chargrid import thumb
+                pm = thumb(a, live[0].char)
+                if not pm.isNull():
+                    self.av.setPixmap(pm.scaledToHeight(34, Qt.SmoothTransformation))
+            except Exception:
+                pass
+        if getattr(a, "game_on", False):
+            st = "게임 모드 · 숨어 있어요"
+        elif a.focus_phase:
+            st = a.focus_label()
+        else:
+            st = f"{len(live)}명 놀고 있어요" if live else "다 들어가 있어요"
+        self.status.setText(st)
+        on = {"game": bool(getattr(a, "game_on", False)), "focus": bool(a.focus_phase),
+              "wall": bool(getattr(a, "wall_paused", False)), "bubble": bool(a.cfg.get("bubbles", True))}
+        for k, b in self.tg.items():
+            b.setChecked(on[k])
+        self.tg["wall"].setEnabled(bool(a.wcfg().get("on")))
+        self.fbox.setVisible(bool(a.focus_phase))
+        if a.focus_phase:
+            total, left, frac = a.focus_progress()
+            self.flab.setText(a.focus_label())
+            self.fpause.setText("계속" if getattr(a, "focus_paused", None) is not None else "잠깐 멈춤")
+            self.fskip.setText("지금 쉬기" if a.focus_phase == "work" else "다시 집중")
+            self.fbar.setValue(int(frac * 1000))
+        items = a.inbox_load()
+        self.open_ib.setText(f"알림함 열기 ({len(items)})")
+        while self.recent.count():
+            w = self.recent.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        from minibuddies.controllers.inbox import when_text
+        for n in items[:3]:
+            row = QWidget(); h = QHBoxLayout(row); h.setContentsMargins(0, 6, 0, 6); h.setSpacing(8)
+            dot = QLabel(); dot.setFixedSize(8, 8); dot.setStyleSheet(f"background:{DOT.get(n.get('kind'), '#e86a9b')};border-radius:4px;")
+            h.addWidget(dot, 0, Qt.AlignTop)
+            txt = n.get("text", ""); txt = txt if len(txt) <= 44 else txt[:44] + "…"
+            name = n.get("name") or {"update": "업데이트", "remind": "예약 알림", "brief": "브리핑"}.get(n.get("kind"), "")
+            lb = QLabel(f"<b>{_esc(name)}</b> {_esc(txt)}<br><span style='color:#a0708a;font-size:8.5pt'>{when_text(n.get('at'))}"
+                        + (" · 게임 중에 온 알림" if n.get("game") else "") + "</span>")
+            lb.setWordWrap(True); h.addWidget(lb, 1)
+            row.setStyleSheet("QWidget{border-top:1px solid #f6d6e4;} QLabel{border:none;}")
+            self.recent.addWidget(row)
+        if not items:
+            e = QLabel("아직 알림이 없어요"); e.setObjectName("sub"); self.recent.addWidget(e)
+        self.adjustSize()
+
+    # ── 동작 ──
+    def toggle(self, k):
+        a = self.app
+        if k == "game":
+            self.close()
+            a.game_mode(not a.game_on)
+            return
+        if k == "focus":
+            a.focus_stop() if a.focus_phase else a.focus_start()
+        elif k == "wall":
+            a.wall_pause_all(not getattr(a, "wall_paused", False))
+        elif k == "bubble":
+            a.cfg["bubbles"] = not a.cfg.get("bubbles", True); a.save_cfg()
+        self.refresh()
+
+    def call_menu(self, btn):
+        a = self.app
+        m = QMenu(self)
+        team = list(a.live_team()) if (a.one_each and a.team) else list(a.team or [a.mode])
+        here = {b.char for b in a.buddies}
+        away = [c for c in team if c not in here]
+        if len(away) > 1:
+            m.addAction("다 같이 부르기", lambda: [QTimer.singleShot(i * 500, lambda c=c: a.add(None, "drop", c)) for i, c in enumerate(away)])
+        for c in away:
+            m.addAction(f"{a.chars[c]['label']} 부르기", lambda c=c: a.add(None, "drop", c))
+        if not away:
+            m.addAction("한 명 더 부르기", lambda: a.add(None, "drop"))
+        m.exec_(btn.mapToGlobal(QPoint(0, -m.sizeHint().height())))
+
+    def show_near(self, anchor=None):
+        self.refresh()
+        sc = QApplication.screenAt(anchor) if anchor else None
+        sc = sc or QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
+        g = sc.availableGeometry()
+        p = anchor or QCursor.pos()
+        x = max(g.left() + 8, min(p.x() - self.width() // 2, g.right() - self.width() - 8))
+        y = g.bottom() - self.height() - 8 if p.y() > g.center().y() else g.top() + 8   # 작업표시줄 쪽에 붙임
+        self.move(x, y)
+        self.show(); self.raise_(); self.activateWindow()
+        self.t.start()
+
+    def hideEvent(self, e):
+        self.t.stop()
+        super().hideEvent(e)
+
+
+class QuickPanelController:
+    def open_quick_panel(self, anchor=None):
+        if getattr(self, "game_on", False):            # 게임 모드 중엔 돌아오기 (예전 그대로)
+            self.game_mode(False)
+            return
+        qp = getattr(self, "quick_panel", None)
+        if qp is None:
+            qp = self.quick_panel = QuickPanel(self)
+        if qp.isVisible():
+            qp.close(); return
+        if anchor is None:
+            tray = getattr(self, "tray", None)
+            try:
+                r = tray.geometry() if tray is not None else None
+                anchor = r.center() if r is not None and r.isValid() and not r.isEmpty() else None
+            except Exception:
+                anchor = None
+        qp.show_near(anchor)
+        self.ask_log("quick panel: open")
+
+
+def _esc(s):
+    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")

@@ -39,6 +39,7 @@ TYPES = {   # 종류 → (이름, 설명, 기본 크기)
     "friend":   ("친구 액자", "고른 친구 그림이 바뀌어 가며 · 누르면 불러옴", (180, 200)),
     "alarm":    ("다음 알림", "펫 알림·예약 중 가장 가까운 것", (240, 100)),
     "launcher": ("바로가기", "자주 여는 프로그램·폴더·사이트", (240, 180)),
+    "focus":    ("집중 타이머", "집중 모드 남은 시간 · 시작·멈춤·쉬기 · 오늘 기록", (300, 230)),
 }
 
 
@@ -551,6 +552,85 @@ class AlarmW(DeskWidget):
         self.s.setText(f"{left // 60}시간 {left % 60}분 뒤" if left >= 60 else f"{left}분 뒤")
 
 
+class FocusRing(QWidget):
+    """남은 시간 고리 (지난 비율만큼 채움)"""
+    def __init__(self, w):
+        super().__init__(); self.w = w; self.frac = 0.0
+        s = int(84 * w.k); self.setFixedSize(s, s)
+
+    def paintEvent(self, e):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+        pw = max(5, int(8 * self.w.k)); r = QRectF(pw / 2 + 1, pw / 2 + 1, self.width() - pw - 2, self.height() - pw - 2)
+        acc = QColor(self.w.th["acc"]); bg = QColor(acc); bg.setAlpha(55)
+        p.setPen(QPen(bg, pw)); p.drawEllipse(r)
+        if self.frac > 0:
+            pen = QPen(acc, pw); pen.setCapStyle(Qt.RoundCap); p.setPen(pen)
+            p.drawArc(r, 90 * 16, -int(360 * 16 * self.frac))
+
+
+class FocusW(DeskWidget):
+    """집중 타이머: 집중 모드(controllers/focus.py)를 보여 주고 조작 — 위젯이 여러 개여도 같은 타이머"""
+    def build(self):
+        top = QHBoxLayout(); top.setSpacing(4)
+        self.ttl = self.label(15, True); self.ttl.setText("집중 타이머"); top.addWidget(self.ttl)
+        top.addStretch(1); self.ph = self.label(12, sub=True); top.addWidget(self.ph)
+        self.lay.addLayout(top)
+        mid = QHBoxLayout(); mid.setSpacing(int(14 * self.k))
+        self.ring = FocusRing(self); mid.addWidget(self.ring)
+        col = QVBoxLayout(); col.setSpacing(2)
+        self.big = self.label(34, True); self.sub = self.label(12, sub=True)
+        col.addStretch(1); col.addWidget(self.big); col.addWidget(self.sub); col.addStretch(1)
+        mid.addLayout(col, 1)
+        self.lay.addLayout(mid)
+        self.acts = QHBoxLayout(); self.acts.setSpacing(6)
+        self.b1, self.b2, self.b3 = QPushButton(), QPushButton(), QPushButton()
+        for b in (self.b1, self.b2, self.b3):
+            b.setFont(self.font_px(12)); b.setMinimumHeight(int(26 * self.k)); self.acts.addWidget(b)
+        self.b1.clicked.connect(lambda: self.press(1)); self.b2.clicked.connect(lambda: self.press(2)); self.b3.clicked.connect(lambda: self.press(3))
+        self.lay.addLayout(self.acts)
+        self.today = self.label(12, sub=True); self.lay.addWidget(self.today)
+        self._state = None
+        self.tick()
+
+    def press(self, i):
+        a = self.app
+        if not a.focus_phase:
+            a.focus_start(*{1: (25, 5), 2: (50, 10), 3: (90, 15)}[i])
+        elif i == 1:
+            a.focus_pause()
+        elif i == 2:
+            a.focus_skip()
+        else:
+            a.focus_stop()
+        self.tick()
+
+    def tick(self):
+        a = self.app
+        if not hasattr(a, "focus_progress"):
+            return
+        n, mins = a.focus_today()
+        self.today.setText(f"오늘 집중 {n}번 · {mins}분")
+        if a.focus_phase:
+            total, left, frac = a.focus_progress()
+            paused = getattr(a, "focus_paused", None) is not None
+            self.ph.setText("쉬는 시간" if a.focus_phase == "break" else "집중 시간")
+            self.big.setText(f"{left:02d}분")
+            self.sub.setText("잠깐 멈춤" if paused else f"{total}분 중 {max(0, total - left)}분 지남")
+            self.ring.frac = frac
+            labels = ("계속" if paused else "잠깐 멈춤", "다시 집중" if a.focus_phase == "break" else "지금 쉬기", "끝내기")
+        else:
+            d, _r = a.focus_default() if hasattr(a, "focus_default") else (25, 5)
+            self.ph.setText("")
+            self.big.setText(f"{d}분")
+            self.sub.setText("시간을 골라 시작해요")
+            self.ring.frac = 0.0
+            labels = ("25분", "50분", "90분")
+        for b, t in zip((self.b1, self.b2, self.b3), labels):
+            if b.text() != t:
+                b.setText(t)
+        self.ring.update()
+
+
 class LauncherW(DeskWidget):
     def build(self):
         o = self.item.setdefault("opts", {}); o.setdefault("links", [])
@@ -581,7 +661,7 @@ class LauncherW(DeskWidget):
 
 
 CLASSES = {"clock": ClockW, "calendar": CalendarW, "weather": WeatherW, "sys": SysW, "memo": MemoW, "todo": TodoW,
-           "dday": DdayW, "music": MusicW, "friend": FriendW, "alarm": AlarmW, "launcher": LauncherW}
+           "dday": DdayW, "music": MusicW, "friend": FriendW, "alarm": AlarmW, "launcher": LauncherW, "focus": FocusW}
 
 
 def make(app, item):

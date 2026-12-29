@@ -162,7 +162,7 @@ class WallpaperTab:
                          ("pause_battery", "노트북 배터리로 쓸 때 멈추기")):
             cb = QCheckBox(lab); cb.setChecked(bool(wc.get(key, key == "pause_covered"))); cb.toggled.connect(lambda on, k=key: self.wall_cfg(k, on)); pf.addWidget(cb)
         fr = QHBoxLayout(); fr.addWidget(QLabel("웹·장면 배경 부드러움"))
-        fps = QComboBox()
+        fps = self.wall_fps_cb = QComboBox()
         for n, lab in ((15, "15fps (아주 가볍게)"), (24, "24fps"), (30, "30fps (추천)"), (60, "60fps (부드럽게)"), (0, "제한 없음")):
             fps.addItem(lab, n)
         cur = int(wc.get("fps", 30) or 0); fps.setCurrentIndex(max(0, fps.findData(cur)))

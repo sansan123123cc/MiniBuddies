@@ -26,6 +26,7 @@ from minibuddies.ui.dialogs.settings.characters import CharacterTabs
 from minibuddies.ui.dialogs.settings.integrations import IntegrationTabs
 from minibuddies.ui.dialogs.settings.market import MarketPanel
 from minibuddies.ui.dialogs.settings.packs import InstalledPacks
+from minibuddies.ui.dialogs.settings.quick import QuickTab
 from minibuddies.ui.dialogs.settings.wall import WallpaperTab
 from minibuddies.ui.dialogs.settings.widgets_tab import WidgetsTab
 from minibuddies.ui.widgets import Bubble
@@ -128,7 +129,7 @@ class SideTabs(QTabWidget):
         self.nav.takeItem(index)
 
 
-class SettingsDialog(CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
+class SettingsDialog(QuickTab, CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
     """환경설정 창 — 고른 값은 [확인]/[적용]을 눌러야 반영되고 settings.json 에 저장됨"""
 
     def __init__(self, app):
@@ -185,6 +186,7 @@ class SettingsDialog(CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, Ac
         tabs.addTab(market_page, "창작마당")
         tabs.addTab(self._stack([("", self.tab_update()),
                                  ("", QLabel("설정은 프로그램 폴더의 settings.json 에 저장돼요."))]), "업데이트")
+        tabs.insertTab(0, self._stack([("자주 쓰는 것", self.tab_quick())]), "자주 쓰는 것")   # 다른 칸을 다 만든 뒤 (원래 칸과 이어야 해서)
         # 탭 내용이 길어도 창이 모니터 밖으로 넘치지 않게 — 탭마다 스크롤 영역으로 감싸기
         from PyQt5.QtWidgets import QScrollArea, QFrame
         _nat = tabs.sizeHint()

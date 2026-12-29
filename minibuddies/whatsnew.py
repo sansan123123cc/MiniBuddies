@@ -87,4 +87,4 @@ class WhatsNewController:
         text = bubble_text(new_since(load_notes(), seen, now))
         if text and self.buddies:
             b = ([x for x in self.buddies if x.surface] or self.buddies)[0]
-            self.force_say(b, text, 25, raw=True)
+            self.force_say(b, text, 25, raw=True, log="update")

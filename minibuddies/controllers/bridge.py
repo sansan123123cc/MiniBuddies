@@ -138,8 +138,14 @@ class CommandBridge:
         ids = [c for c in self.chars if c.lower() == w or w in names(c) or any(w in n for n in names(c))]
         return [b for b in self.buddies if b.char in ids]
 
-    def force_say(self, b, text, secs=None, raw=False):
-        """Claude 가 띄우는 말풍선: secs 가 없으면 사용자가 클릭해서 닫을 때까지 유지"""
+    def force_say(self, b, text, secs=None, raw=False, log=None):
+        """Claude 가 띄우는 말풍선: secs 가 없으면 사용자가 클릭해서 닫을 때까지 유지.
+        log = 'claude'|'remind'|'brief'|'update' 면 알림함에도 남김"""
+        if log and getattr(self, "inbox_add", None):
+            try:
+                self.inbox_add(log, b, text)
+            except Exception:
+                pass
         if getattr(self, "game_keep", None) and self.game_keep(text):     # 게임 모드: 모아 뒀다가 끝날 때 알려 줌
             return
         if not raw and f"{b.char}@{self.outfit.get(b.char)}" == "dorothy@doro":
@@ -192,14 +198,14 @@ class CommandBridge:
             if not bs:
                 return {"ok": False, "error": "화면에 캐릭터가 없어요"}
             b = bs[0] if who else random.choice([x for x in bs if x.surface] or bs)
-            self.force_say(b, d.get("text", ""), d.get("seconds"))
+            self.force_say(b, d.get("text", ""), d.get("seconds"), log="claude")
             return {"ok": True, "who": lab(b.char)}
         if op == "notify":
             for i, b in enumerate(bs):
                 def go(b=b):
                     if b in self.buddies:
                         self.ground(b); b.set("cheer", 120)
-                        self.force_say(b, d.get("text", "다 됐어요!"), d.get("seconds"))
+                        self.force_say(b, d.get("text", "다 됐어요!"), d.get("seconds"), log="claude" if b is bs[0] else None)
                 QTimer.singleShot(i * 400, go)
             return {"ok": True, "who": [lab(b.char) for b in bs]}
         if op == "action":

@@ -360,7 +360,7 @@ class ActivityController:
             return
         self.ground(b)
         b.vx = 0; b.set("wave", 120)
-        self.force_say(b, f"[알림] {r.get('text', '')}")      # 사용자가 닫을 때까지 남아 있음
+        self.force_say(b, f"[알림] {r.get('text', '')}", log="remind")      # 사용자가 닫을 때까지 남아 있음
         for o in [x for x in self.buddies if x is not b and x.surface][:2]:
             o.set("cheer", 90)
 

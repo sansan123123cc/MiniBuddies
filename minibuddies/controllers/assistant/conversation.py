@@ -242,6 +242,7 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
                         return
                     self.ask_log(f"hidden answer {lab} ({ename}): {out[:200]}")
                     self.force_say(b, out[:300] + ("…" if len(out) > 300 else ""))
+                    self.inbox_add("claude", b, out)
                     b.set("happy", 60) if b.surface else None
                     if extra and extra.get("done"):
                         extra["done"](out)
@@ -291,6 +292,7 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
                     return
                 self.ask_log(f"hidden answer {lab}: {out[:200]}")
                 self.force_say(b, out[:300] + ("…" if len(out) > 300 else ""))
+                self.inbox_add("claude", b, out)
                 b.set("happy", 60) if b.surface else None
                 if extra and extra.get("done"):
                     extra["done"](out)

@@ -99,6 +99,7 @@ SETTINGS = [
     ("focus", "집중 모드", "집중 공부 뽀모도로 타이머 일",
      lambda a: a.focus_label() or "꺼짐", _int(0, 180),
      lambda a, v: a.focus_start(v, 5 if v <= 30 else 10) if v else a.focus_stop(), "", "집중할 분 (25·50·90, 0=끝내기)"),
+    ("focus_len", "집중 모드 기본 시간", "집중 기본 시간 뽀모도로", lambda a: a.cfg.get("focus_len", 25), _choice((25, ("25",)), (50, ("50",)), (90, ("90",))), _cfg_set("focus_len"), "자주 쓰는 것", "25/50/90분"),
     ("wall_fps", "배경화면 부드러움", "배경 fps 프레임 부드럽게 그래픽 gpu 무거",
      lambda a: a.wcfg().get("fps", 30), _choice((15, ("15",)), (24, ("24",)), (30, ("30",)), (60, ("60",)), (0, ("0", "제한없음", "제한 없음"))),
      lambda a, v: a.wall_set_fps(v), "배경화면", "15/24/30/60, 0=제한 없음"),

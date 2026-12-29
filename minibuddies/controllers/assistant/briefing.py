@@ -145,7 +145,7 @@ class BriefingController:
             w.reload(select=f"{today}.txt")
         if sp:
             self.ground(sp); sp.vx = 0; sp.set("wave", 120)
-            self.force_say(sp, f"[브리핑] {short[:220]} (자세한 건 우클릭 → 관심사 브리핑 → 오늘 브리핑 보기)")
+            self.force_say(sp, log="brief", text=f"[브리핑] {short[:220]} (자세한 건 우클릭 → 관심사 브리핑 → 오늘 브리핑 보기)")
 
     def open_briefing(self):
         fs = sorted(f for f in os.listdir(self.brief_dir()) if f.endswith(".txt"))

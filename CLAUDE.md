@@ -9,6 +9,15 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2026-12-30 · 트레이 빠른 패널 · 알림함 · 집중 타이머 위젯 · 자주 쓰는 것 (기획안 https://claude.ai/artifact/BS8giWj1AHn77r6mWcW6kA)
+
+- 결정(사용자 OK, 기획안 제안대로): 트레이 한 번 클릭 = 패널(게임 모드 중이면 돌아오기)·두 번 = 환경설정, 알림 200개, 자주 쓰는 것 7칸 고정, 집중 위젯은 자동으로 안 띄움.
+- 빠른 패널 `controllers/quickpanel.py` — Qt.Popup, 분홍 판. 상태 한 줄·토글 4(게임·집중·배경 멈춤·말풍선)·집중 진행(잠깐 멈춤·지금 쉬기·끝내기)·최근 알림 3·친구 부르기·환경설정·다시 시작. `menus.tray_clicked` 가 더블클릭 간격만큼 기다려 한 번/두 번 구분. 트레이 없으면 우클릭 › 도구 › 빠른 패널 열기.
+- 알림함 `controllers/inbox.py` — `force_say(..., log="claude"|"remind"|"brief"|"update")` 로 부른 것만 `%APPDATA%\DesktopPet\inbox.json`(200개, 깨지면 .bad). 물어보기 대답은 `inbox_add` 직접. 게임 중이면 `game:true`. 창: 찾기·종류 칩·다시 띄우기·복사·지우기·모두 지우기. 진단 묶음엔 안 넣음. **열린 창 갱신 콜백은 창이 지워졌을 수 있어 RuntimeError 막아 둠(안 막으면 PyQt 가 프로그램을 끔).**
+- 집중: `focus_pause`(잠깐 멈춤)·`focus_skip`·`focus_progress`·`focus_default`(cfg `focus_len` 25/50/90)·`focus_today`(cfg `focus_today`, 자정에 새로).
+- 위젯 `desk.FocusW`(종류 `focus`, 고리 `FocusRing`) — 집중 모드를 보여 주고 조작, 여러 개여도 같은 타이머.
+- 자주 쓰는 것 `ui/dialogs/settings/quick.py` — 다른 탭을 다 만든 뒤 맨 앞에 끼움. 크기 슬라이더·체크(bb·game_auto·remember_pos·au)는 원래 칸과 서로 이어짐(저장은 원래 칸이 [확인]/[적용] 때), 배경 fps(`wall_fps_cb` 와 이어짐)·집중 기본 시간은 바로 반영.
+
 ## 2026-12-30 · 집중 모드 · 자동 게임 모드 · 자리 기억 · 처음 안내 · 썸네일 보관 · 안드로이드
 
 - 집중 모드: `controllers/focus.py` — 25·50·90분 집중/쉬기 되풀이(끝내기 전까지). 집중 중엔 `Buddy.say`(force 아닌 것)·`auto_group`·`surprise`·`duo_tick` 쉼 + 제자리 모드(끝나면 원래대로). 메뉴·트레이 '집중 모드', 말로 `focus`(분).

@@ -3,6 +3,7 @@
 import datetime
 import os
 from PyQt5.QtCore import QPoint, QTimer, Qt
+from PyQt5.QtGui import QCursor
 from PyQt5.QtWidgets import QAction, QApplication, QMenu
 from minibuddies.authoring.pack_groups import layout as pack_layout
 from minibuddies.catalog import APP_NAME, F, OUTFIT_NAME, SCENE_MENU, SQUADS, SQUAD_NAME, TRANSFORM
@@ -252,6 +253,8 @@ class AppMenus:
             wgm.addAction("위젯 숨기기" if _wg.get("on") else "위젯 보이기", lambda: self.widgets_show(not _wg.get("on")))
         wgm.addAction("위젯 관리…", lambda: self.open_settings("위젯"))
         tl = top.addMenu("도구")                                              # 사용량·브리핑·예약 알림
+        tl.addAction("빠른 패널 열기 (트레이 아이콘 클릭)", lambda: self.open_quick_panel(QCursor.pos()))
+        tl.addAction(f"알림함 ({len(self.inbox_load())})", self.open_inbox)
         tl.addAction("사용량 보기 (Claude·NovelAI…)", self.open_usage)
         bm = tl.addMenu("관심사 브리핑")
         bm.addAction("지금 브리핑 받기", lambda: self.start_briefing(force=True))
@@ -415,6 +418,7 @@ class AppMenus:
             tm.addSeparator()
             tm.addAction("코덱무관플레이어", lambda: self.open_app("player"))
             tm.addAction("이름표 (이미지 파일명 편집기)", lambda: self.open_app("nametag"))
+            tm.addAction("알림함…", self.open_inbox)
             tm.addAction("Claude 이력 관리…", self.open_claude_history)
             tm.addAction("사용량 보기", self.open_usage)
             tm.addSeparator()
@@ -428,11 +432,25 @@ class AppMenus:
             tm.addAction("종료", self.qapp.quit)
             self.tray_menu = tm
             self.tray.setContextMenu(tm)
-            self.tray.activated.connect(lambda r: (self.game_mode(False) if self.game_on else self.open_settings()) if r in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick) else None)   # 게임 모드 중엔 트레이 클릭 = 돌아오기
+            self.tray.activated.connect(self.tray_clicked)   # 한 번 = 빠른 패널(게임 모드 중이면 돌아오기), 두 번 = 환경설정
             self.tray.show()
         except Exception as ex:
             _crash_write(f"\n트레이 아이콘을 못 만들었어요: {ex}\n")
 
+
+    def tray_clicked(self, reason):
+        from PyQt5.QtWidgets import QSystemTrayIcon
+        t = getattr(self, "_tray_click_t", None)
+        if t is None:
+            t = self._tray_click_t = QTimer(singleShot=True, timeout=lambda: self.open_quick_panel())
+        if reason == QSystemTrayIcon.DoubleClick:
+            t.stop()
+            qp = getattr(self, "quick_panel", None)
+            if qp is not None and qp.isVisible():
+                qp.close()
+            self.game_mode(False) if self.game_on else self.open_settings()
+        elif reason == QSystemTrayIcon.Trigger:
+            t.start(QApplication.doubleClickInterval())   # 두 번 클릭인지 잠깐 보고
 
     def open_settings(self, tab=None):
         if native_dialog_open() or QApplication.activeModalWidget() is not None:
