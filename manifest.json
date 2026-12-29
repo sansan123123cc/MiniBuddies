@@ -1,6 +1,6 @@
 {
-"build": 29976071,
-"version": "26.12.30.0211",
+"build": 29976073,
+"version": "26.12.30.0213",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
@@ -25146,6 +25146,6 @@
 "vendor/pixelbanana/pixelbanana/lab/tools/gemini_import.py": "cc826ec51f1e0c5ccfcddb9050d2b01875a087db194d7c4b397120b976762b3f",
 "vendor/pixelbanana/pixelbanana/lab/tools/gemini_pixel.py": "3250fa3e28d2ebd2c9016b5d892baec449fc5dcb74d6287f13d8835a98e0a405",
 "vendor/pixelbanana/pixelbanana/lab/tools/tile512.py": "76d2eec471ee1e0dc01c03008e608deaa972c6b49be5aa34a5fb2c3e9c7ce0b8",
-"wallpaper_host.py": "f7bf6e64abbc7e807d2ee8a4253a24f7da6151ff78b0c80d5e8d887a623fdaed"
+"wallpaper_host.py": "72c423be7b52acdb9a7fa0e3df9196dd9a02dfac07d8f29b4fe4eaa7ab9a1b45"
 }
 }

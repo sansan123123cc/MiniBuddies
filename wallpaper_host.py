@@ -440,7 +440,8 @@ class Host:
             log(f"window {mon} 다시 만듦 (죽었거나 자리 바뀜)")
             self.drop(mon)
         l, t, r, b = rect
-        w = self.wv.create_window(f"minibuddies-wall {mon}", html="<body style='background:#000'></body>", x=l, y=t,
+        # 화면 밖에서 만들고 아이콘 뒤에 붙일 때(dw.attach) 제자리로 옮김 — 제자리에서 만들면 붙기 전 잠깐 검은 창이 화면 전체를 가림
+        w = self.wv.create_window(f"minibuddies-wall {mon}", html="<body style='background:#000'></body>", x=-32000, y=-32000,
                                   width=r - l, height=b - t, frameless=True, easy_drag=False, focus=False,
                                   background_color="#000000")
         slot = {"w": w, "item": None, "rect": rect, "hwnd": None, "ready": threading.Event(), "born": time.time()}
