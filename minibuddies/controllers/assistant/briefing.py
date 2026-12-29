@@ -79,8 +79,8 @@ class BriefingController:
                 txt = r.stdout.decode("utf-8", "replace").strip()
                 try:
                     j = json.loads(txt); out = (j.get("result") or "").strip()
-                    if j.get("is_error"):
-                        err = out or "error"
+                    if j.get("is_error"):                   # 에러 글을 브리핑으로 저장하지 않게
+                        err, out = out or "error", ""
                 except Exception:
                     out = txt
                 if r.returncode != 0 and not out:
@@ -118,7 +118,11 @@ class BriefingController:
         if err and not out:
             self.ask_log("briefing error: " + err)
             if sp:
-                self.force_say(sp, f"브리핑을 못 가져왔어… ({err[:50]}) 메뉴에서 '지금 브리핑 받기'로 다시 해 줘!", 10)
+                from minibuddies.controllers.assistant.providers import claude_err_msg
+                msg = claude_err_msg(err, "브리핑")
+                if msg.startswith("앗"):
+                    msg += " 메뉴에서 '지금 브리핑 받기'로 다시 해 줘!"
+                self.force_say(sp, msg, 15, raw=True)
             return
         short, full = "", out
         mm = re.search(r"===SHORT===\s*(.*?)\s*===FULL===\s*(.*)", out, re.S)

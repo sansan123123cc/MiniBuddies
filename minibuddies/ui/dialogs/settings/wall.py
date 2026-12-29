@@ -161,6 +161,14 @@ class WallpaperTab:
                          ("pause_covered", "최대화한 창에 가려지면 그 모니터 배경 멈추기 (가벼워짐)"),
                          ("pause_battery", "노트북 배터리로 쓸 때 멈추기")):
             cb = QCheckBox(lab); cb.setChecked(bool(wc.get(key, key == "pause_covered"))); cb.toggled.connect(lambda on, k=key: self.wall_cfg(k, on)); pf.addWidget(cb)
+        fr = QHBoxLayout(); fr.addWidget(QLabel("웹·장면 배경 부드러움"))
+        fps = QComboBox()
+        for n, lab in ((15, "15fps (아주 가볍게)"), (24, "24fps"), (30, "30fps (추천)"), (60, "60fps (부드럽게)"), (0, "제한 없음")):
+            fps.addItem(lab, n)
+        cur = int(wc.get("fps", 30) or 0); fps.setCurrentIndex(max(0, fps.findData(cur)))
+        fps.currentIndexChanged.connect(lambda i, c=fps: (app.wall_set_fps(c.itemData(i)), self.wall_status()))
+        fr.addWidget(fps); fr.addWidget(QLabel("낮을수록 그래픽카드를 덜 써요 · 동영상 배경은 그대로"))
+        fr.addStretch(1); pf.addLayout(fr)
         v.addWidget(pbox)
         rbox = QGroupBox("자동 바꾸기"); rf = QHBoxLayout(rbox)
         rot = QCheckBox("정해진 시간마다 다른 배경으로"); rot.setChecked(bool(wc.get("rotate"))); rot.toggled.connect(lambda on: self.wall_cfg("rotate", on))

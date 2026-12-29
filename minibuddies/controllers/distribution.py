@@ -27,6 +27,39 @@ class DistributionController:
         if upd_load("update.json").get("auto", True):
             self.check_update(quiet=True)
 
+    def restart_with_update(self, tries=0):
+        """메뉴 '다시 시작': 새 버전이 있으면 받고 켜고, 없으면(못 봐도) 바로 다시 켜기"""
+        if not os.path.exists(upd_path("update.json")):      # 원본·개발용 폴더는 그냥 다시 켜기
+            return self.restart_self()
+        if self.upd_busy:                                     # 다른 확인·받기가 도는 중 → 끝나길 기다렸다가 (받는 중이면 끝나고 알아서 켜짐)
+            if tries == 0 and self.buddies:
+                self.force_say(self.buddies[0], "업데이트 보는 중이야~ 끝나면 다시 켜질게!", 6)
+            if getattr(self, "upd_restarting", False):
+                return
+            if tries < 30:
+                QTimer.singleShot(1000, lambda: self.restart_with_update(tries + 1))
+            else:
+                self.restart_self()
+            return
+        if self.buddies:
+            self.force_say(self.buddies[0], "새 버전 있는지 보고 다시 켤게~", 4)
+        self.upd_restarting = False
+        state = {"done": False}
+
+        def done(_msg):
+            if state["done"]:
+                return
+            state["done"] = True
+            if not self.upd_restarting:                       # 새 버전이 있으면 check_update 가 받고 다시 켬
+                self.restart_self()
+
+        def too_slow():                                       # 확인이 10초 넘게 안 끝나면(인터넷 느림) 기다리지 않고 켬
+            if not state["done"] and not self.upd_restarting:
+                state["done"] = True
+                self.restart_self()
+        self.check_update(quiet=True, done_cb=done)
+        QTimer.singleShot(10000, too_slow)
+
     def open_char_picker(self):
         """메뉴 '캐릭터 고르기': 쓰는 캐릭터만 남기고 나머지는 지우기 / 새로 받기"""
         if not os.path.exists(upd_path("update.json")):
@@ -139,6 +172,7 @@ class DistributionController:
                     ver = remote.get("version", remote.get("build"))
                     say(("빠진 캐릭터 파일 받는 중이야~" if msg.startswith("빠진") else "새 버전이 나왔어! 받는 중이야~ (v%s)" % ver))
                     ui(lambda: (win().set_version(ver), win().set_stage("download", "받는 동안에도 펫은 놀아요 · 다 받으면 잠깐 껐다 켜져요")))
+                    self.upd_restarting = True                 # '다시 시작'으로 확인 중이면 받는 동안 기다림
                     n = upd_apply(remote, progress=progress)
                     msg = "업데이트 완료! v%s (파일 %d개)" % (ver, n)
                     ui(lambda: win().set_stage("restart", "파일 %d개를 바꿨어요" % n))
@@ -158,6 +192,7 @@ class DistributionController:
                     self.upd_warned = True
                     say(msg)
             except Exception as e:
+                self.upd_restarting = False
                 self.upd_msg = f"업데이트 실패: {e}"
                 self.upd_retry_later(str(e))
                 ui(lambda m=str(e): win().set_stage("fail", m + " — 다음에 하면 받던 데서 이어 받아요"))

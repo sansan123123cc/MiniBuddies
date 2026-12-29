@@ -314,13 +314,20 @@ WE_SHIM = r"""
  window.wallpaperRegisterMediaThumbnailListener=function(){};window.wallpaperRegisterMediaPlaybackListener=function(){};
  window.wallpaperRegisterMediaTimelineListener=function(){};
  window.__mbProps=function(p){try{var l=window.wallpaperPropertyListener;if(l&&l.applyUserProperties)l.applyUserProperties(p);
-   if(l&&l.applyGeneralProperties)l.applyGeneralProperties({fps:60});}catch(e){console.log(e)}};
- var rAF=window.requestAnimationFrame.bind(window),held=[];window.__mbHold=false;
- window.requestAnimationFrame=function(cb){if(window.__mbHold){held.push(cb);return held.length}return rAF(cb)};   // 멈춤 동안은 그리기 반복을 붙잡아 둠
+   if(l&&l.applyGeneralProperties)l.applyGeneralProperties({fps:window.__mbFps||60});}catch(e){console.log(e)}};
+ var rAF=window.requestAnimationFrame.bind(window),cAF=window.cancelAnimationFrame.bind(window),q=[],ids={},seq=0,pumping=false,last=0;
+ window.__mbHold=false;window.__mbFps=window.__mbFps||0;
+ function pump(t){pumping=false;if(window.__mbHold)return;                       // 멈춤 동안은 그리기 반복을 붙잡아 둠
+   var f=window.__mbFps;if(f>0&&t-last<1000/f-2){pumping=true;rAF(pump);return}  // 초당 그리는 횟수 제한 (모자라면 다음 화면 갱신까지 기다림)
+   last=t;var cur=q;q=[];cur.forEach(function(e){delete ids[e.id];if(!e.x){try{e.cb(t)}catch(err){console.error(err)}}})}
+ function kick(){if(!pumping&&q.length&&!window.__mbHold){pumping=true;rAF(pump)}}
+ window.requestAnimationFrame=function(cb){var e={cb:cb,id:++seq};q.push(e);ids[e.id]=e;kick();return e.id};
+ window.cancelAnimationFrame=function(id){var e=ids[id];if(e){e.x=true;delete ids[id]}};
+ window.__mbSetFps=function(f){window.__mbFps=+f||0;try{var l=window.wallpaperPropertyListener;if(l&&l.applyGeneralProperties)l.applyGeneralProperties({fps:window.__mbFps||60})}catch(e){}};
  window.__mbPause=function(on){window.__mbHold=!!on;try{var l=window.wallpaperPropertyListener;if(l&&l.setPaused)l.setPaused(on);}catch(e){}
    document.querySelectorAll('video,audio').forEach(function(v){on?v.pause():v.play().catch(function(){})});
    try{document.getAnimations().forEach(function(a){on?a.pause():a.play()})}catch(e){}
-   if(!on){var q=held;held=[];q.forEach(function(cb){rAF(cb)})}};
+   if(!on)kick()};
  window.__mbVolume=function(v){document.querySelectorAll('video,audio').forEach(function(m){m.volume=v/100;m.muted=v<=0})};
  window.__mbMouse=function(type,x,y,btn){var r=window.devicePixelRatio||1;x=x/r;y=y/r;
    var el=document.elementFromPoint(x,y)||document.body;var o={clientX:x,clientY:y,screenX:x,screenY:y,bubbles:true,cancelable:true,button:btn||0,buttons:type=='mousedown'?1:0,view:window};
@@ -419,6 +426,7 @@ class Host:
         self.wv = webview
         self.wins = {}           # 모니터 이름 → {"w": window, "item": ..., "rect": ..., "hwnd": ...}
         self.mouse = False
+        self.fps = 30            # 웹·장면 배경 초당 그리기 (펫 설정 wallpaper.fps, 0 = 제한 없음)
         self.q = queue.Queue()
         self.pending = {}        # 모니터 → 마지막 set 명령 (빨리 여러 번 눌러도 마지막 것만 틂)
         self.plock = threading.Lock()
@@ -507,6 +515,7 @@ class Host:
         it = slot["item"]
         if it.get("type") in ("web", "scene"):
             try:
+                js_fire(w, "window.__mbFps=%d" % self.fps)
                 js_fire(w, WE_SHIM)
                 props = {k: {"value": v} for k, v in (slot.get("props") or {}).items()}
                 if props:
@@ -518,6 +527,8 @@ class Host:
 
     def set(self, c, retry=True):
         mon, item = c["mon"], c["item"]
+        if "fps" in c:
+            self.fps = max(0, int(c.get("fps") or 0))
         log(f"set {mon} {item.get('type')} {item.get('title')}")
         rect = self.rect_of(mon)
         if not rect:
@@ -704,6 +715,9 @@ class Host:
                 self.queue_set(c, user=True)
             elif cmd == "mouse":
                 self.mouse = bool(c.get("on"))
+            elif cmd == "fps":                  # 웹·장면 배경 초당 그리기 횟수 (0 = 제한 없음)
+                self.fps = max(0, int(c.get("value") or 0))
+                self.js(None, "window.__mbSetFps&&window.__mbSetFps(%d)" % self.fps)
             elif cmd == "quit":
                 break
             elif cmd == "off":                  # 끄기는 바로 (틀기 일꾼이 막혀 있어도 꺼지게)

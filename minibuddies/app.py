@@ -260,6 +260,7 @@ class App(
         self.qapp.aboutToQuit.connect(self.stop_bridge)
         # 자동 업데이트: 켜고 1분 뒤, 그 뒤로 3시간마다 확인
         self.upd_busy = False
+        self.upd_restarting = False
         self.upd_msg = ""
         QTimer.singleShot(60000, self.update_tick)
         self.ut = QTimer(timeout=self.update_tick); self.ut.start(3 * 3600 * 1000)

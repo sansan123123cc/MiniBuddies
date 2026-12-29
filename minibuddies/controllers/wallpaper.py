@@ -5,7 +5,7 @@
   "mon": {모니터 이름: 항목 id}, "span": 항목 id,
   "fit": {id: "cover"}, "vol": {id: 0~100}, "speed": {id: 1.0}, "props": {id: {키: 값}},
   "mute": {모니터 이름: bool},  (장면 배경은 미리보기 그림 — 월페이퍼 엔진은 안 씀)
-  "pause_fullscreen": True, "pause_covered": True, "pause_battery": True, "mouse": True,
+  "pause_fullscreen": True, "pause_covered": True, "pause_battery": True, "mouse": True, "fps": 30,
   "rotate": False, "rotate_min": 60, "match": True, "folders": [...] }
 """
 
@@ -34,7 +34,7 @@ class WallpaperController:
     def wcfg(self):
         w = self.cfg.setdefault("wallpaper", {})
         for k, v in (("on", False), ("mode", "each"), ("mon", {}), ("fit", {}), ("vol", {}), ("speed", {}), ("props", {}),
-                     ("mute", {}), ("mvol", {}), ("pause_fullscreen", True), ("pause_covered", True), ("pause_battery", True), ("mouse", True),
+                     ("mute", {}), ("mvol", {}), ("pause_fullscreen", True), ("pause_covered", True), ("pause_battery", True), ("mouse", True), ("fps", 30),
                      ("rotate", False), ("rotate_min", 60), ("match", True), ("folders", [])):
             w.setdefault(k, v)
         if not w.get("folders_v2"):                  # 예전엔 받은 배경 폴더를 알아서 찾았음 → 그 폴더를 '더한 폴더'로 한 번만 옮겨 둠
@@ -283,7 +283,12 @@ class WallpaperController:
         props = dict(lib.default_props(item)); props.update((w["props"].get(iid) or {}))
         vol = 0 if w["mute"].get(mon) else self.wall_vol(mon, iid)
         return dict(cmd="set", mon=mon, item=item, fit="contain", volume=vol,          # 원본 비율 그대로 (자르거나 늘이지 않음)
-                    speed=float(w["speed"].get(iid, 1.0)), props=props)
+                    speed=float(w["speed"].get(iid, 1.0)), props=props, fps=int(w.get("fps", 30) or 0))
+
+    def wall_set_fps(self, fps):
+        """웹·장면 배경 초당 그리기 횟수 바꾸기 — 틀어 둔 배경에 바로 적용"""
+        self.wcfg()["fps"] = int(fps); self.save_cfg()
+        self.wall_send(cmd="fps", value=int(fps))
 
     def wall_play(self, mon, item):
         """한 모니터에 틀기 — 전부 펫이 직접 (월페이퍼 엔진은 안 씀. 장면은 미리보기 그림으로)"""

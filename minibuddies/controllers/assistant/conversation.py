@@ -254,8 +254,8 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
                 try:
                     j = json.loads(txt)
                     out, sid = (j.get("result") or "").strip(), j.get("session_id")
-                    if j.get("is_error"):
-                        err = out or "error"
+                    if j.get("is_error"):                   # 에러 글을 대답으로 말하지 않게
+                        err, out = out or "error", ""
                 except Exception:
                     out = txt
                 if r.returncode != 0 and not out:
@@ -285,9 +285,8 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
                     self.ask_log(f"hidden error: {err}")
                     if sess and "session" in err.lower():          # 예전 대화가 없어졌으면 새로 시작
                         self.cfg.get("ask_sessions", {}).pop(room, None); self.save_cfg()
-                    low = err.lower()
-                    msg = ("Claude Code 로그인이 필요해요! PowerShell 에서 claude 를 한 번 실행해서 로그인해 주세요."
-                           if "login" in low or "auth" in low or "credit" in low else f"앗, 대답을 못 받았어요… ({err[:60]})")
+                    from minibuddies.controllers.assistant.providers import claude_err_msg
+                    msg = claude_err_msg(err)
                     self.force_say(b, msg, raw=True)
                     return
                 self.ask_log(f"hidden answer {lab}: {out[:200]}")
