@@ -1,0 +1,129 @@
+"""이름표 카드 (기획안 2탄 ②): 펫 위에 마우스를 1.5초 올려 두면 옆에 작은 카드.
+
+쓰다듬기(0.75초)는 그대로. 마우스가 펫·카드 밖으로 나가면 사라짐. 게임·집중 모드·끌기 중엔 안 뜸. 설정 name_card(기본 켬).
+"""
+
+from PyQt5.QtCore import QRect, QRectF, Qt, QTimer
+from PyQt5.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen
+from PyQt5.QtWidgets import QApplication, QGridLayout, QLabel, QMenu, QProgressBar, QPushButton, QVBoxLayout, QWidget
+
+from minibuddies.catalog import AFF_LV, AFF_NAME
+
+STATE_TEXT = {
+    "idle": "가만히 쉬는 중", "stand": "가만히 쉬는 중", "walk": "산책 중", "run": "뛰어다니는 중", "sit": "앉아서 쉬는 중",
+    "sleep": "자는 중 zZ", "nap": "꾸벅꾸벅 조는 중", "read": "책 읽는 중", "game": "게임하는 중", "happy": "기분 좋은 중",
+    "climb": "벽 타는 중", "wallclimb": "벽 타는 중", "hang": "매달려 노는 중", "dance": "춤추는 중", "eat": "간식 먹는 중",
+    "roll": "뒹굴뒹굴하는 중", "pout": "삐친 중", "cheer": "만세 하는 중",
+}
+QSS = """
+QWidget{font-family:'Malgun Gothic','맑은 고딕',sans-serif;font-size:9.5pt;color:#5a3a4c;background:transparent;}
+QPushButton{background:#fbe3ee;color:#b0476f;border:1px solid #f3c6d8;border-radius:9px;padding:5px 4px;}
+QPushButton:hover{background:#f7cfe0;} QPushButton:disabled{color:#d6bcc8;background:#fdf6f9;}
+QLabel#now{background:white;border:1px solid #f3c6d8;border-radius:9px;padding:5px 8px;}
+QProgressBar{background:#fbe3ee;border:none;border-radius:3px;max-height:7px;}
+QProgressBar::chunk{background:#e86a9b;border-radius:3px;}
+"""
+
+
+class NameCard(QWidget):
+    def __init__(self, app):
+        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
+        self.app = app; self.b = None
+        self.setAttribute(Qt.WA_TranslucentBackground); self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setStyleSheet(QSS); self.setFixedWidth(250)
+        v = QVBoxLayout(self); v.setContentsMargins(14, 12, 14, 12); v.setSpacing(5)
+        self.nm = QLabel(); v.addWidget(self.nm)
+        self.aff = QLabel(); v.addWidget(self.aff)
+        self.bar = QProgressBar(); self.bar.setRange(0, 1000); self.bar.setTextVisible(False); v.addWidget(self.bar)
+        self.sub = QLabel(); self.sub.setStyleSheet("color:#a0708a;font-size:8.5pt;"); v.addWidget(self.sub)
+        self.now = QLabel(); self.now.setObjectName("now"); v.addWidget(self.now)
+        g = QGridLayout(); g.setSpacing(5)
+        self.btn = {}
+        for i, (k, lab) in enumerate((("ask", "물어보기"), ("pat", "쓰다듬기"), ("outfit", "옷 갈아입기"), ("out", "잠깐 외출"))):
+            b = QPushButton(lab); b.clicked.connect(lambda _c, k=k: self.act(k)); g.addWidget(b, i // 2, i % 2); self.btn[k] = b
+        v.addLayout(g)
+        self.t = QTimer(self, timeout=self.watch); self.t.setInterval(200)
+
+    def paintEvent(self, e):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+        path = QPainterPath(); path.addRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 14, 14)
+        p.fillPath(path, QColor(255, 240, 247, 248)); p.setPen(QPen(QColor(232, 106, 155, 100), 1)); p.drawPath(path)
+
+    def fill(self):
+        a, b = self.app, self.b
+        c = b.char
+        pts = int(a.aff(c)); lv = a.aff_level(pts)
+        of = a.outfit.get(c)
+        ofl = a.outfit_label(c, of) if len(a.outfits.get(c, {})) > 1 and of else ""
+        self.nm.setText(f"<b style='font-size:12pt'>{a.chars[c]['label']}</b> <span style='color:#a0708a'>{ofl}</span>")
+        self.aff.setText(f"<span style='color:#e86a9b;font-size:11pt'>{'♥' * (lv + 1)}{'♡' * (len(AFF_LV) - lv - 1)}</span> <b>{AFF_NAME[lv]}</b>")
+        nxt = AFF_LV[lv + 1] if lv + 1 < len(AFF_LV) else None
+        self.bar.setValue(int((pts - AFF_LV[lv]) / (nxt - AFF_LV[lv]) * 1000) if nxt else 1000)
+        mins = int(((a.cfg.get("day_stats") or {}).get(_today(), {}).get("chars") or {}).get(c, 0))
+        together = f"{mins // 60}시간 {mins % 60}분" if mins >= 60 else f"{mins}분"
+        self.sub.setText((f"'{AFF_NAME[lv + 1]}'까지 ♥ {nxt - pts}" if nxt else "최고 단계예요") + f" · 오늘 같이 {together}")
+        self.now.setText("지금 · " + STATE_TEXT.get(b.state, "같이 노는 중"))
+        self.btn["outfit"].setEnabled(len(a.outfits.get(c, {})) > 1)
+        self.btn["out"].setEnabled(bool(b.surface) and not (a.chars.get(c) or {}).get("stay"))   # LD 는 외출 없음
+        self.adjustSize()
+
+    def show_for(self, b):
+        self.b = b; self.fill()
+        g = b.geometry(); sc = b.scr()
+        x = g.right() + 6 if g.right() + 6 + self.width() <= sc.right() else g.left() - 6 - self.width()
+        y = max(sc.top() + 4, min(g.top() + g.height() // 4, sc.bottom() - self.height() - 4))
+        self.move(int(x), int(y)); self.show(); self.raise_()
+        self.t.start()
+        self.app.ask_log("name card: open")
+
+    def watch(self):
+        b = self.b
+        if b is None or b not in self.app.buddies:
+            self.hide(); return
+        cur = QCursor.pos()
+        zone = b.geometry().united(self.geometry()).adjusted(-12, -12, 12, 12)
+        if QApplication.activePopupWidget() is not None:   # 옷 고르기 메뉴가 떠 있는 동안은 그대로
+            return
+        if not zone.contains(cur) or getattr(b, "drag", None) is not None:
+            self.hide(); return
+        self.fill()
+
+    def hideEvent(self, e):
+        self.t.stop(); super().hideEvent(e)
+
+    def act(self, k):
+        a, b = self.app, self.b
+        if b is None or b not in a.buddies:
+            return
+        if k == "ask":
+            self.hide(); a.ask_claude(b)
+        elif k == "pat":
+            b.vx = 0; b.set("happy", 150); a.touch(b, "pat"); self.fill()
+        elif k == "outfit":
+            m = QMenu(self)
+            for of in a.outfits.get(b.char, {}):
+                ac = m.addAction(a.outfit_label(b.char, of)); ac.setCheckable(True); ac.setChecked(a.outfit.get(b.char) == of)
+                ac.triggered.connect(lambda _c, of=of: a.set_outfit(b.char, of))
+            m.exec_(QCursor.pos())
+        elif k == "out":
+            self.hide(); a.leave(b, travel=True)
+
+
+def _today():
+    import datetime
+    return datetime.date.today().isoformat()
+
+
+class NameCardController:
+    def name_card_maybe(self, b):
+        """펫 input.check_pat 이 1.5초 지났을 때 부름"""
+        if not self.cfg.get("name_card", True) or getattr(self, "game_on", False) or getattr(self, "focus_phase", None) == "work":
+            return
+        if getattr(b, "drag", None) is not None or getattr(self, "scene", None) or b.surface is None:
+            return
+        nc = getattr(self, "name_card", None)
+        if nc is None:
+            nc = self.name_card = NameCard(self)
+        if nc.isVisible() and nc.b is b:
+            return
+        nc.show_for(b)
