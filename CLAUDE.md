@@ -9,6 +9,14 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2026-12-31 · 2탄: 말풍선 물어보기 · 이름표 카드 · 친구 도감 · 펫 일기 (기획안 https://claude.ai/artifact/2qVuUUPovWWNZWrq1cW1GV)
+
+- 결정(사용자 OK, 제안대로): 카드는 1.5초 마우스 올리기(설정 name_card), 일기 기본 정해진 문장 + Claude 선택(diary_claude), 23:00(놓치면 다음 켤 때 어제 것), 들은 말은 단계 기준.
+- 물어보기 `controllers/askbox.py` — `ask_claude` 는 인사 + `ask_open_box`, 보내면 `conversation.ask_send`(예전 QInputDialog 뒤 로직: 숨은 실행/ChatGPT·Claude 창). 쓰던 글 `cfg.ask_drafts[캐릭터]`, 칩 두 줄(+ '이어서', `ask_hist` — 이제 claude 엔진도 남김). 생각 중: `ask_thinking` 이 말풍선 글 뒤 점 + `ActionBar`[그만 물어보기] → `ask_cancel`(Popen kill, `_ask_cancel[room]` 이면 done 에서 조용히 끝). 대답 뒤 `ask_answer_bar`[이어서 물어보기][알림함]. **ActionBar 는 부모 없는 창이라 `app._action_bars` 에 붙잡아 둠(안 그러면 바로 지워짐).**
+- 이름표 카드 `controllers/namecard.py` — `input.check_pat` 에서 pat==90(1.5초) → `name_card_maybe`. 게임·집중(work)·끌기·장면 중엔 안 뜸. 마우스가 펫+카드 밖이면 숨김, 옷 메뉴 떠 있으면 유지. LD(stay) 는 외출 흐림.
+- 기록 `controllers/friends.py` — `friend_stats[c]`(first·pats·pokes·asks·min), `day_stats[날짜]`(min·pats·asks·game_min·focus_n·focus_min·chars, 3일). 1분 타이머 `friends_minute`(→ `diary_tick`). 친구 도감 `DexWindow`(팀 기준, 보기 3종, `LevelBar`, 들은 말 = `touch_lines(c)['pat']` 단계 잠금).
+- 일기 `controllers/diary.py` — `%APPDATA%\DesktopPet\diary\날짜.json` 60개, 쓴 뒤 말풍선 + 알림함 kind `diary`. 창: 날짜 목록·읽어 주기·복사·지금 쓰기·옵션.
+
 ## 2026-12-30 · 트레이 빠른 패널 · 알림함 · 집중 타이머 위젯 · 자주 쓰는 것 (기획안 https://claude.ai/artifact/BS8giWj1AHn77r6mWcW6kA)
 
 - 결정(사용자 OK, 기획안 제안대로): 트레이 한 번 클릭 = 패널(게임 모드 중이면 돌아오기)·두 번 = 환경설정, 알림 200개, 자주 쓰는 것 7칸 고정, 집중 위젯은 자동으로 안 띄움.

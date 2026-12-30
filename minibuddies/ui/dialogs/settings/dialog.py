@@ -442,6 +442,7 @@ class SettingsDialog(QuickTab, CharacterTabs, WallpaperTab, WidgetsTab, Appearan
         if getattr(self, "game_auto", None) is not None:
             cfg["game_auto"] = self.game_auto.isChecked()
             cfg["remember_pos"] = self.remember_pos.isChecked()
+            cfg["name_card"] = self.name_card.isChecked()
         if self.ontop.isChecked() != app.on_top:
             app.set_on_top(self.ontop.isChecked())
         cfg["alarms"] = {k: te.time().toString("HH:mm") for k, (on, te) in self.al.items()

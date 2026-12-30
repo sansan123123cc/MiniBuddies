@@ -28,7 +28,11 @@ from minibuddies.controllers.assistant import AssistantController
 from minibuddies.controllers.bridge import CommandBridge
 from minibuddies.controllers.care import CareController
 from minibuddies.controllers.distribution import DistributionController
+from minibuddies.controllers.askbox import AskBoxController
+from minibuddies.controllers.diary import DiaryController
 from minibuddies.controllers.focus import FocusController
+from minibuddies.controllers.friends import FriendsController
+from minibuddies.controllers.namecard import NameCardController
 from minibuddies.controllers.gamemode import GameModeController
 from minibuddies.controllers.groups import GroupController
 from minibuddies.controllers.inbox import InboxController
@@ -79,6 +83,10 @@ class App(
     FocusController,
     InboxController,
     QuickPanelController,
+    FriendsController,
+    NameCardController,
+    AskBoxController,
+    DiaryController,
 ):
     def __init__(self):
         self.qapp = QApplication.instance() or QApplication(sys.argv)   # 처음 고르기 창이 먼저 만들었으면 그걸 씀
@@ -285,6 +293,8 @@ class App(
         QTimer.singleShot(20000, lambda: self.cfg_backup("day"))   # 설정 하루 백업 (되돌리기용)
         QTimer.singleShot(8000, self.whatsnew_tick)
         self.game_auto_start()                              # 전체화면 게임·동영상이면 알아서 게임 모드
+        self.friends_start()                                # 친구 기록(같이 있던 시간 등) 1분마다
+        self.diary_start()                                  # 어제 일기 못 썼으면 씀 (23시 일기는 1분마다 확인)
         QTimer.singleShot(45000, self._thumbs_warm)           # 환경설정 캐릭터 썸네일 미리 만들기          # 업데이트하고 처음 켜졌으면 '바뀐 것' 말풍선
         self.ut = QTimer(timeout=self.update_tick); self.ut.start(3 * 3600 * 1000)
         # 창작마당에서 받은 팩: 켜고 2분 뒤, 그 뒤로 3시간마다 새 판 확인 (설정에서 끌 수 있음)

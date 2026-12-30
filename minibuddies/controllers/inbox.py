@@ -17,8 +17,8 @@ from PyQt5.QtWidgets import (
 from minibuddies.runtime import MCP_HOME
 
 KEEP = 200
-KIND = {"all": "전체", "claude": "Claude 대답", "remind": "예약 알림", "brief": "브리핑", "update": "업데이트", "game": "게임 중 놓친 것"}
-DOT = {"claude": "#e86a9b", "remind": "#f0a040", "brief": "#9b8ad6", "update": "#5fb3a8"}
+KIND = {"all": "전체", "claude": "Claude 대답", "remind": "예약 알림", "brief": "브리핑", "diary": "일기", "update": "업데이트", "game": "게임 중 놓친 것"}
+DOT = {"claude": "#e86a9b", "remind": "#f0a040", "brief": "#9b8ad6", "update": "#5fb3a8", "diary": "#e0a050"}
 
 
 def inbox_path():
@@ -200,7 +200,7 @@ class InboxWindow(QDialog):
         if pm is not None and not pm.isNull():
             av.setPixmap(pm.scaledToHeight(36, Qt.SmoothTransformation))
         else:
-            av.setText({"update": "↑", "remind": "⏰", "brief": "✦"}.get(n.get("kind"), "♥"))
+            av.setText({"update": "↑", "remind": "⏰", "brief": "✦", "diary": "✎"}.get(n.get("kind"), "♥"))
         h.addWidget(av, 0, Qt.AlignTop)
         col = QVBoxLayout(); col.setSpacing(4)
         name = n.get("name") or {"update": "업데이트", "remind": "예약 알림", "brief": "브리핑"}.get(n.get("kind"), "꼬마 친구들")

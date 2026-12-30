@@ -66,6 +66,8 @@ class ActivityController:
         now = time.time()
         L = self.touch_lines(b.char)
         lv = self.aff_level(self.aff(b.char))
+        if getattr(self, "friends_count", None):
+            self.friends_count(b.char, "pokes" if kind == "poke" else "pats")
         if kind == "poke":
             hist = [t for t in getattr(b, "_pokes", []) if now - t < 10] + [now]
             b._pokes = hist

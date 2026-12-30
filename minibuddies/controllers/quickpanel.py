@@ -27,7 +27,7 @@ QFrame#box{background:white;border:1px solid #f3c6d8;border-radius:12px;}
 QProgressBar{background:#fbe3ee;border:none;border-radius:3px;max-height:6px;}
 QProgressBar::chunk{background:#e86a9b;border-radius:3px;}
 """
-DOT = {"claude": "#e86a9b", "remind": "#f0a040", "brief": "#9b8ad6", "update": "#5fb3a8"}
+DOT = {"claude": "#e86a9b", "remind": "#f0a040", "brief": "#9b8ad6", "update": "#5fb3a8", "diary": "#e0a050"}
 
 
 class QuickPanel(QWidget):

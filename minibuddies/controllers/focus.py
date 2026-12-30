@@ -69,7 +69,10 @@ class FocusController:
         if t.get("date") != today:
             t = {"date": today, "n": 0, "min": 0}
         t["n"] += 1; t["min"] += int(mins)
-        self.cfg["focus_today"] = t; self.save_cfg()
+        self.cfg["focus_today"] = t
+        if getattr(self, "dstat", None):                     # 일기용 오늘 기록
+            d = self.dstat(); d["focus_n"] = d.get("focus_n", 0) + 1; d["focus_min"] = d.get("focus_min", 0) + int(mins)
+        self.save_cfg()
 
     def focus_today(self):
         import datetime as _d

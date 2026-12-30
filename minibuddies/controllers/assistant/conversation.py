@@ -167,6 +167,9 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
         tl = THINK_LINES.get(f"{b.char}@{self.outfit.get(b.char)}") or THINK_LINES.get(b.char) or ["음… 생각 중…"]
         b.say(random.choice(tl), 10 ** 9, force=True)
         b.say_lock = 10 ** 9
+        self._ask_cancel = {k: v for k, v in getattr(self, "_ask_cancel", {}).items() if k != room}
+        if getattr(self, "ask_thinking", None):
+            self.ask_thinking(b, room)                       # 점 움직이기 + [그만 물어보기]
         sess = self.cfg.get("ask_sessions", {}).get(room)
         work = os.path.join(MCP_HOME, "ask"); os.makedirs(work, exist_ok=True)
         prompt = self.hidden_prompt(b.char, q, extra)
@@ -218,6 +221,8 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
                         QTimer.singleShot(300, lambda w=wait[0]: self.ask_hidden(*w))
                     else:
                         self._ask_wait = []
+                    if getattr(self, "_ask_cancel", {}).pop(room, None):   # 그만 물어보기 눌렀음
+                        return
                     if out:
                         hs = self.cfg.setdefault("ask_hist", {}).setdefault(room, [])
                         hs.append([lab, q[:300], out[:400]]); del hs[:-6]
@@ -243,14 +248,24 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
                     self.ask_log(f"hidden answer {lab} ({ename}): {out[:200]}")
                     self.force_say(b, out[:300] + ("…" if len(out) > 300 else ""))
                     self.inbox_add("claude", b, out)
+                    self.ask_answer_bar(b)
                     b.set("happy", 60) if b.surface else None
                     if extra and extra.get("done"):
                         extra["done"](out)
                 self.uiq.put(done2)
                 return
             try:
-                r = subprocess.run(args, capture_output=True, cwd=work, timeout=(600 if power != "none" else 240),
-                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=work,
+                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                self._ask_procs = {**getattr(self, "_ask_procs", {}), room: proc}   # [그만 물어보기]가 끌 수 있게
+                try:
+                    so, se = proc.communicate(timeout=(600 if power != "none" else 240))
+                except subprocess.TimeoutExpired:
+                    proc.kill(); proc.communicate()
+                    raise
+                finally:
+                    getattr(self, "_ask_procs", {}).pop(room, None)
+                r = subprocess.CompletedProcess(args, proc.returncode, so, se)
                 txt = r.stdout.decode("utf-8", "replace").strip()
                 try:
                     j = json.loads(txt)
@@ -276,9 +291,13 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
                     self._ask_wait = []
                 if sid:
                     self.cfg.setdefault("ask_sessions", {})[room] = sid; self.save_cfg()
+                if getattr(self, "_ask_cancel", {}).pop(room, None):   # 그만 물어보기 눌렀음 → 조용히 끝
+                    return
                 if out:
                     self.chat_log(lab, q, out)
                     self.add_aff(b, 4)
+                    hs = self.cfg.setdefault("ask_hist", {}).setdefault(room, [])   # 입력칸 '이어서' 칩용
+                    hs.append([lab, q[:300], out[:400]]); del hs[:-6]
                 if b not in self.buddies:
                     return
                 b.say_lock = 0
@@ -293,6 +312,7 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
                 self.ask_log(f"hidden answer {lab}: {out[:200]}")
                 self.force_say(b, out[:300] + ("…" if len(out) > 300 else ""))
                 self.inbox_add("claude", b, out)
+                self.ask_answer_bar(b)
                 b.set("happy", 60) if b.surface else None
                 if extra and extra.get("done"):
                     extra["done"](out)
@@ -300,54 +320,43 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
         threading.Thread(target=work_thread, daemon=True).start()
 
     def ask_claude(self, b):
-        """캐릭터를 따닥 → 질문 입력 → Claude 새 대화를 그 캐릭터 설정으로 열기"""
-        from PyQt5.QtWidgets import QInputDialog
+        """캐릭터를 따닥 → 머리 위 말풍선 입력칸(askbox) → ask_send"""
+        if b not in self.buddies:
+            return
+        lab = self.chars[b.char]["label"]
+        hk = f"{b.char}@{self.outfit.get(b.char)}"
+        b.say(random.choice(ASK_HELLO.get(hk) or ASK_HELLO.get(b.char) or [f"{lab}한테 궁금한 거 있어?", "응? 뭐든 물어봐!"]), 200)
+        self.ask_open_box(b)
+
+    def ask_send(self, b, q, force_window=False):
+        """입력칸에서 보낸 질문: 말풍선으로 대답(숨은 실행) 또는 Claude·ChatGPT 창으로"""
         from PyQt5.QtGui import QDesktopServices
         from PyQt5.QtCore import QUrl
         import urllib.parse
-        if b not in self.buddies or getattr(self, "_asking", False):
+        if b not in self.buddies or not q:
             return
         lab = self.chars[b.char]["label"]
-        self._asking = True
-        try:
-            hk = f"{b.char}@{self.outfit.get(b.char)}"
-            b.say(random.choice(ASK_HELLO.get(hk) or ASK_HELLO.get(b.char) or [f"{lab}한테 궁금한 거 있어?", "응? 뭐든 물어봐!"]), 200)
-            dlg = QInputDialog()
-            dlg.setWindowFlags(dlg.windowFlags() | Qt.WindowStaysOnTopHint)
-            dlg.setWindowTitle(f"{lab}에게 물어보기")
-            eng = self.ask_engine()
-            hidden = eng == "gemini" or (self.cfg.get("ask_mode") or ("hidden" if self.ask_ready() else "window")) == "hidden"
-            dlg.setLabelText(f"{lab}에게 물어볼 말 " + ("(대답은 말풍선으로 와요)" if hidden else "(ChatGPT 창이 열려요)" if eng == "codex" else "(Claude 창이 열려요)"))
-            dlg.resize(460, 120)
-            g = b.scr()
-            dlg.move(int(max(g.left(), min(g.right() - 480, b.cx - 230))), int(max(g.top(), b.fy - 160)))
-            if not dlg.exec_():
-                return
-            q = dlg.textValue().strip()
-            if not q:
-                return
-            if hidden:
-                self.ask_hidden(b, q)
-                return
-            enc = urllib.parse.quote(self.char_prompt(b.char, q), safe="")
-            if eng == "codex":                               # ChatGPT 창으로
-                QDesktopServices.openUrl(QUrl.fromEncoded(("https://chatgpt.com/?q=" + urllib.parse.quote(self.char_prompt(b.char, q).split("그리고 대답을 마치기 전에")[0] + "\n\n내 질문: " + q, safe="")).encode("ascii")))
-                if b in self.buddies:
-                    b.say("ChatGPT 한테 물어보고 올게~", 150)
-                return
-            ok = False
-            if self.cfg.get("ask_where", "app") == "app":
-                ok = QDesktopServices.openUrl(QUrl.fromEncoded(("claude://claude.ai/new?q=" + enc).encode("ascii")))
-            if not ok:
-                QDesktopServices.openUrl(QUrl.fromEncoded(("https://claude.ai/new?q=" + enc).encode("ascii")))
-            if b in self.buddies:
-                b.say("Claude 한테 물어보고 올게~", 150)
-            if self.cfg.get("ask_send", True):
-                self._send_clicked = False
-                self.ask_log(f"opened ask for {lab}")
-                QTimer.singleShot(1200, self.auto_send)
-        finally:
-            self._asking = False
+        if getattr(self, "friends_count", None):
+            self.friends_count(b.char, "asks")
+        eng = self.ask_engine()
+        if self.ask_will_hide() and not force_window:
+            self.ask_hidden(b, q)
+            return
+        enc = urllib.parse.quote(self.char_prompt(b.char, q), safe="")
+        if eng == "codex" and not force_window:          # ChatGPT 창으로
+            QDesktopServices.openUrl(QUrl.fromEncoded(("https://chatgpt.com/?q=" + urllib.parse.quote(self.char_prompt(b.char, q).split("그리고 대답을 마치기 전에")[0] + "\n\n내 질문: " + q, safe="")).encode("ascii")))
+            b.say("ChatGPT 한테 물어보고 올게~", 150)
+            return
+        ok = False
+        if self.cfg.get("ask_where", "app") == "app":
+            ok = QDesktopServices.openUrl(QUrl.fromEncoded(("claude://claude.ai/new?q=" + enc).encode("ascii")))
+        if not ok:
+            QDesktopServices.openUrl(QUrl.fromEncoded(("https://claude.ai/new?q=" + enc).encode("ascii")))
+        b.say("Claude 한테 물어보고 올게~", 150)
+        if self.cfg.get("ask_send", True):
+            self._send_clicked = False
+            self.ask_log(f"opened ask for {lab}")
+            QTimer.singleShot(1200, self.auto_send)
 
     # ── 화면 같이 보기 (물어보기) ─────────────────────────────
     SCREEN_WORDS = ("화면", "이거", "이게", "여기", "저거", "에러", "오류", "창에", "보이는", "스크린", "캡처", "읽어")

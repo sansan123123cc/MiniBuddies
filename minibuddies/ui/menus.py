@@ -255,6 +255,8 @@ class AppMenus:
         tl = top.addMenu("도구")                                              # 사용량·브리핑·예약 알림
         tl.addAction("빠른 패널 열기 (트레이 아이콘 클릭)", lambda: self.open_quick_panel(QCursor.pos()))
         tl.addAction(f"알림함 ({len(self.inbox_load())})", self.open_inbox)
+        tl.addAction("친구 도감", lambda: self.open_dex(who.char))
+        tl.addAction("펫 일기", self.open_diary)
         tl.addAction("사용량 보기 (Claude·NovelAI…)", self.open_usage)
         bm = tl.addMenu("관심사 브리핑")
         bm.addAction("지금 브리핑 받기", lambda: self.start_briefing(force=True))
@@ -419,6 +421,8 @@ class AppMenus:
             tm.addAction("코덱무관플레이어", lambda: self.open_app("player"))
             tm.addAction("이름표 (이미지 파일명 편집기)", lambda: self.open_app("nametag"))
             tm.addAction("알림함…", self.open_inbox)
+            tm.addAction("친구 도감…", self.open_dex)
+            tm.addAction("펫 일기…", self.open_diary)
             tm.addAction("Claude 이력 관리…", self.open_claude_history)
             tm.addAction("사용량 보기", self.open_usage)
             tm.addSeparator()

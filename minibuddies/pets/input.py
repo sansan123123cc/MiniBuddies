@@ -25,6 +25,8 @@ class PetInput:
                 self.app.touch(self, "pat")
             elif self.pat > 45 and self.state == "happy":
                 self.t = max(self.t, 30)          # 계속 쓰다듬으면 계속 행복
+            if self.pat == 90 and getattr(self.app, "name_card_maybe", None):   # 1.5초 올려 두면 이름표 카드
+                self.app.name_card_maybe(self)
         else:
             self.pat = 0
 
