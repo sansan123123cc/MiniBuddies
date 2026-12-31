@@ -148,6 +148,8 @@ class CommandBridge:
                 pass
         if getattr(self, "game_keep", None) and self.game_keep(text):     # 게임 모드: 모아 뒀다가 끝날 때 알려 줌
             return
+        if getattr(self, "meet_keep", None) and self.meet_keep(text, log):   # 회의 중: 예약 알림·브리핑은 끝나면 한 번에
+            return
         if not raw and f"{b.char}@{self.outfit.get(b.char)}" == "dorothy@doro":
             text = doro_only(text)          # 도로롱은 대답도 도로롱 소리만
         elif not raw and b.char == "usagi":

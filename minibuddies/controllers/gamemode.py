@@ -55,6 +55,8 @@ class GameModeController:
                 pass
         self.game_by_auto = auto if on else 0
         if on:
+            if getattr(self, "meet_hidden", False):   # 회의 중 숨김은 풀고 게임 모드가 이어받음
+                self.quiet_hide(False)
             if getattr(self, "scene", None):         # 합동 장면은 끝내고 숨김 (장면 창이 남지 않게)
                 try:
                     self.scene_end()

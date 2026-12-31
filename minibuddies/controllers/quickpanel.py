@@ -116,6 +116,9 @@ class QuickPanel(QWidget):
             st = a.focus_label()
         else:
             st = f"{len(live)}명 놀고 있어요" if live else "다 들어가 있어요"
+        qn = getattr(a, "quiet_now", None)
+        if qn and not getattr(a, "game_on", False):
+            st += " · 🌙 조용히" + (" (회의 중)" if qn == "meet" else " (밤)")
         self.status.setText(st)
         on = {"game": bool(getattr(a, "game_on", False)), "focus": bool(a.focus_phase),
               "wall": bool(getattr(a, "wall_paused", False)), "bubble": bool(a.cfg.get("bubbles", True))}
@@ -178,6 +181,12 @@ class QuickPanel(QWidget):
             m.addAction(f"{a.chars[c]['label']} 부르기", lambda c=c: a.add(None, "drop", c))
         if not away:
             m.addAction("한 명 더 부르기", lambda: a.add(None, "drop"))
+        teams = a.teams_list() if hasattr(a, "teams_list") else []
+        if teams:                                        # 팀으로 바꾸기 (4탄)
+            m.addSeparator()
+            now = a.team_now()
+            for t in teams:
+                ac = m.addAction(f"팀: {t['name']}" + ("  ✓" if t["name"] == now else ""), lambda n=t["name"]: (self.close(), a.team_apply(n)))
         m.exec_(btn.mapToGlobal(QPoint(0, -m.sizeHint().height())))
 
     def show_near(self, anchor=None):

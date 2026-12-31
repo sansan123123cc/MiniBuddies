@@ -28,6 +28,8 @@ from minibuddies.ui.dialogs.settings.market import MarketPanel
 from minibuddies.ui.dialogs.settings.packs import InstalledPacks
 from minibuddies.ui.dialogs.settings.quick import QuickTab
 from minibuddies.ui.dialogs.settings.hotkeys_tab import HotkeysTab
+from minibuddies.ui.dialogs.settings.quiet_tab import QuietTab
+from minibuddies.ui.dialogs.settings.diet import DietMixin
 from minibuddies.ui.dialogs.settings.wall import WallpaperTab
 from minibuddies.ui.dialogs.settings.widgets_tab import WidgetsTab
 from minibuddies.ui.widgets import Bubble
@@ -130,7 +132,7 @@ class SideTabs(QTabWidget):
         self.nav.takeItem(index)
 
 
-class SettingsDialog(QuickTab, HotkeysTab, CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
+class SettingsDialog(DietMixin, QuickTab, HotkeysTab, QuietTab, CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
     """환경설정 창 — 고른 값은 [확인]/[적용]을 눌러야 반영되고 settings.json 에 저장됨"""
 
     def __init__(self, app):
@@ -151,7 +153,8 @@ class SettingsDialog(QuickTab, HotkeysTab, CharacterTabs, WallpaperTab, WidgetsT
         if app.outfits:
             tabs.addTab(self._stack([("의상", self.tab_outfit())]), "의상")
         tabs.addTab(self._stack([("모니터 · 창 · 말풍선", self.tab_screen())]), "화면")
-        tabs.addTab(self._stack([("혼자 노는 방식 · 같이 놀기", self.tab_play()),
+        tabs.addTab(self._stack([("말 많기 · 방해 금지", self.tab_quiet()),
+                                 ("혼자 노는 방식 · 같이 놀기", self.tab_play()),
                                  ("주변 반응 · 모드", self.tab_more())]), "움직임·놀이")
         try:
             tabs.addTab(self.tab_wall(), "배경화면")
@@ -221,6 +224,7 @@ class SettingsDialog(QuickTab, HotkeysTab, CharacterTabs, WallpaperTab, WidgetsT
             self.banner.setStyleSheet("border-radius:10px;")
             lay.addWidget(self.banner)
         lay.addLayout(self.search_bar(tabs))
+        self.diet_setup(tabs)                                # 목록 묶음·바꿈 수·자세히 접기 (4탄)
         body = QHBoxLayout(); body.addWidget(tabs.nav); body.addWidget(tabs, 1)
         lay.addLayout(body, 1); lay.addLayout(bot)
         self.adjustSize()
@@ -252,7 +256,11 @@ class SettingsDialog(QuickTab, HotkeysTab, CharacterTabs, WallpaperTab, WidgetsT
         self.set_q = QLineEdit(); self.set_q.setClearButtonEnabled(True)
         self.set_q.setPlaceholderText("설정 찾기 — 예: 크기, 알림, 검색, Gemini, 자동 실행 (초성 ㅋㄱ 도 돼요)")
         self.set_res = QListWidget(); self.set_res.setMaximumHeight(170); self.set_res.hide()
-        box.addWidget(self.set_q); box.addWidget(self.set_res)
+        qrow = QHBoxLayout(); qrow.addWidget(self.set_q, 1)
+        self.diet_btn = QPushButton("바꾼 것만"); self.diet_btn.setToolTip("기본값에서 바꾼 설정만 모아 보기")
+        self.diet_btn.clicked.connect(lambda: self.diet_show())
+        qrow.addWidget(self.diet_btn)
+        box.addLayout(qrow); box.addWidget(self.set_res)
         def searchable_widgets():
             for i in range(tabs.count()):
                 page, tname = tabs.widget(i), tabs.tabText(i)
@@ -283,7 +291,7 @@ class SettingsDialog(QuickTab, HotkeysTab, CharacterTabs, WallpaperTab, WidgetsT
             cq = self._cho(q)
             n = 0
             for i, tname, w, t, tip in searchable_widgets():
-                if w.isHidden():
+                if w.isHidden() and not w.property("mbfold"):   # 자세히에 접힌 칸은 찾기엔 나옴
                     continue
                 hay = norm(t + " " + tip + " " + tname)
                 if q in hay or (all("ㄱ" <= ch <= "ㅎ" for ch in q) and cq in self._cho(hay)):
@@ -303,6 +311,7 @@ class SettingsDialog(QuickTab, HotkeysTab, CharacterTabs, WallpaperTab, WidgetsT
             i, w = d
             if sip.isdeleted(w):
                 return
+            self.diet_unfold_for(w)
             tabs.setCurrentIndex(i)
             sa = tabs.widget(i)
             if isinstance(sa, QScrollArea):
@@ -317,7 +326,7 @@ class SettingsDialog(QuickTab, HotkeysTab, CharacterTabs, WallpaperTab, WidgetsT
         self.refresh_settings_search = lambda: find(self.set_q.text())
         self.set_q.textChanged.connect(find)
         self.set_q.returnPressed.connect(lambda: self.set_res.count() and go(self.set_res.item(0)))
-        self.set_res.itemClicked.connect(go)
+        self.set_res.itemClicked.connect(lambda it: self.diet_go(it) or go(it))
         self.set_res.itemActivated.connect(go)
         return box
 
@@ -445,6 +454,7 @@ class SettingsDialog(QuickTab, HotkeysTab, CharacterTabs, WallpaperTab, WidgetsT
             cfg["game_auto"] = self.game_auto.isChecked()
             cfg["remember_pos"] = self.remember_pos.isChecked()
             cfg["name_card"] = self.name_card.isChecked()
+        self.quiet_apply()
         if getattr(self, "hk_draft", None) is not None:
             self.hk_apply()                                  # 단축키 저장 + 다시 등록
         if self.ontop.isChecked() != app.on_top:

@@ -307,6 +307,8 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
                         self.cfg.get("ask_sessions", {}).pop(room, None); self.save_cfg()
                     from minibuddies.controllers.assistant.providers import claude_err_msg
                     msg = claude_err_msg(err)
+                    if msg.startswith("Claude 로그인이 끊겼"):       # 펫이 [로그인 창 열기] 를 먼저 내밂 (4탄)
+                        self.care_notice("claude"); return
                     self.force_say(b, msg, raw=True)
                     return
                 self.ask_log(f"hidden answer {lab}: {out[:200]}")

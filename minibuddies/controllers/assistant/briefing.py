@@ -120,6 +120,8 @@ class BriefingController:
             if sp:
                 from minibuddies.controllers.assistant.providers import claude_err_msg
                 msg = claude_err_msg(err, "브리핑")
+                if msg.startswith("Claude 로그인이 끊겼"):
+                    self.care_notice("claude"); return
                 if msg.startswith("앗"):
                     msg += " 메뉴에서 '지금 브리핑 받기'로 다시 해 줘!"
                 self.force_say(sp, msg, 15, raw=True)

@@ -9,6 +9,16 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2026-12-31 · 4탄-A: 말 많기·방해 금지 · 설정 다이어트 · 캐릭터 팀 · 스스로 고치기 (기획안 https://claude.ai/artifact/X18miMB21B5Jv6s7QWkXwH, 개발자 노트 https://claude.ai/artifact/TAhS9QqgSRmu18UxqrVwCo)
+
+- 결정(사용자가 "잘 고려해봐"로 맡김): 기획안 제안대로 + 회의 중 예약 알림·브리핑·업데이트 소식은 모아 뒀다가 끝나면 한 번에(화면 공유 중 민망함). 4탄-B(가벼움·폰·업데이트·키보드)는 다음.
+- 말 많기 `controllers/quiet.py` — `cfg.chat` 0~3(기본 2). `Buddy.say`(force 아님)가 `chat_ok(b)` 물어봄: 사용자가 4초 안에 건드린 펫(`b.user_t`, input.py 누르기·쓰담)은 언제나, 조용할 땐 막음, 가끔=1/3. 수다쟁이는 75초마다 persona 대사 하나 더. 밤 `quiet_night`·`quiet_from/to`(기본 켬 23~7), 회의 `quiet_meet`(기본 켬)·`quiet_meet_how`(quiet/hide) — `meeting_apps()` 가 HKCU ConsentStore microphone·webcam(+NonPackaged) 의 LastUsedTimeStop==0 을 2초마다(펫 자기 exe 빼고, `quiet_meet_skip`). 숨기기는 게임 모드처럼 `GAME_TIMERS` 멈추고 펫만 숨김(위젯·배경 그대로), 게임 모드가 켜지면 풀고 넘김. `meet_keep(text, log)` 이 force_say 에서 remind/brief/update 를 모음. 🌙 `Moon` 창(클릭 통과). 설정 › 움직임·놀이 맨 위 `quiet_tab.py`, 빠른 패널 상태 줄.
+- 설정 다이어트 `ui/dialogs/settings/diet.py` — `NavDelegate`(목록 머리글 기본/더 하기/만드는 사람 + '바꿈 N'), `changed_settings()` = settings_talk.SETTINGS 의 getter 를 cfg={} 로 한 번 더 불러 기본값과 비교(앱 속성 읽는 것은 `DEF_OVERRIDE`). 검색칸 옆 [바꾼 것만] → set_res 목록 → 누르면 검색으로 그 칸. '▾ 자세히' 접기 `FOLD`(지금은 화면 칸 4줄) — 접힌 칸은 property mbfold, 검색엔 나오고 고르면 펼침. 칸 이름·순서는 안 바꿈.
+- 팀 `controllers/teams.py` — `cfg.teams`[{name, chars}] 12개, `team_apply` = set_team + 되돌리기 알림, 없는 친구는 빼고. `cfg.team_fav`. chargrid: 팀 줄(우클릭 이름 바꾸기·덮어쓰기·지우기), ★ 칩 보기 `fav`, 카드 별, 마우스 올리면 `preview_frames`(300~307, 없으면 0~7, LD·MMD 제외) 110ms. 팔레트(친구 묶음 '팀: …')·빠른 패널 친구 부르기 메뉴에도.
+- 스스로 고치기 `care.py` `FIXES`/`fix_for`/`care_fix`(claude=PowerShell `claude auth login` 새 창, token=설정 검색, wall=wall_apply_all, memory=그림 보관 비움)/`care_notice`(로그인 끊김이면 물어보기·브리핑 대신 펫이 [로그인 창 열기][나중에], 나중에=하루 `care_snooze`). 문제 보기 창 → '문제 해결' 창 위에 고칠 수 있는 것 + 버튼. 켤 때 settings.json 이 깨졌으면 `.bad` 로 두고 최근 백업을 읽음(`_cfg_auto_restore`) → 6초 뒤 `care_startup` 이 저장·알림.
+- **이벤트 함수(mousePressEvent 등)를 lambda 로 바꿔 끼울 때 튜플을 돌려주면 PyQt 가 프로그램을 끔(sipBadCatcherResult)** — 배경화면 설정 모니터 칸 클릭이 그랬음(wall.py, 고침). 새로 끼울 땐 None 을 돌려주는 함수로.
+- 팔레트: 메뉴 글자 끝 단축키(Ctrl+Alt+G)는 경로 쪽으로 옮김.
+
 ## 2026-12-31 · 3탄: 명령 팔레트 · 되돌리기 알림 · 단축키 한곳에 · 위젯 자석 (기획안 https://claude.ai/artifact/Ucu1JTSfcxAj9EJvCt7rD1)
 
 - 결정(사용자): 팔레트 키 Win+Alt+Space(Ctrl+Space 는 한/영·IME 와 겹쳐서), 확인 창은 되돌릴 수 있는 4가지만 없앰, 새 단축키 기본 켬, 위젯 자석 기본 켬.

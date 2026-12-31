@@ -77,7 +77,11 @@ class Palette(QWidget):
                             walk(ac.menu(), pre + [t]); continue
                         if t in SKIP or t.startswith("★"):
                             continue
-                        out.append({"group": "할 일", "label": t, "path": " › ".join(["우클릭"] + pre), "run": ac.trigger})
+                        import re
+                        hk = re.search(r"\s+((?:(?:Ctrl|Alt|Shift|Win)\+)+\S+)$", t)   # 메뉴 글자 끝 단축키는 경로 쪽으로
+                        if hk:
+                            t = t[:hk.start()].rstrip()
+                        out.append({"group": "할 일", "label": t, "path": " › ".join(["우클릭"] + pre) + (f" · {hk.group(1)}" if hk else ""), "run": ac.trigger})
                 walk(self._menu, [])
             except Exception as e:
                 a.ask_log(f"palette menu error: {e}")
@@ -90,6 +94,11 @@ class Palette(QWidget):
                 out.append({"group": "친구", "label": f"{lab} 이름표 · 도감", "path": "우클릭 › 도구 › 친구 도감", "run": lambda c=c: a.open_dex(c), "char": c})
             else:
                 out.append({"group": "친구", "label": f"{lab} 부르기", "path": "우클릭 › 다 같이 · 부르기", "run": lambda c=c: a.add(None, "drop", c), "char": c})
+        now = a.team_now() if hasattr(a, "team_now") else None
+        for t in (a.teams_list() if hasattr(a, "teams_list") else []):     # 팀 바꾸기 (4탄)
+            out.append({"group": "친구", "label": f"팀: {t['name']}" + (" (지금)" if t["name"] == now else ""), "path": "환경설정 › 캐릭터 › 팀",
+                        "words": "팀 바꾸기 " + " ".join(a.chars[c]["label"] for c in t["chars"] if c in a.chars),
+                        "run": lambda n=t["name"]: a.team_apply(n)})
         try:
             from minibuddies.controllers.settings_talk import SETTINGS
             for s in SETTINGS:

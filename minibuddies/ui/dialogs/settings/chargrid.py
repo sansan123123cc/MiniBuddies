@@ -2,7 +2,7 @@
 
 import os
 
-from PyQt5.QtCore import QSize, Qt, pyqtSignal
+from PyQt5.QtCore import QSize, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QFontMetrics, QPainter, QPixmap
 from PyQt5.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
@@ -88,6 +88,32 @@ def thumb(app, char):
     return pm
 
 
+_previews = {}
+
+
+def preview_frames(app, char):
+    """마우스 올렸을 때 돌릴 걷기 몇 장 (300~307, 없으면 대기 0~7). LD·MMD 는 크고 번호가 달라 안 함"""
+    if char in _previews:
+        return _previews[char]
+    out = []
+    if not char.split("@")[0].endswith(("_ld", "_mmd")):
+        data = app.chars.get(char) or {}
+        d = data.get("dir") or ""
+        meta = data.get("meta") or {}
+        _src, b = _thumb_src(app, char)
+        for rng in (range(300, 308), range(0, 8)):
+            files = [os.path.join(d, f"{n}.png") for n in rng]
+            if all(os.path.exists(f) for f in files[:4]):
+                for f in files:
+                    if os.path.exists(f):
+                        img = _thumb_make(f, b)
+                        if img is not None:
+                            out.append(QPixmap.fromImage(img))
+                break
+    _previews[char] = out
+    return out
+
+
 def _thumb_save(cache, img):
     if not cache:
         return
@@ -146,6 +172,12 @@ class CharCard(QFrame):
         top.addWidget(self.ck); top.addStretch(1)
         self.mon = QLabel(); self.mon.setObjectName("mon"); self.mon.hide(); top.addWidget(self.mon)
         self.many = QLabel(f"모습 {outfits}"); self.many.setObjectName("many"); top.addWidget(self.many)
+        self.star = QLabel("★"); self.star.setObjectName("star"); self.star.setCursor(Qt.PointingHandCursor)
+        self.star.setToolTip("즐겨찾기")
+        self.star.mousePressEvent = self._star_press                # 이벤트 함수는 None 을 돌려줘야 함 (아니면 PyQt 가 끔)
+        self.star.mouseReleaseEvent = self._star_release            # 별 누른 건 카드 고르기가 아님
+        top.addWidget(self.star)
+        self._pv, self._pvi = None, 0
         v.addLayout(top)
         self.many.setVisible(outfits > 1)            # 카드에 붙은 뒤에 보이기 (먼저 하면 작은 창이 번쩍)
         self.pic = QLabel(); self.pic.setFixedHeight(THUMB); self.pic.setAlignment(Qt.AlignHCenter | Qt.AlignBottom)
@@ -160,6 +192,46 @@ class CharCard(QFrame):
         self._key = ""
         self.setText(label)
         self.paint()
+        self.fav_paint()
+
+    # ── 즐겨찾기 · 움직이는 미리보기 (4탄) ──
+    def fav_paint(self):
+        on = self.char in (self.app.fav_list() if hasattr(self.app, "fav_list") else [])
+        self.star.setProperty("on", on); self.star.style().unpolish(self.star); self.star.style().polish(self.star)
+
+    def _star_press(self, e):
+        e.accept()
+        self.fav_click()
+
+    def _star_release(self, e):
+        e.accept()
+
+    def fav_click(self):
+        if hasattr(self.app, "fav_toggle"):
+            self.app.fav_toggle(self.char)
+        self.fav_paint()
+
+    def enterEvent(self, e):
+        super().enterEvent(e)
+        try:
+            frames = preview_frames(self.app, self.char)
+        except Exception:
+            frames = []
+        if len(frames) >= 2:
+            self._pvf, self._pvi = frames, 0
+            if self._pv is None:
+                self._pv = QTimer(self, timeout=self._pv_step)
+            self._pv.start(110)
+
+    def leaveEvent(self, e):
+        super().leaveEvent(e)
+        if self._pv is not None:
+            self._pv.stop()
+        self.pic.setPixmap(thumb(self.app, self.char))
+
+    def _pv_step(self):
+        self._pvi = (self._pvi + 1) % len(self._pvf)
+        self.pic.setPixmap(self._pvf[self._pvi])
 
     # 체크박스 흉내
     def isChecked(self):
@@ -214,6 +286,10 @@ QFrame#card[on="true"] QLabel#ck{background:#e86a9b;border-color:#e86a9b;}
 QLabel#many{font-size:8pt;color:#b0476f;border:1px solid #f0c3d6;border-radius:6px;padding:0 4px;background:white;}
 QLabel#mon{font-size:8pt;color:white;background:#5b7fd6;border-radius:6px;padding:0 4px;}
 QLabel#nm{font-size:9pt;color:#4a3a44;}
+QLabel#star{color:#e3d0d8;font-size:11pt;padding:0 1px;}
+QLabel#star[on="true"]{color:#f5b301;}
+QPushButton#team{border:1px solid #f0c3d6;background:white;color:#9a4d6e;border-radius:12px;padding:3px 11px;min-height:0;}
+QPushButton#team[on="true"]{background:#e86a9b;color:white;border-color:#e86a9b;font-weight:bold;}
 QPushButton#more{background:transparent;border:none;color:#b0476f;text-decoration:underline;font-size:8.5pt;padding:0;min-height:0;}
 QLabel#ghead{color:#c8467e;font-weight:bold;font-size:10.5pt;}
 QPushButton#chip{border:1px solid #f0c3d6;background:white;color:#9a4d6e;border-radius:12px;padding:3px 11px;min-height:0;}
@@ -581,9 +657,12 @@ class CharGrid:
         self.refresh_chars_btn.clicked.connect(self.refresh_character_list)
         top.addWidget(self.refresh_chars_btn)
         lay.addLayout(top)
+        self.team_row = QHBoxLayout(); self.team_row.setSpacing(6)
+        lay.addLayout(self.team_row)
+        self.teams_fill()
         chips = QHBoxLayout(); chips.setSpacing(6)
         self.chip_group = QButtonGroup(w)
-        for key, lab in (("all", "전체"), ("picked", "고른 친구만"), ("multi", "모습 여러 개"), ("big", "LD·MMD")):
+        for key, lab in (("all", "전체"), ("picked", "고른 친구만"), ("fav", "★ 즐겨찾기"), ("multi", "모습 여러 개"), ("big", "LD·MMD")):
             b = QPushButton(lab); b.setObjectName("chip"); b.setCheckable(True); b.setChecked(key == "all"); b.setFixedHeight(28)
             b.clicked.connect(lambda _=False, k=key: self.set_view(k))
             self.chip_group.addButton(b); chips.addWidget(b)
@@ -656,6 +735,62 @@ class CharGrid:
         self._paint_view_btn()
         self.reload_char_cards()
         return w
+
+    # ── 팀 (4탄) ──
+    def teams_fill(self):
+        row = self.team_row
+        while row.count():
+            it = row.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        lab = QLabel("팀"); lab.setStyleSheet("color:#c8467e;font-weight:bold;"); row.addWidget(lab)
+        now = self.app.team_now()
+        for t in self.app.teams_list():
+            b = QPushButton(t["name"]); b.setObjectName("team"); b.setFixedHeight(28); b.setProperty("on", t["name"] == now)
+            b.setToolTip(", ".join(self.app.chars[c]["label"] for c in t["chars"] if c in self.app.chars) + "\n누르면 바로 바뀌어요 · 우클릭: 이름 바꾸기·지우기")
+            b.clicked.connect(lambda _=False, n=t["name"]: self.team_click(n))
+            b.setContextMenuPolicy(Qt.CustomContextMenu)
+            b.customContextMenuRequested.connect(lambda pos, n=t["name"], b=b: self.team_menu(n, b.mapToGlobal(pos)))
+            row.addWidget(b)
+        add = QPushButton("＋ 지금 고른 친구로 팀 만들기"); add.setObjectName("chip"); add.setFixedHeight(28)
+        add.clicked.connect(self.team_new); row.addWidget(add)
+        row.addStretch(1)
+
+    def team_click(self, name):
+        if self.app.team_apply(name):
+            self.pick_set(self.app.team)
+            self.group_labels()
+            self.teams_fill()
+
+    def _checked(self):
+        return [c for c, cb in self.picks.items() if cb.isChecked()]
+
+    def team_new(self):
+        from PyQt5.QtWidgets import QInputDialog
+        sel = self._checked()
+        if not sel:
+            self.pick_note.setText("먼저 친구를 한 명 이상 골라 주세요"); return
+        name, ok = QInputDialog.getText(self, "팀 만들기", f"고른 친구 {len(sel)}명으로 팀을 만들어요. 팀 이름:",
+                                        text=f"새 팀 {len(self.app.teams_list()) + 1}")
+        if ok and self.app.team_save(name, sel):
+            self.teams_fill()
+
+    def team_menu(self, name, gpos):
+        from PyQt5.QtWidgets import QInputDialog
+        m = QMenu(self)
+        a1 = m.addAction("이름 바꾸기…"); a2 = m.addAction("지금 고른 친구로 바꾸기"); m.addSeparator(); a3 = m.addAction("팀 지우기")
+        a = m.exec_(gpos)
+        if a is a1:
+            new, ok = QInputDialog.getText(self, "팀 이름", "새 이름:", text=name)
+            if ok:
+                self.app.team_rename(name, new)
+        elif a is a2 and self._checked():
+            self.app.team_save(name, self._checked())
+        elif a is a3:
+            teams = [dict(t) for t in self.app.teams_list()]
+            self.app.team_delete(name)
+            self.app.undo_toast(f"'{name}' 팀을 지웠어요", lambda: (self.app.cfg.__setitem__("teams", teams), self.app.save_cfg()))
+        self.teams_fill()
 
     def reload_char_cards(self):
         from PyQt5.QtWidgets import QTreeWidgetItem
@@ -831,7 +966,7 @@ class CharGrid:
     # 보기
     def set_view(self, key):
         self.view_mode = key
-        labs = {"all": "전체", "picked": "고른 친구만", "multi": "모습 여러 개", "big": "LD·MMD"}
+        labs = {"all": "전체", "picked": "고른 친구만", "fav": "★ 즐겨찾기", "multi": "모습 여러 개", "big": "LD·MMD"}
         for b in self.chip_group.buttons():
             b.setChecked(b.text() == labs.get(key))
         self.pick_filter()
@@ -842,6 +977,8 @@ class CharGrid:
         ok = (not q or q in k or q in self._cho(k))
         if mode == "picked":
             ok = ok and card.isChecked()
+        elif mode == "fav":
+            ok = ok and c in self.app.fav_list()
         elif mode == "multi":
             ok = ok and len(self.app.outfits.get(c, {})) > 1
         elif mode == "big":
@@ -888,7 +1025,7 @@ class CharGrid:
         self.pick_none.setVisible(not any_vis)
         self.pick_scroll.verticalScrollBar().setValue(0)
         if flat:
-            self._crumbs("찾은 친구" if q else {"picked": "고른 친구만", "multi": "모습 여러 개", "big": "LD·MMD"}.get(mode, ""))
+            self._crumbs("찾은 친구" if q else {"picked": "고른 친구만", "fav": "★ 즐겨찾기", "multi": "모습 여러 개", "big": "LD·MMD"}.get(mode, ""))
         else:
             self._crumbs()
         # 이 폴더 도구 (친구 카드가 보이는 폴더에서만)

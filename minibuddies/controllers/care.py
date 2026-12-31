@@ -38,6 +38,26 @@ TOKEN_IN_TEXT = re.compile(r"(github_pat_|ghp_|gho_|sk-ant-|sk-|pst-|AIza|Bearer
 ERR = re.compile(r"(error|실패|fail|traceback|exception|못 |안 떠|거절|denied)", re.I)
 
 
+# 고칠 수 있는 문제 (기획안 4탄 ⑤): 풀이 패턴 → (고치기 키, 버튼 글자). auto = 프로그램이 이미 알아서 다시 하는 것
+FIXES = (
+    (r"authenticat|auth login|401|로그인이 끊", "claude", "로그인 창 열기", False),
+    (r"토큰|token", "token", "토큰 칸 열기", False),
+    (r"창이 안 떠", "wall", "배경 다시 켜기", True),
+    (r"memory|메모리", "memory", "그림 보관 비우기", False),
+)
+FIX_TITLE = {"claude": "Claude 로그인이 끊겼어요", "token": "업데이트 토큰 문제예요", "wall": "배경 창이 늦게 떴어요",
+             "memory": "메모리가 모자라요", "settings": "설정 파일이 깨져서 백업으로 되돌렸어요"}
+FIX_SAY = {"claude": "Claude 로그인이 끊겼어… 다시 이어 줄래?", "token": "업데이트 토큰이 이상해… 한번 봐 줄래?"}
+
+
+def fix_for(line):
+    """(키, 버튼, auto) 또는 None"""
+    for pat, key, btn, auto in FIXES:
+        if re.search(pat, line, re.I):
+            return key, btn, auto
+    return None
+
+
 def hint_for(line):
     for pat, hint in HINTS:
         if re.search(pat, line, re.I):
@@ -148,6 +168,87 @@ class CareController:
         from PyQt5.QtCore import QTimer
         QTimer.singleShot(300, self.restart_self)        # 설정은 켤 때 읽는 게 많아서 다시 켜는 게 확실
         return True
+
+    # ── 스스로 고치기 (4탄) ─────────────────────
+    def care_fix(self, key):
+        """[고치기] 버튼. 시작했으면 True (로그인처럼 사용자가 마저 해야 하는 것도 True)"""
+        import subprocess
+        self.ask_log(f"care fix: {key}")
+        try:
+            if key == "claude":
+                if os.name == "nt":
+                    exe = getattr(self, "claude_cli", lambda: None)() or "claude"
+                    subprocess.Popen(["powershell", "-NoExit", "-Command", f"& '{exe}' auth login"],
+                                     creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+                else:
+                    return False
+                self.care_done.add("claude")
+                return True
+            if key == "token":
+                self.open_settings_search("접근 토큰")
+                return True
+            if key == "wall":
+                self.wall_apply_all()
+                self.care_done.add("wall")
+                return True
+            if key == "memory":
+                for name in ("_spix", "_pre", "_pix"):
+                    c = getattr(self, name, None)
+                    if hasattr(c, "clear"):
+                        c.clear()
+                self.care_done.add("memory")
+                return True
+        except Exception as e:
+            self.ask_log(f"care fix {key} failed: {e}")
+        return False
+
+    def care_startup(self):
+        """켤 때 설정을 백업으로 되돌렸으면 저장하고 알려 줌"""
+        name = getattr(self, "cfg_auto_restored", None)
+        if not name:
+            return
+        self.save_cfg()
+        self.ask_log(f"settings auto-restored from {name} (깨진 건 settings.json.bad)")
+        self.care_done.add("settings")
+        bs = [b for b in self.buddies if b.surface] or self.buddies
+        if bs:
+            self.force_say(bs[0], "설정 파일이 깨져 있어서 최근 백업으로 되돌렸어! 혹시 다른 데가 이상하면 환경설정 › 업데이트 › 설정 되돌리기", None, raw=True, log="update")
+
+    @property
+    def care_done(self):
+        if not hasattr(self, "_care_done"):
+            self._care_done = set()
+        return self._care_done
+
+    def care_notice(self, key):
+        """사용자가 할 일이 있는 문제를 펫이 먼저 알려 줌 (말풍선 + [버튼][나중에]). 나중에 = 하루 동안 안 물어봄"""
+        import datetime as _dt
+        if key not in FIX_SAY or getattr(self, "game_on", False):
+            return
+        today = _dt.date.today().isoformat()
+        snooze = self.cfg.setdefault("care_snooze", {})
+        if snooze.get(key) == today or key in getattr(self, "_care_noticed", set()):
+            return
+        self._care_noticed = getattr(self, "_care_noticed", set()) | {key}
+        bs = [b for b in self.buddies if b.surface] or self.buddies
+        if not bs:
+            return
+        b = bs[0]
+        btn = next(x[2] for x in FIXES if x[1] == key)
+        self.force_say(b, FIX_SAY[key], 60, raw=True)
+
+        def later():
+            snooze[key] = today; self.save_cfg()
+
+        def go():
+            if self.care_fix(key) and key == "claude":
+                self.force_say(b, "로그인 창 열었어! 로그인 끝나면 바로 다시 돼~", 10, raw=True)
+        try:
+            from minibuddies.controllers.askbox import ActionBar
+            if b.bubble is not None:
+                ActionBar(self, b, b.bubble, [(btn, go), ("나중에", later)], life_ms=60000)
+        except Exception:
+            pass
 
     # ── 진단 묶음 ─────────────────────────────
     def diag_bundle(self, dest_dir=None):

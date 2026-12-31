@@ -1,6 +1,7 @@
 """Pet input callbacks."""
 
 import random
+import time
 from PyQt5.QtCore import QPoint, QTimer, Qt
 from PyQt5.QtGui import QCursor
 from PyQt5.QtWidgets import QApplication
@@ -18,6 +19,8 @@ class PetInput:
         c = QCursor.pos()
         if self.geometry().contains(c):
             self.pat += 1
+            if self.pat >= 45:
+                self.user_t = time.monotonic()          # 사용자가 건드린 반응은 '조용히'여도 말함
             if self.pat == 45:
                 self.vx = 0; self.cool = 300
                 self.set("happy", 150)
@@ -58,6 +61,7 @@ class PetInput:
 
     # ── 마우스 ────────────────────────────
     def mousePressEvent(self, e):
+        self.user_t = time.monotonic()
         if e.button() == Qt.LeftButton and getattr(self, "hiding", False):   # 숨바꼭질: 찾았다!
             self.app.hs_found(self)
             return
@@ -85,6 +89,7 @@ class PetInput:
         self.move(p)
 
     def mouseReleaseEvent(self, e):
+        self.user_t = time.monotonic()
         if self.drag is None or e.button() != Qt.LeftButton:
             return
         self.drag = None

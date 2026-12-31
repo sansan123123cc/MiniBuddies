@@ -38,6 +38,8 @@ from minibuddies.controllers.groups import GroupController
 from minibuddies.controllers.hotkeys import HotkeyController
 from minibuddies.controllers.palette import PaletteController
 from minibuddies.controllers.undo import UndoController
+from minibuddies.controllers.quiet import QuietController
+from minibuddies.controllers.teams import TeamsController
 from minibuddies.controllers.inbox import InboxController
 from minibuddies.controllers.quickpanel import QuickPanelController
 from minibuddies.controllers.integrations import ExternalAppsController
@@ -93,7 +95,32 @@ class App(
     HotkeyController,
     PaletteController,
     UndoController,
+    QuietController,
+    TeamsController,
 ):
+    def _cfg_auto_restore(self):
+        """settings.json 이 깨졌을 때: 깨진 건 .bad 로 두고 가장 최근 백업을 읽음. 없으면 {}"""
+        self.cfg_auto_restored = None
+        d = os.path.join(os.path.dirname(self.cfg_path), "settings_backup")
+        try:
+            os.replace(self.cfg_path, self.cfg_path + ".bad")
+        except OSError:
+            pass
+        try:
+            fs = sorted((os.path.join(d, f) for f in os.listdir(d) if f.endswith(".json")), key=os.path.getmtime, reverse=True)
+        except OSError:
+            fs = []
+        for p in fs:
+            try:
+                with open(p, encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    self.cfg_auto_restored = os.path.basename(p)
+                    return data
+            except Exception:
+                continue
+        return {}
+
     def __init__(self):
         self.qapp = QApplication.instance() or QApplication(sys.argv)   # 처음 고르기 창이 먼저 만들었으면 그걸 씀
         try:                                   # 창 아이콘 (엘리시아)
@@ -215,8 +242,12 @@ class App(
         try:
             with open(self.cfg_path, encoding="utf-8") as settings:
                 self.cfg = json.load(settings)
-        except Exception:
+            if not isinstance(self.cfg, dict):
+                raise ValueError("settings.json 모양이 아님")
+        except FileNotFoundError:
             self.cfg = {}
+        except Exception:
+            self.cfg = self._cfg_auto_restore()                # 깨졌으면 가장 최근 백업으로 (4탄 스스로 고치기)
         self.cfg_keys_at_start = len(self.cfg) if isinstance(self.cfg, dict) else 0   # 처음 깐 사람인지 볼 때 (기본값 채우기 전)
         self.used_before = os.path.exists(os.path.join(BASE, "ask.log"))             # 예전에 한 번이라도 켰으면 기록이 있음
         self.plugins = PluginLibrary(os.path.join(BASE, "plugins"), _crash_write, self.content_root,
@@ -301,6 +332,8 @@ class App(
         self.game_auto_start()                              # 전체화면 게임·동영상이면 알아서 게임 모드
         self.friends_start()                                # 친구 기록(같이 있던 시간 등) 1분마다
         self.diary_start()                                  # 어제 일기 못 썼으면 씀 (23시 일기는 1분마다 확인)
+        self.quiet_start()                                  # 말 많기·밤·회의 중 조용히 (4탄)
+        QTimer.singleShot(6000, self.care_startup)            # 설정 파일이 깨져서 백업으로 되돌렸으면 알려 줌
         QTimer.singleShot(45000, self._thumbs_warm)           # 환경설정 캐릭터 썸네일 미리 만들기          # 업데이트하고 처음 켜졌으면 '바뀐 것' 말풍선
         self.ut = QTimer(timeout=self.update_tick); self.ut.start(3 * 3600 * 1000)
         # 창작마당에서 받은 팩: 켜고 2분 뒤, 그 뒤로 3시간마다 새 판 확인 (설정에서 끌 수 있음)

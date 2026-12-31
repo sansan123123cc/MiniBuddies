@@ -261,7 +261,7 @@ class IntegrationTabs:
         note.setWordWrap(True)
         f.addRow("", note)
         hb = QHBoxLayout()
-        for lab, fn in (("문제 보기…", self.show_problems), ("설정 되돌리기…", self.show_cfg_restore)):
+        for lab, fn in (("문제 해결…", self.show_problems), ("설정 되돌리기…", self.show_cfg_restore)):
             b = QPushButton(lab); b.clicked.connect(fn); hb.addWidget(b)
         hb.addStretch(1)
         f.addRow("문제 해결:", hb)
@@ -270,10 +270,41 @@ class IntegrationTabs:
     def show_problems(self):
         """최근 로그에서 문제만 골라 사람 말로 + 진단 묶음 만들기"""
         from PyQt5.QtWidgets import QDialog, QListWidget, QListWidgetItem, QVBoxLayout
-        from minibuddies.controllers.care import problems
-        d = QDialog(self); d.setWindowTitle("문제 보기"); d.resize(720, 460)
+        from PyQt5.QtWidgets import QWidget
+        from minibuddies.controllers.care import FIX_TITLE, fix_for, problems
+        d = QDialog(self); d.setWindowTitle("문제 해결"); d.resize(760, 500)
         lay = QVBoxLayout(d)
         rows = problems()
+        app = self.app
+        # 고칠 수 있는 것: 종류마다 한 줄 + [고치기] (4탄)
+        fixes, seen = [], set()
+        if "settings" in app.care_done:
+            fixes.append(("settings", None, True))
+        for name, line, hint in rows:
+            f = fix_for(line + " " + hint)
+            if f and f[0] not in seen:
+                seen.add(f[0]); fixes.append((f[0], f[1], f[2]))
+        if fixes:
+            box = QWidget(); bl = QVBoxLayout(box); bl.setContentsMargins(0, 0, 0, 0); bl.setSpacing(4)
+            for key, btn, auto in fixes:
+                rw = QWidget(); rh = QHBoxLayout(rw); rh.setContentsMargins(10, 6, 10, 6)
+                rw.setStyleSheet("background:white;border:1px solid #f3c6d8;border-radius:10px;")
+                t = QLabel(f"<b>{FIX_TITLE.get(key, key)}</b>" + ("  <span style='color:#2e9d5b'>알아서 고침</span>" if auto else ""))
+                t.setStyleSheet("border:none;"); rh.addWidget(t, 1)
+                st = QLabel(""); st.setStyleSheet("border:none;color:#2e9d5b;font-weight:bold;"); rh.addWidget(st)
+                if key in app.care_done:
+                    st.setText("✓ 고쳤어요")
+                if btn:
+                    b = QPushButton(btn); rh.addWidget(b)
+
+                    def run(_c=False, key=key, st=st, b=b):
+                        ok = app.care_fix(key)
+                        st.setText("✓ 고쳤어요" if ok and key != "token" else ("열었어요" if ok else "못 고쳤어요 — 아래 풀이를 봐 주세요"))
+                        b.setEnabled(not ok)
+                    b.clicked.connect(run)
+                bl.addWidget(rw)
+            lay.addWidget(QLabel("고칠 수 있는 것"))
+            lay.addWidget(box)
         lay.addWidget(QLabel("최근 기록에서 문제로 보이는 것 (새것부터)" if rows else "최근 기록에 문제가 안 보여요 🎉"))
         lst = QListWidget(); lst.setWordWrap(True)
         for name, line, hint in rows:

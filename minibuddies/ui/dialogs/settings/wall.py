@@ -241,9 +241,13 @@ class WallpaperTab:
                 nm = QLabel(f); nm.setStyleSheet("color:white;font-size:8pt;background:rgba(0,0,0,110);padding:0 4px;")
                 nm.setText(nm.fontMetrics().elidedText(item["title"], Qt.ElideRight, 140)); nm.setToolTip(item["title"])
                 nm.setMaximumWidth(150); nm.move(64, 104); nm.adjustSize()
-            f.mousePressEvent = lambda e, n=name: (setattr(self, "wsel_mon", n), self.wall_disp())
+            f.mousePressEvent = lambda e, n=name: self._wall_pick_mon(n)   # 이벤트 함수는 None 을 돌려줘야 함 (튜플이면 PyQt 가 프로그램을 끔)
             self.w_disp_row.addWidget(f)
         self.w_disp_row.addStretch(1)
+
+    def _wall_pick_mon(self, n):
+        self.wsel_mon = n
+        self.wall_disp()
 
     def wall_vol_menu(self, key, btn):
         """화면(모니터)마다 소리 크기 — 칸의 🔊 누르면 뜨는 작은 막대"""
