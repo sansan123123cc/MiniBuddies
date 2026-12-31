@@ -27,6 +27,7 @@ from minibuddies.ui.dialogs.settings.integrations import IntegrationTabs
 from minibuddies.ui.dialogs.settings.market import MarketPanel
 from minibuddies.ui.dialogs.settings.packs import InstalledPacks
 from minibuddies.ui.dialogs.settings.quick import QuickTab
+from minibuddies.ui.dialogs.settings.hotkeys_tab import HotkeysTab
 from minibuddies.ui.dialogs.settings.wall import WallpaperTab
 from minibuddies.ui.dialogs.settings.widgets_tab import WidgetsTab
 from minibuddies.ui.widgets import Bubble
@@ -129,7 +130,7 @@ class SideTabs(QTabWidget):
         self.nav.takeItem(index)
 
 
-class SettingsDialog(QuickTab, CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
+class SettingsDialog(QuickTab, HotkeysTab, CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
     """환경설정 창 — 고른 값은 [확인]/[적용]을 눌러야 반영되고 settings.json 에 저장됨"""
 
     def __init__(self, app):
@@ -165,6 +166,7 @@ class SettingsDialog(QuickTab, CharacterTabs, WallpaperTab, WidgetsTab, Appearan
         tabs.addTab(self._stack([("알림 시각", self.tab_alarm()), ("노래 목록", self.tab_music())]), "알림·노래")
         self.tabs = tabs
         tabs.addTab(etc_w, "AI 대화")
+        tabs.addTab(self._stack([("단축키", self.tab_hotkeys())]), "단축키")
         tabs.addTab(self._stack([("시작", self.au), ("", self.usage_box), ("", self.mcp_box)]), "연결·도구")
         editor_button = QPushButton("제작 에디터 열기…")
         editor_button.clicked.connect(self.open_pack_editor)
@@ -443,6 +445,8 @@ class SettingsDialog(QuickTab, CharacterTabs, WallpaperTab, WidgetsTab, Appearan
             cfg["game_auto"] = self.game_auto.isChecked()
             cfg["remember_pos"] = self.remember_pos.isChecked()
             cfg["name_card"] = self.name_card.isChecked()
+        if getattr(self, "hk_draft", None) is not None:
+            self.hk_apply()                                  # 단축키 저장 + 다시 등록
         if self.ontop.isChecked() != app.on_top:
             app.set_on_top(self.ontop.isChecked())
         cfg["alarms"] = {k: te.time().toString("HH:mm") for k, (on, te) in self.al.items()

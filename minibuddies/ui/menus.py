@@ -79,8 +79,8 @@ class AppMenus:
                 options.addSeparator()
                 self._pack_actions(options, pet, pack)
 
-    def menu(self, pos, who):
-        """우클릭 메뉴: 놀이·부르기만. 설정은 '환경설정…' 창으로"""
+    def menu(self, pos, who, build_only=False):
+        """우클릭 메뉴: 놀이·부르기만. 설정은 '환경설정…' 창으로. build_only 면 띄우지 않고 메뉴만 돌려줌(명령 팔레트용)"""
         top = QMenu()
         m = QMenu("다 같이 · 부르기 · 놀이")          # 캐릭터와 상관없는 메뉴는 한 칸 안으로
         # 1) 멤버
@@ -121,7 +121,7 @@ class AppMenus:
                     sm_c.addAction(lab, lambda ent=ent, name=name: self.add(pos.x(), ent, name))
             cm.addSeparator()
             cm.addAction("비 내리기 (8마리)", lambda: self.rain(8))
-            cm.addAction("이 아이 보내기 (풍선/땅굴)", lambda: self.leave(who) if who.surface else self.remove(who))
+            cm.addAction("이 아이 보내기 (풍선/땅굴)", lambda: self.undo_leave(who))   # 바로 보내고 6초 동안 되돌리기
             cm.addAction("절반 보내기", lambda: [self.remove() for _ in range(len(self.buddies) // 2)])
             if len(self.chars) > 1 and not self.team:
                 mm = m.addMenu("캐릭터 바꾸기")
@@ -236,7 +236,7 @@ class AppMenus:
         wpm = top.addMenu("배경화면")                                         # 펫이 직접 트는 배경 (월페이퍼 엔진 없어도 됨)
         _wc = self.wcfg()
         if _wc.get("on"):
-            wpm.addAction("다른 배경 (무작위)", lambda: self.wall_random())
+            wpm.addAction("다른 배경 (무작위)", lambda: self.wall_undoable(self.wall_random))
             wpm.addAction("다시 재생" if getattr(self, "wall_paused", False) else "일시정지",
                          lambda: self.wall_pause_all(not getattr(self, "wall_paused", False)))
             wpm.addAction("배경 끄기", lambda: self.wall_off())
@@ -249,10 +249,11 @@ class AppMenus:
             add_m.addAction(_n, lambda k=_k: self.widget_add(k, (QApplication.screenAt(pos) or QApplication.primaryScreen()).name()))
         _wg = self.wgcfg()
         if _wg.get("items"):
-            wgm.addAction("모두 잠그기/풀기  (Ctrl+Alt+W)", self.widgets_lock_all)
+            wgm.addAction("모두 잠그기/풀기" + (f"  ({self.hotkey_label('lock')})" if self.hotkey_label("lock") else ""), self.widgets_lock_all)
             wgm.addAction("위젯 숨기기" if _wg.get("on") else "위젯 보이기", lambda: self.widgets_show(not _wg.get("on")))
         wgm.addAction("위젯 관리…", lambda: self.open_settings("위젯"))
         tl = top.addMenu("도구")                                              # 사용량·브리핑·예약 알림
+        tl.addAction("무엇이든 찾기 (명령 팔레트)" + (f"  {self.hotkey_label('palette')}" if self.hotkey_label("palette") else ""), self.open_palette)
         tl.addAction("빠른 패널 열기 (트레이 아이콘 클릭)", lambda: self.open_quick_panel(QCursor.pos()))
         tl.addAction(f"알림함 ({len(self.inbox_load())})", self.open_inbox)
         tl.addAction("친구 도감", lambda: self.open_dex(who.char))
@@ -276,11 +277,13 @@ class AppMenus:
         # 켜고 끄는 옵션(마중·수다·커서·항상 위·수면·제자리 …)은 환경설정 '화면·움직임' / 'AI 연결' 탭으로 옮김
         # '캐릭터 고르기'는 환경설정 › 업데이트 와 트레이 메뉴에
         self.focus_menu(top)
-        top.addAction("게임 모드 (펫·위젯 숨기고 배경 멈춤)  Ctrl+Alt+G", self.game_toggle)
+        top.addAction("게임 모드 (펫·위젯 숨기고 배경 멈춤)" + (f"  {self.hotkey_label('game')}" if self.hotkey_label("game") else ""), self.game_toggle)
         top.addAction("환경설정…", self.open_settings)
         top.addSeparator()                  # 환경설정 바로 아래 '종료'를 잘못 누르지 않게
         top.addAction("다시 시작", self.restart_with_update)
         top.addAction("종료", self.qapp.quit)
+        if build_only:
+            return top
         self.menu_add_recent(top, recent_at)
         def _menus(mn, seen, par=None, act=None):
             if any(mn is s[0] for s in seen):
@@ -428,7 +431,7 @@ class AppMenus:
             tm.addSeparator()
             fm_ = tm.addMenu("집중 모드 (뽀모도로)")              # 열 때마다 남은 시간으로 다시 채움
             tm.aboutToShow.connect(lambda fm_=fm_: (fm_.setTitle(self.focus_title()), self.focus_fill(fm_)))
-            gm = tm.addAction("게임 모드  (Ctrl+Alt+G)")
+            gm = tm.addAction("게임 모드" + (f"  ({self.hotkey_label('game')})" if self.hotkey_label("game") else ""))
             gm.setCheckable(True)
             tm.aboutToShow.connect(lambda: gm.setChecked(bool(self.game_on)))
             gm.triggered.connect(lambda on: self.game_mode(on))

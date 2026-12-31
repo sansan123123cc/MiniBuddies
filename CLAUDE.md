@@ -9,6 +9,15 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2026-12-31 · 3탄: 명령 팔레트 · 되돌리기 알림 · 단축키 한곳에 · 위젯 자석 (기획안 https://claude.ai/artifact/Ucu1JTSfcxAj9EJvCt7rD1)
+
+- 결정(사용자): 팔레트 키 Win+Alt+Space(Ctrl+Space 는 한/영·IME 와 겹쳐서), 확인 창은 되돌릴 수 있는 4가지만 없앰, 새 단축키 기본 켬, 위젯 자석 기본 켬.
+- 단축키 `controllers/hotkeys.py` — `HOTKEYS`(palette·game·lock·panel·ask·focus·bubble), `cfg.hotkeys`, 예전 `widgets.hotkey: False` 는 lock "" 로 옮김. `hotkeys_register` 가 RegisterHotKey(MOD_NOREPEAT, id 0x5720+) 전부 다시, 실패는 `hotkey_failed`. 메뉴 글자는 `hotkey_label(k)`. `widget_hotkey` 는 이제 이걸 부르기만 함.
+- 설정 › 단축키 `ui/dialogs/settings/hotkeys_tab.py` — 바꾸기 누르면 앱 전체 이벤트 필터로 키 기록(그동안 전역 단축키 풀어 둠 `hotkeys_paused`), 겹침·등록 실패 빨간 글자, [확인]/[적용] 때 저장+다시 등록.
+- 팔레트 `controllers/palette.py` — 우클릭 메뉴(`menu(..., build_only=True)`, 실행 때까지 `_menu` 붙잡음)·친구·`SETTINGS`·배경(글자 칠 때만)을 모아 글자/초성 찾기, 최근 3개 `cfg.palette_recent`, 없으면 앞 친구에게 물어보기. 한 번 앞에 왔다가 다른 데 누르면 닫힘(**지워진 뒤 타이머 RuntimeError 막아 둠**). 빠른 패널 맨 위·도구 메뉴에도.
+- 되돌리기 `controllers/undo.py` — `undo_toast(msg, undo)` 오른쪽 아래 최대 3개·6초(마우스 올리면 멈춤), 게임 모드면 안 띄움. `undo_leave`(떠나는 중이면 바로 치우고 제자리 stand)·`undo_widget_remove`·`undo_inbox_clear`·`wall_undoable(fn)`(메뉴 무작위·설정 고르기/무작위·팔레트).
+- 위젯 자석 `desk.snap_pos` — 가장자리 16px·다른 위젯 끝/12px 간격, 12px 안이면 붙음, Alt=끔, `cfg.widget_snap`(설정 › 위젯, 말로 설정). 가이드 선은 클릭 통과 창 `_GuideOverlay`. 우클릭 › 위젯 정리하기 `widgets_tidy`(오른쪽 위부터 / 줄만 맞춤, 잠긴 위젯 제외, 되돌리기).
+
 ## 2026-12-31 · 2탄: 말풍선 물어보기 · 이름표 카드 · 친구 도감 · 펫 일기 (기획안 https://claude.ai/artifact/2qVuUUPovWWNZWrq1cW1GV)
 
 - 결정(사용자 OK, 제안대로): 카드는 1.5초 마우스 올리기(설정 name_card), 일기 기본 정해진 문장 + Claude 선택(diary_claude), 23:00(놓치면 다음 켤 때 어제 것), 들은 말은 단계 기준.

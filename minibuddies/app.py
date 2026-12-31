@@ -35,6 +35,9 @@ from minibuddies.controllers.friends import FriendsController
 from minibuddies.controllers.namecard import NameCardController
 from minibuddies.controllers.gamemode import GameModeController
 from minibuddies.controllers.groups import GroupController
+from minibuddies.controllers.hotkeys import HotkeyController
+from minibuddies.controllers.palette import PaletteController
+from minibuddies.controllers.undo import UndoController
 from minibuddies.controllers.inbox import InboxController
 from minibuddies.controllers.quickpanel import QuickPanelController
 from minibuddies.controllers.integrations import ExternalAppsController
@@ -87,6 +90,9 @@ class App(
     NameCardController,
     AskBoxController,
     DiaryController,
+    HotkeyController,
+    PaletteController,
+    UndoController,
 ):
     def __init__(self):
         self.qapp = QApplication.instance() or QApplication(sys.argv)   # 처음 고르기 창이 먼저 만들었으면 그걸 씀

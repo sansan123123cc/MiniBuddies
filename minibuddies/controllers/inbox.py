@@ -231,8 +231,7 @@ class InboxWindow(QDialog):
         self.app.inbox_delete(n.get("id")); self.fill()
 
     def clear_all(self):
-        if QMessageBox.question(self, "알림함", "알림을 모두 지울까요? 지운 알림은 되돌릴 수 없어요.") == QMessageBox.Yes:
-            self.app.inbox_delete(None); self.fill()
+        self.app.undo_inbox_clear(); self.fill()          # 확인창 대신 6초 동안 되돌리기
 
 
 def _esc(s):

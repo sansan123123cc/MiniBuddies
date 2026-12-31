@@ -29,10 +29,15 @@ class WidgetsTab:
         self.wg_on = QCheckBox("위젯 쓰기"); self.wg_on.setChecked(bool(app.wgcfg().get("on")))
         self.wg_on.toggled.connect(lambda on: (app.widgets_show(on), self.wg_fill()))
         top.addWidget(self.wg_on)
-        top.addWidget(QLabel("<span style='color:#8a7080'>위젯 우클릭: 설정·색·투명도·자리 · <b>Ctrl+Alt+W</b>: 모두 잠그기/풀기 "
-                             "(풀려 있으면 끌어서 옮기고 오른쪽 아래 모서리로 크기 조절)</span>"), 1)
+        hk = app.hotkey_label("lock")
+        top.addWidget(QLabel("<span style='color:#8a7080'>위젯 우클릭: 설정·색·투명도·자리·정리하기" + (f" · <b>{hk}</b>: 모두 잠그기/풀기" if hk else "")
+                             + " (풀려 있으면 끌어서 옮기고 오른쪽 아래 모서리로 크기 조절)</span>"), 1)
         lk = QPushButton("모두 잠그기/풀기"); lk.clicked.connect(lambda: (app.widgets_lock_all(), self.wg_fill())); top.addWidget(lk)
         v.addLayout(top)
+        sn = QCheckBox("끌 때 화면 가장자리·다른 위젯에 자석처럼 붙기 (Alt 를 누르고 끌면 안 붙음)")
+        sn.setChecked(bool(app.cfg.get("widget_snap", True)))
+        sn.toggled.connect(lambda on: (app.cfg.__setitem__("widget_snap", on), app.save_cfg()))
+        v.addWidget(sn)
         # 갤러리
         gal = QGroupBox("위젯 더하기"); gv = QVBoxLayout(gal)
         mh = QHBoxLayout(); mh.addWidget(QLabel("놓을 모니터"))

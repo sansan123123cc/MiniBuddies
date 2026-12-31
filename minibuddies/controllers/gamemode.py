@@ -78,7 +78,7 @@ class GameModeController:
             if self.game_wall:
                 self.wall_pause_all(True)
             self.ask_log("game mode: on" + (" (전체화면 앱이라 자동)" if auto else ""))
-            self._game_tray("게임 모드 중 — Ctrl+Alt+G 또는 트레이 메뉴로 끝내기", toast=not auto)   # 게임 위에 알림 안 띄움
+            self._game_tray(f"게임 모드 중 — {self.hotkey_label('game') or '트레이 아이콘'} 또는 트레이 메뉴로 끝내기", toast=not auto)   # 게임 위에 알림 안 띄움
             return
         self.game_on = False
         if getattr(self, "game_wall", False):
@@ -128,6 +128,6 @@ class GameModeController:
             from minibuddies.catalog import APP_NAME
             tray.setToolTip(tip or APP_NAME)
             if tip and toast:
-                tray.showMessage(APP_NAME, "게임 모드 켰어요. 펫·위젯은 숨고 배경은 멈춰요.\nCtrl+Alt+G 를 다시 누르면 돌아와요.")
+                tray.showMessage(APP_NAME, "게임 모드 켰어요. 펫·위젯은 숨고 배경은 멈춰요.\n" + (f"{self.hotkey_label('game')} 를 다시 누르면 돌아와요." if self.hotkey_label("game") else "트레이 아이콘을 누르면 돌아와요."))
         except Exception:
             pass

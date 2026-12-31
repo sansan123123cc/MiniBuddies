@@ -177,7 +177,7 @@ class WallpaperTab:
         mins.valueChanged.connect(lambda x: self.wall_cfg("rotate_min", int(x))); rf.addWidget(mins)
         mt = QCheckBox("고른 친구와 어울리는 배경 먼저"); mt.setChecked(bool(wc.get("match", True))); mt.toggled.connect(lambda on: self.wall_cfg("match", on))
         rf.addWidget(mt); rf.addStretch(1)
-        nxt = QPushButton("무작위로 바꾸기"); nxt.clicked.connect(lambda: (app.wall_random(self.wsel_mon if app.wcfg().get("mode") == "each" else None), self.wall_disp()))
+        nxt = QPushButton("무작위로 바꾸기"); nxt.clicked.connect(lambda: (app.wall_undoable(lambda: app.wall_random(self.wsel_mon if app.wcfg().get("mode") == "each" else None)), self.wall_disp()))
         rf.addWidget(nxt)
         v.addWidget(rbox)
         QTimer.singleShot(0, lambda: self.wall_fill())
@@ -328,7 +328,7 @@ class WallpaperTab:
     def wall_apply(self, iid, all_mons=False):
         app = self.app
         mon = "*all*" if all_mons else (self.wsel_mon or "")
-        app.wall_set(mon, iid)
+        app.wall_undoable(lambda: app.wall_set(mon, iid))
         if not self.w_on.isChecked():
             self.w_on.blockSignals(True); self.w_on.setChecked(True); self.w_on.blockSignals(False)
         self.wall_disp(); self.wall_status()

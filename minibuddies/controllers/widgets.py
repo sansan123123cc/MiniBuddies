@@ -9,7 +9,7 @@ import uuid
 from PyQt5.QtCore import QTimer
 from PyQt5.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QMenu,
-    QPlainTextEdit, QVBoxLayout,
+    QPlainTextEdit, QVBoxLayout, QWidget,
 )
 
 from minibuddies.widgets import desk
@@ -30,7 +30,7 @@ class WidgetController:
                 self.widget_open(it)
         self.widget_t = QTimer(timeout=self.widgets_tick); self.widget_t.start(1000)
         self.widget_saver = QTimer(singleShot=True, timeout=self.save_cfg)
-        self.widget_hotkey(lock_key=w.get("hotkey", True))        # Ctrl+Alt+G(게임 모드)는 늘, Ctrl+Alt+W 는 설정 따라
+        self.hotkeys_register()                                    # 전역 단축키 전부 (환경설정 › 단축키)
 
     def widgets_tick(self):
         for win in list(getattr(self, "widget_wins", {}).values()):
@@ -111,38 +111,69 @@ class WidgetController:
             if win is not None:
                 win.update()
         if items:
-            self.usage_note("위젯을 모두 잠갔어 (Ctrl+Alt+W 로 다시 풀어)" if lock else "위젯 잠금을 풀었어 — 끌어서 옮기고 모서리로 크기 조절!", 4)
+            self.usage_note((f"위젯을 모두 잠갔어 ({self.hotkey_label('lock')} 로 다시 풀어)" if self.hotkey_label("lock") else "위젯을 모두 잠갔어") if lock else "위젯 잠금을 풀었어 — 끌어서 옮기고 모서리로 크기 조절!", 4)
         return lock
 
-    # ── Ctrl+Alt+W ──
-    def widget_hotkey(self, lock_key=True):
-        try:
-            import ctypes
-            from ctypes import wintypes
-            from PyQt5.QtCore import QAbstractNativeEventFilter
-            MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, WM_HOTKEY, HK = 0x1, 0x2, 0x4000, 0x0312, 0x5711
-            app = self
-            keys = {HK: lambda: app.widgets_lock_all(), HK + 1: lambda: app.game_toggle()}     # Ctrl+Alt+W 위젯 잠금 · Ctrl+Alt+G 게임 모드
-            ok = [k for k, ch in (((HK, "W"),) if lock_key else ()) + ((HK + 1, "G"),)
-                  if ctypes.windll.user32.RegisterHotKey(None, k, MOD_ALT | MOD_CONTROL | MOD_NOREPEAT, ord(ch))]
-            if not ok:
-                return False
+    # ── 위젯 정렬 도우미 (기획안 3탄 ④) ──
+    def snap_guides(self, win, lines):
+        """끌 때 분홍 가이드 선 (화면 전체 투명 창, 클릭 통과)"""
+        ov = getattr(self, "_snap_ov", None)
+        if not lines:
+            if ov is not None:
+                ov.hide()
+            return
+        if ov is None:
+            ov = self._snap_ov = _GuideOverlay()
+        sc = QApplication.screenAt(win.geometry().center()) or QApplication.primaryScreen()
+        ov.setGeometry(sc.geometry()); ov.lines = lines; ov.show(); ov.update()
+        win.raise_()
 
-            class F(QAbstractNativeEventFilter):
-                def nativeEventFilter(self, etype, msg):
-                    try:
-                        m = wintypes.MSG.from_address(int(msg))
-                        if m.message == WM_HOTKEY and m.wParam in keys:
-                            QTimer.singleShot(0, keys[m.wParam])
-                            return True, 0
-                    except Exception:
-                        pass
-                    return False, 0
-            self._hk_filter = F()
-            QApplication.instance().installNativeEventFilter(self._hk_filter)
-            return True
-        except Exception:
-            return False
+    def widgets_tidy(self, win, mode="right"):
+        """우클릭 › 위젯 정리하기: right = 그 모니터 오른쪽 위부터 줄 세우기, even = 지금 자리 두고 줄·간격만 맞춤"""
+        from minibuddies.widgets.desk import EDGE, GAP
+        sc = QApplication.screenAt(win.geometry().center()) or QApplication.primaryScreen()
+        g = sc.availableGeometry()
+        ws = [w for w in self.widget_wins.values() if w.isVisible() and g.intersects(w.geometry()) and not w.item.get("lock")]
+        if not ws:
+            return
+        before = {w.item["id"]: w.pos() for w in ws}
+        if mode == "right":
+            ws.sort(key=lambda w: (w.y(), w.x()))
+            x_right, y = g.right() - EDGE + 1, g.top() + EDGE
+            col_w = 0
+            for w in ws:
+                if y + w.height() > g.bottom() - EDGE and col_w:          # 아래가 모자라면 왼쪽에 한 줄 더
+                    x_right -= col_w + GAP; y = g.top() + EDGE; col_w = 0
+                w.move(x_right - w.width(), y); y += w.height() + GAP; col_w = max(col_w, w.width())
+        else:
+            ws.sort(key=lambda w: w.x())
+            cols = []
+            for w in ws:                                                   # 가로로 겹치는 것끼리 한 줄
+                for c in cols:
+                    if abs(c[0].geometry().center().x() - w.geometry().center().x()) < max(c[0].width(), w.width()) / 2:
+                        c.append(w); break
+                else:
+                    cols.append([w])
+            for c in cols:
+                c.sort(key=lambda w: w.y())
+                right = max(w.geometry().right() for w in c)
+                y = c[0].y()
+                for w in c:
+                    w.move(right - w.width() + 1, y); y += w.height() + GAP
+        for w in ws:
+            w.remember()
+
+        def back():
+            for w in list(self.widget_wins.values()):
+                p = before.get(w.item["id"])
+                if p is not None:
+                    w.move(p); w.remember()
+        self.undo_toast(f"위젯 {len(ws)}개를 정리했어요", back)
+
+    def widget_hotkey(self, lock_key=True):
+        """예전 이름 — 이제 전역 단축키는 controllers/hotkeys.py"""
+        self.hotkeys_register()
+        return True
 
     # ── 위젯 우클릭 메뉴 ──
     def widget_menu(self, win, pos):
@@ -173,9 +204,12 @@ class WidgetController:
         act = m.addAction("클릭 통과 (눌러도 뒤 창이 눌림)", lambda: self.widget_set(iid, through=not it.get("through")))
         act.setCheckable(True); act.setChecked(bool(it.get("through")))
         m.addSeparator()
-        m.addAction("모든 위젯 잠그기/풀기  (Ctrl+Alt+W)", self.widgets_lock_all)
+        tidy = m.addMenu("위젯 정리하기")
+        tidy.addAction("오른쪽 위로 줄 세우기", lambda: self.widgets_tidy(win, "right"))
+        tidy.addAction("같은 간격으로 맞추기", lambda: self.widgets_tidy(win, "even"))
+        m.addAction("모든 위젯 잠그기/풀기" + (f"  ({self.hotkey_label('lock')})" if self.hotkey_label("lock") else ""), self.widgets_lock_all)
         m.addAction("위젯 관리… (환경설정)", lambda: self.open_settings("위젯"))
-        m.addAction("이 위젯 지우기", lambda: self.widget_remove(iid))
+        m.addAction("이 위젯 지우기", lambda: self.undo_widget_remove(iid))   # 바로 지우고 6초 동안 되돌리기
         m.exec_(pos)
 
     # ── 위젯마다 설정 창 ──
@@ -263,3 +297,22 @@ class WidgetController:
             self.add(None, "drop", c)
         except Exception:
             pass
+
+
+class _GuideOverlay(QWidget):
+    def __init__(self):
+        from PyQt5.QtCore import Qt as _Qt
+        super().__init__(None, _Qt.Tool | _Qt.FramelessWindowHint | _Qt.WindowStaysOnTopHint | _Qt.WindowTransparentForInput | _Qt.WindowDoesNotAcceptFocus)
+        self.setAttribute(_Qt.WA_TranslucentBackground); self.setAttribute(_Qt.WA_TransparentForMouseEvents)
+        self.setAttribute(_Qt.WA_ShowWithoutActivating)
+        self.lines = []
+
+    def paintEvent(self, e):
+        from PyQt5.QtGui import QColor, QPainter, QPen
+        p = QPainter(self); p.setPen(QPen(QColor(255, 79, 163), 1))
+        for kind, v in self.lines:
+            if kind == "v":
+                x = v - self.x(); p.drawLine(x, 0, x, self.height())
+            else:
+                y = v - self.y(); p.drawLine(0, y, self.width(), y)
+

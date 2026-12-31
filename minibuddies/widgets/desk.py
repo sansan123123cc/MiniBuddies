@@ -148,7 +148,13 @@ class DeskWidget(QWidget):
             d = e.globalPos() - p0
             self.resize(max(120, s0.width() + d.x()), max(70, s0.height() + d.y()))
         elif self._drag is not None and e.buttons() & Qt.LeftButton:
-            self.move(e.globalPos() - self._drag)
+            p = e.globalPos() - self._drag
+            if self.app.cfg.get("widget_snap", True) and not (e.modifiers() & Qt.AltModifier):   # 자석 (Alt = 끔)
+                p, lines = snap_pos(self, p)
+                self.app.snap_guides(self, lines)
+            else:
+                self.app.snap_guides(self, [])
+            self.move(p)
         elif not self.item.get("lock"):
             self.setCursor(Qt.SizeFDiagCursor if self._in_grip(e.pos()) else Qt.SizeAllCursor)
         else:
@@ -158,6 +164,7 @@ class DeskWidget(QWidget):
     def mouseReleaseEvent(self, e):
         if self._drag is not None or self._resize:
             self._drag = None; self._resize = None
+            self.app.snap_guides(self, [])
             self.remember()
         super().mouseReleaseEvent(e)
 
@@ -550,6 +557,38 @@ class AlarmW(DeskWidget):
         left = int((t - now).total_seconds() // 60)
         self.t.setText(f"{t.strftime('%H:%M')}  {name}")
         self.s.setText(f"{left // 60}시간 {left % 60}분 뒤" if left >= 60 else f"{left}분 뒤")
+
+
+SNAP = 12          # 이만큼 안이면 붙음
+EDGE = 16          # 화면 가장자리 여백
+GAP = 12           # 위젯 사이 간격
+
+
+def snap_pos(w, p):
+    """끌고 있는 위젯 w 의 새 왼쪽 위 p → (붙인 자리, 가이드 선 [('v', x) / ('h', y)]) — 같은 모니터 안에서만"""
+    from PyQt5.QtCore import QPoint
+    sc = QApplication.screenAt(p + QPoint(w.width() // 2, w.height() // 2)) or w.screen_of()
+    g = sc.availableGeometry()
+    W, H = w.width(), w.height()
+    xs = [(g.left() + EDGE, g.left() + EDGE), (g.right() - EDGE - W + 1, g.right() - EDGE + 1)]   # (붙일 x, 선 x)
+    ys = [(g.top() + EDGE, g.top() + EDGE), (g.bottom() - EDGE - H + 1, g.bottom() - EDGE + 1)]
+    for o in list(getattr(w.app, "widget_wins", {}).values()):
+        if o is w or not o.isVisible():
+            continue
+        r = o.geometry()
+        if not g.intersects(r):
+            continue
+        xs += [(r.left(), r.left()), (r.right() - W + 1, r.right() + 1), (r.right() + 1 + GAP, r.right() + 1 + GAP), (r.left() - GAP - W, r.left() - GAP)]
+        ys += [(r.top(), r.top()), (r.bottom() - H + 1, r.bottom() + 1), (r.bottom() + 1 + GAP, r.bottom() + 1 + GAP), (r.top() - GAP - H, r.top() - GAP)]
+    lines = []
+    bx = min(xs, key=lambda c: abs(c[0] - p.x()))
+    by = min(ys, key=lambda c: abs(c[0] - p.y()))
+    x, y = p.x(), p.y()
+    if abs(bx[0] - x) <= SNAP:
+        x = bx[0]; lines.append(("v", bx[1]))
+    if abs(by[0] - y) <= SNAP:
+        y = by[0]; lines.append(("h", by[1]))
+    return QPoint(x, y), lines
 
 
 class FocusRing(QWidget):

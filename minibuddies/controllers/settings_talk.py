@@ -103,6 +103,7 @@ SETTINGS = [
     ("name_card", "이름표 카드", "이름표 카드 마우스 올리면 호감도", lambda a: a.cfg.get("name_card", True), _b, _cfg_set("name_card"), "화면", "켜기/끄기"),
     ("diary_on", "펫 일기 쓰기", "일기 매일 밤", lambda a: a.cfg.get("diary_on", True), _b, _cfg_set("diary_on"), "", "켜기/끄기"),
     ("diary_claude", "일기를 Claude로", "일기 Claude 자연스럽게", lambda a: a.cfg.get("diary_claude", False), _b, _cfg_set("diary_claude"), "", "켜기/끄기"),
+    ("widget_snap", "위젯 자석 정렬", "위젯 자석 정렬 붙기 가이드", lambda a: a.cfg.get("widget_snap", True), _b, _cfg_set("widget_snap"), "위젯", "켜기/끄기"),
     ("wall_fps", "배경화면 부드러움", "배경 fps 프레임 부드럽게 그래픽 gpu 무거",
      lambda a: a.wcfg().get("fps", 30), _choice((15, ("15",)), (24, ("24",)), (30, ("30",)), (60, ("60",)), (0, ("0", "제한없음", "제한 없음"))),
      lambda a, v: a.wall_set_fps(v), "배경화면", "15/24/30/60, 0=제한 없음"),
