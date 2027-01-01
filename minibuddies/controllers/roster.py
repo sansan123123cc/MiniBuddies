@@ -105,6 +105,10 @@ class RosterController:
                     x, entrance = got
             b = Buddy(self, self.size, x, entrance, char)
             self.buddies.append(b)
+            if getattr(self, "game_on", False):        # 게임하는 동안엔 나와도 숨어 있음
+                b.hide()
+            elif getattr(self, "game_side", None):
+                self.game_side_sweep()
             hello = ENTRANCE_LINES.get(f"{b.char}@{self.outfit.get(b.char)}") or ENTRANCE_LINES.get(b.char)
             if hello:                               # 팩에 넣은 '등장할 때' 대사
                 QTimer.singleShot(1300, lambda: b in self.buddies and b.say(random.choice(hello), 150))

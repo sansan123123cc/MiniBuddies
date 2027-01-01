@@ -9,6 +9,28 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2027-01-02 · 6탄: 네 시간에 맞추기 (기획안 https://claude.ai/artifact/TGvY3W5vbVPoCZktahGXXj)
+
+- 결정(사용자 "기획서는 반영하는데 터치 on 플로팅도 게임 모드에선 꺼지게"): 기획안 제안 전부 A + 게임하는 동안 떠 있는 '터치/투명도' 버튼 숨김(`passthrough._pt_bar_update` 가 `game_busy()` 면 안 띄움). PC 만 해당(안드로이드 브리핑 카드는 다음).
+- **게임할 때** `controllers/gameside.py`(`game_side`) — 전체화면이 덮은 모니터에 없는 펫은 안 숨고 `rest._rest_play` 로 게임기(108~115번). 배경은 둘 다 멈춤, 펫 타이머 32ms, 말 안 검(`chat_ok`, 쓰다듬으면 반응), 게임 모니터의 펫·위젯·사용량 창은 2초마다 쓸어 숨김. 모니터 하나·펫이 게임 모니터에 있음·잠금 화면·`cfg.game_scope="all"`·Ctrl+Alt+G 는 전부 숨는 예전 게임 모드. `game_busy()` = 둘 중 하나. 게임 중에 펫이 켜지면 처음부터 숨음(`game_auto_start`). 떠 있던 물어보기 칸·팔레트·되돌리기 알림도 치움(`game_clear`). `say_line`(잡담)·`alarm`(시각 인사)은 게임 중에 안 하고 안 모음(예전엔 정각 인사 때 숨은 펫이 게임 위로 나올 수 있었음).
+- **매일 하는 게임** `controllers/games.py` — `cfg.games[exe]`{name, reset, daily, log 14일}. 전체화면으로 앞에 있던 분(30분 넘게 입력 없으면 안 셈), 하루는 초기화 시각부터. 10분 넘게 한 새 게임은 끝난 뒤 물어봄(세 번까지). 초기화 90분 전·자리에 있음·3분 미만이면 하루 한 번 + [30분 뒤] 한 번. 브라우저·플레이어는 `NOT_GAME`.
+- **업데이트는 자리 비웠을 때만** `controllers/updatewait.py` + `updates.py`(`upd_apply` = `upd_fetch` 받기 + `upd_swap` 바꾸기) — 3시간마다 하는 확인은 `_update_tmp` 에 받아만 두고 `_update_ready.json` 표식. 입력 없음 10분(게임·영상이 떠 있으면 60분) + 회의·집중·대답 중·노래·열린 창 없음 → 바꾸고 다시 켬. 못 바꾸고 껐으면 다음에 켤 때 펫이 나오기 전에(`upd_boot_install`, 400개까지). 사흘이면 한 번 물어봄. '다시 시작'·설정의 확인 단추·`upd_when="now"` 는 예전처럼 바로. **바꾸기 직전까지 설치 폴더 파일을 건드리지 말 것**(늦게 import 하는 모듈이 섞임). 바뀐 것 말풍선은 사람이 돌아온 뒤에.
+- **브리핑** `controllers/assistant/briefing.py`·`briefdata.py`(계산만)·`ui/dialogs/briefcard.py`(카드·편지·소식 줄)·`briefing.py`(창) — Claude 에게 한 줄에 하나씩 JSON(title/line/detail/date/until/code/url/official)으로 받음, 안 지키면 예전처럼 글로. `브리핑/날짜.json`(눌러 둔 것 포함) + 예전 모양 `날짜.txt`. 찾는 때 = 앉는 시각(3시간 넘게 비운 뒤 첫 입력, `cfg.sits` 2주, 날마다 첫 것의 가운데값) − 1시간, 사흘 치 미만이거나 `brief_when="fix"` 면 `brief_time`. 보여 주는 때 = `cfg.brief_card.st` 가 ready 이고 사람이 있고 바쁘지 않을 때. 카드가 떠 있는 동안 펫은 `b.pin`(그 자리에서 책 읽기).
+- **Claude 한도** `cfg.limit`{until, what, brief, said} — "resets Dec 12, 3pm" 를 읽어(`briefdata.limit_of`) 그때까지 안 해 보고, 풀리면 `brief_due` 가 바로 True. 빠른 패널 `limit_row`.
+- **바로 시키기** `controllers/quickdo.py` — 물어보기 칸(`AskBox.look`)·팔레트. 할 일마다 알맹이 정규식(core) + 꾸밈말·말끝만으로 된 글이면 `sure`(Enter 로 바로), 아니면 Claude 줄이 먼저. 새 말을 더할 땐 `tests/test_quickdo.py` 의 두 목록(되는 말·안 되는 말)에 같이 넣을 것. 한글은 마지막 글자가 조합 중이라 `inputMethodEvent` 의 preedit 까지 봄.
+- **왜 꺼졌어** `controllers/boots.py` — `cfg.boots`(켜짐 30개와 까닭), 꺼질 때 `cfg.alive.why` 를 적고 비어 있으면 튕김/갑자기. 다시 켤 땐 `restart_self("까닭")`.
+- 설정: 화면 › 게임할 때 숨길 곳 / AI 대화 › 시키는 말은 바로 · 언제 찾아 둘까요(그래프) · 더·그만 목록 / 알림·노래 › 매일 하는 게임 / 업데이트 › 자리 비웠을 때 켜기(`ui/dialogs/settings/sit_tab.py`, 저장 `sit_apply`).
+- 확인: 테스트 `test_gamemode`·`test_games`·`test_update_wait`·`test_briefing`·`test_quickdo`, 가짜 설치 폴더에서 진짜 프로세스로 켤 때 바꾸기 → 자리 비움 → 바꾸고 다시 켜기까지. 실제 PC(윈도우)에서는 읽기만 확인: 메모리 표(`procinfo._win_all`, NtQuerySystemInformation 한 번에 330개 7ms — 하나씩 여는 방법은 126개를 못 잼), 사용량 창 찾기(`desktop_win.usage_window`). 창 숨기기·되살리기와 한글 조합 중 글자 보기는 올린 뒤 볼 것.
+
+## 2027-01-02 · 실제 PC 기록(ask.log·wallpaper_host.log)을 보고 고친 것
+
+- 배경이 켤 때마다 20~40초 늦게 뜸(77번 중 23번, 최근엔 거의 매번): `wallpaper_host.py` 가 `w.events.shown += 함수` 로 '떴다'를 기다렸는데, pywebview 의 Event 는 **신호가 온 뒤에 단 함수는 안 부름** → 창이 먼저 떠 버리면 20초 헛기다리고 새로 만듦(로그 '창이 안 떠서 다시' 36번에 '늦게 뜬 창 닫음' 0번). `w.events.shown.wait()` 로 바꿈 — 이미 뜬 뒤에 불러도 바로 지나감. 12-30 의 `_wait_webview_free()` 는 그대로 둠.
+- 자동 게임 모드가 하루 100번 안팎 켜졌다 꺼짐(젠존제 하다 다른 창 볼 때마다, 나와 있던 시간 가운데값 18초 + 매번 '다녀왔어~'): `gamemode.py` — 게임 창이 그대로면(`desktop_win.still_full`: 살아 있고·제목 표시줄 없고·최소화했거나 모니터를 덮음) 2분 기다리고, 게임을 끄거나 전체화면을 끝냈으면 예전처럼 4초. 그 기록을 새 코드에 흘리면 245번 → 29번. 직접 끄면 그 게임을 끌 때까지 안 켬. 인사는 10분 넘게 켜져 있었을 때만. 로그에 프로그램 이름(`exe_of`). 잠금 화면(LockApp.exe)은 쉬는 건 같고 말만 '자리 비운 동안'. 30분 넘게 자리 비운 시간은 게임 시간(`game_min`, 일기)에 안 셈.
+- 안 본 말풍선이 업데이트로 다시 켜질 때 사라짐(아침 9시 브리핑 45번 중 21번): 알림함 기록에 `seen`. 눌러야 닫히는 말풍선(`force_say` secs 없음)은 `seen: false` 로 남고 눌러서 닫으면(`bubble.note_ids`) true, 켜고 40초 뒤 `inbox_unread_tick` 이 하루 안 것을 다시 말함. 게임·회의 중 모아 둔 것도 번호를 같이 들고 있음(`game_missed`·`meet_missed` 는 이제 (글, 번호들)). **알림을 새로 만들 땐 `force_say(..., log=)` 로 — 그래야 안 사라짐.**
+- 다시 켜진 뒤 단축키가 통째로 안 먹음(꺼지는 중인 예전 펫이 몇 초 더 쥐고 있음, 12-31 23:34~1-1 17:34): 꺼질 때 맨 먼저 놓고, 못 잡은 건 3·7·20·60초 뒤 다시(`hotkeys.RETRY`).
+- 문제 보기: crash.log 는 최근 14일만(머리줄 날짜 기준, 켤 때마다 `[날짜] 켜짐` 줄), COM 신호(`code 0x8001…`)는 뺌. 단축키 실패 풀이 추가.
+- PC 만 해당(안드로이드엔 배경·단축키·게임 모드·자동 다시 켜기가 없음). 테스트 `test_wallpaper_host`·`test_gamemode`·`test_hotkeys`·`test_inbox`·`test_care`.
+
 ## 2027-01-01 · 켜기 빠르게 · 지금 쓰는 양 · 환경설정 요약 카드 (4탄 ④ + 5탄 ①②③ 일부·④ 일부)
 
 - 켜기: 캐릭터 폴더 180개의 meta.json·name.txt 356개를 켤 때마다 전부 열던 것 → `minibuddies/charindex.py` 가 `%APPDATA%\DesktopPet\chars_index.json` 한 파일로. 수정 시각·크기가 바뀐 폴더만 다시 읽음. 디스크가 식은 상태에서 재 보니 읽기만 28초 → 목록 파일은 0.02초(캐시가 데워진 상태). 깨지면 버리고 새로, 깨진 meta 는 기억 안 함. **meta.json 에 새 항목을 더해서 앱이 읽게 하려면 `charindex.EXTRA` 에 넣고 `VERSION` 을 올릴 것.**

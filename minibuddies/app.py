@@ -24,6 +24,7 @@ from minibuddies.catalog import (
     persona_of,
 )
 from minibuddies.controllers.activity import ActivityController
+from minibuddies.controllers.boots import BootsController
 from minibuddies.controllers.assistant import AssistantController
 from minibuddies.controllers.bridge import CommandBridge
 from minibuddies.controllers.care import CareController
@@ -38,6 +39,7 @@ from minibuddies.controllers.groups import GroupController
 from minibuddies.controllers.hotkeys import HotkeyController
 from minibuddies.controllers.palette import PaletteController
 from minibuddies.controllers.undo import UndoController
+from minibuddies.controllers.quickdo import QuickDoController
 from minibuddies.controllers.quiet import QuietController
 from minibuddies.controllers.teams import TeamsController
 from minibuddies.controllers.light import LightController
@@ -99,6 +101,8 @@ class App(
     QuietController,
     TeamsController,
     LightController,
+    BootsController,
+    QuickDoController,
 ):
     def _cfg_auto_restore(self):
         """settings.json 이 깨졌을 때: 깨진 건 .bad 로 두고 가장 최근 백업을 읽음. 없으면 {}"""
@@ -134,6 +138,7 @@ class App(
         except Exception:
             pass
         self.qapp.setQuitOnLastWindowClosed(False)
+        self.qapp.aboutToQuit.connect(lambda: self.hotkeys_unregister())   # 맨 먼저: 다시 켜질 때 새 펫이 단축키를 바로 잡게
         self.qapp.aboutToQuit.connect(lambda: self.close_player())
         self.qapp.aboutToQuit.connect(lambda: self.usage_stop())          # 펫을 끄면 Claude 사용량 위젯도 같이 끔
         QTimer.singleShot(1500, self.setup_tray)          # 작업표시줄 알림 영역 아이콘
@@ -151,6 +156,8 @@ class App(
         self.lock = QLocalServer()
         self.lock.listen(self.lock_name)
         self.lock.newConnection.connect(self.on_lock_conn)
+        if self.upd_boot_install():                     # 저번에 받아만 둔 새 버전: 펫이 나오기 전에 바꾸고 새로 켬
+            sys.exit(0)
         self.chars = {}
         if os.path.isdir(CHARS_DIR):
             from minibuddies.charindex import read_chars
@@ -236,6 +243,7 @@ class App(
             self.cfg = self._cfg_auto_restore()                # 깨졌으면 가장 최근 백업으로 (4탄 스스로 고치기)
         self.cfg_keys_at_start = len(self.cfg) if isinstance(self.cfg, dict) else 0   # 처음 깐 사람인지 볼 때 (기본값 채우기 전)
         self.used_before = os.path.exists(os.path.join(BASE, "ask.log"))             # 예전에 한 번이라도 켰으면 기록이 있음
+        self._safe(self.boots_start, "꺼짐 기록")
         self.plugins = PluginLibrary(os.path.join(BASE, "plugins"), _crash_write, self.content_root,
                                      installed_characters=custom)
         self.size = int(self.cfg.get("size", 100))
@@ -313,6 +321,7 @@ class App(
         self.upd_busy = False
         self.upd_restarting = False
         self.upd_msg = ""
+        self._safe(self.upd_ready_start, "받아 둔 업데이트")
         QTimer.singleShot(60000, self.update_tick)
         QTimer.singleShot(20000, lambda: self.cfg_backup("day"))   # 설정 하루 백업 (되돌리기용)
         QTimer.singleShot(8000, self.whatsnew_tick)
@@ -320,7 +329,10 @@ class App(
         self.friends_start()                                # 친구 기록(같이 있던 시간 등) 1분마다
         self.diary_start()                                  # 어제 일기 못 썼으면 씀 (23시 일기는 1분마다 확인)
         self.quiet_start()                                  # 말 많기·밤·회의 중 조용히 (4탄)
+        self._safe(self.brief_start, "브리핑")               # 앉으면 브리핑 카드 · 앉는 시각 배우기 (6탄)
         QTimer.singleShot(6000, self.care_startup)            # 설정 파일이 깨져서 백업으로 되돌렸으면 알려 줌
+        QTimer.singleShot(3500, self.hello_after)             # '껐다 켜'라고 시켜서 다시 켜졌으면 한마디 (6탄 ④)
+        QTimer.singleShot(40000, self.inbox_unread_tick)      # 지난번에 안 본 알림 다시 ('바뀐 것' 말풍선 25초가 끝난 뒤)
         QTimer.singleShot(45000, self._thumbs_warm)           # 환경설정 캐릭터 썸네일 미리 만들기          # 업데이트하고 처음 켜졌으면 '바뀐 것' 말풍선
         self.ut = QTimer(timeout=self.update_tick); self.ut.start(3 * 3600 * 1000)
         # 창작마당에서 받은 팩: 켜고 2분 뒤, 그 뒤로 3시간마다 새 판 확인 (설정에서 끌 수 있음)

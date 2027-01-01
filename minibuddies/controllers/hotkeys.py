@@ -23,6 +23,7 @@ NAMED = {"Space": 0x20, "Enter": 0x0D, "Tab": 0x09, "Esc": 0x1B, "Backspace": 0x
          "Home": 0x24, "End": 0x23, "PageUp": 0x21, "PageDown": 0x22, "Left": 0x25, "Up": 0x26, "Right": 0x27, "Down": 0x28,
          "`": 0xC0, "-": 0xBD, "=": 0xBB, "[": 0xDB, "]": 0xDD, "\\": 0xDC, ";": 0xBA, "'": 0xDE, ",": 0xBC, ".": 0xBE, "/": 0xBF}
 BASE_ID = 0x5720
+RETRY = (3, 7, 20, 60)        # 초 — 다시 켜질 때 꺼지는 중인 예전 펫이 단축키를 몇 초 더 쥐고 있어서
 
 
 def parse_key(s):
@@ -128,20 +129,10 @@ class HotkeyController:
             return
         if not hasattr(ctypes, "windll"):
             return
-        ids = {}
-        for n, (k, _name, _d) in enumerate(HOTKEYS):
-            s = self.hotkeys_cfg().get(k)
-            pk = parse_key(s)
-            if not pk:
-                continue
-            i = BASE_ID + n
-            if ctypes.windll.user32.RegisterHotKey(None, i, pk[0] | 0x4000, pk[1]):     # 0x4000 = 꾹 눌러도 한 번
-                ids[i] = k
-            else:
-                self.hotkey_failed.add(k)
-        self._hk_ids = ids
+        self._hk_gen = gen = getattr(self, "_hk_gen", 0) + 1        # 그 사이 설정에서 다시 등록하면 예전 되풀이는 그만
+        self._hotkeys_try([k for k, _name, _d in HOTKEYS])
         if self.hotkey_failed:
-            self.ask_log(f"hotkeys: 등록 실패 {sorted(self.hotkey_failed)}")
+            QTimer.singleShot(int(RETRY[0] * 1000), lambda: self._hotkeys_retry(gen, 0))
         if getattr(self, "_hk_filter", None) is None:
             app = self
 
@@ -158,6 +149,35 @@ class HotkeyController:
                     return False, 0
             self._hk_filter = F()
             QApplication.instance().installNativeEventFilter(self._hk_filter)
+
+    def _hotkeys_try(self, keys):
+        """keys 를 등록해 보고 hotkey_failed 를 맞춤"""
+        import ctypes
+        cfg, order = self.hotkeys_cfg(), [k for k, _n, _d in HOTKEYS]
+        for k in keys:
+            pk = parse_key(cfg.get(k))
+            if not pk:
+                continue
+            i = BASE_ID + order.index(k)
+            if ctypes.windll.user32.RegisterHotKey(None, i, pk[0] | 0x4000, pk[1]):     # 0x4000 = 꾹 눌러도 한 번
+                self._hk_ids[i] = k; self.hotkey_failed.discard(k)
+            else:
+                self.hotkey_failed.add(k)
+
+    def _hotkeys_retry(self, gen, n):
+        if gen != self._hk_gen or getattr(self, "hotkeys_paused", False) or not self.hotkey_failed:
+            return
+        was = set(self.hotkey_failed)
+        self._hotkeys_try(sorted(was))
+        got = was - self.hotkey_failed
+        if got:
+            self.ask_log(f"hotkeys: 조금 뒤 다시 잡음 {sorted(got)}")
+        if not self.hotkey_failed:
+            return
+        if n + 1 < len(RETRY):
+            QTimer.singleShot(int(RETRY[n + 1] * 1000), lambda: self._hotkeys_retry(gen, n + 1))
+        else:
+            self.ask_log(f"hotkeys: 등록 실패 {sorted(self.hotkey_failed)}")     # 끝까지 못 잡음 = 다른 프로그램이 쓰는 키
 
     def _hotkey_fire(self, k):
         if getattr(self, "hotkeys_paused", False):

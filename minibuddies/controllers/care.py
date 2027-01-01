@@ -30,12 +30,16 @@ HINTS = (
     (r"한도|rate limit|403", "GitHub 요청 한도에 걸렸어요 → 1시간쯤 뒤 알아서 다시 받아요"),
     (r"토큰|token", "업데이트 토큰 문제예요 → 환경설정 › 업데이트 › 접근 토큰 확인"),
     (r"창이 안 떠", "배경 창이 늦게 떴어요 → 대부분 알아서 다시 띄워요. 계속되면 다시 시작"),
+    (r"hotkeys: 등록 실패", "이 단축키는 다른 프로그램이 이미 써요 → 환경설정 › 단축키에서 다른 키로"),
     (r"시간 초과|timeout|timed out", "응답이 너무 늦었어요 → 인터넷 확인 뒤 다시"),
     (r"getaddrinfo|urlopen error|connection|네트워크", "인터넷 연결 문제예요"),
     (r"memory|메모리", "메모리가 모자라요 → 캐릭터 수를 줄이거나 다시 시작"),
 )
 TOKEN_IN_TEXT = re.compile(r"(github_pat_|ghp_|gho_|sk-ant-|sk-|pst-|AIza|Bearer\s+)[A-Za-z0-9_\-\.]{8,}")
 ERR = re.compile(r"(error|실패|fail|traceback|exception|못 |안 떠|거절|denied)", re.I)
+HARMLESS = re.compile(r"Windows fatal exception: code 0x8001", re.I)      # COM 이 안에서 처리하는 신호 (RPC_E_*) — 이름만 무섭고 꺼진 게 아님
+CRASH_DAYS = 14                                                            # crash.log 는 오래 쌓이니 이만큼만
+CRASH_HEAD = re.compile(r"^\[(\d{4}-\d\d-\d\d) \d\d:\d\d:\d\d\]")
 
 
 # 고칠 수 있는 문제 (기획안 4탄 ⑤): 풀이 패턴 → (고치기 키, 버튼 글자). auto = 프로그램이 이미 알아서 다시 하는 것
@@ -65,6 +69,9 @@ def hint_for(line):
     return ""
 
 
+HABITS = ("sits", "sit_last", "games", "brief_more", "brief_less")       # 생활 기록(언제 앉는지·무슨 게임)은 진단 묶음에 안 넣음
+
+
 def redact(obj):
     """설정에서 토큰·키·비밀번호처럼 보이는 값은 *** 로"""
     if isinstance(obj, dict):
@@ -85,13 +92,28 @@ def tail(path, n=400):
         return []
 
 
+def crash_recent(path, days=CRASH_DAYS):
+    """crash.log 에서 최근 며칠 것만. 날짜는 [2027-01-02 03:04:05] 머리줄에만 있어서 그 아래 줄들은 그 날짜로 침.
+    (예전엔 두 달 전 오류가 문제 보기에 계속 남아 있었음)"""
+    since = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
+    out, day = [], ""
+    for line in tail(path, 100000):
+        m = CRASH_HEAD.match(line)
+        if m:
+            day = m.group(1)
+        if day >= since:
+            out.append(line)
+    return out
+
+
 def problems(base=BASE, n=30):
     """최근 로그에서 문제 줄만 골라 [(파일, 줄, 풀이)] — 최근 것이 위로, 같은 줄은 한 번만"""
     out, seen = [], set()
     for name in ("ask.log", "wallpaper_host.log", "crash.log"):
-        for line in reversed(tail(os.path.join(base, name))):
+        path = os.path.join(base, name)
+        for line in reversed(crash_recent(path)[-4000:] if name == "crash.log" else tail(path)):
             s = line.strip()
-            if not s or not ERR.search(s):
+            if not s or not ERR.search(s) or HARMLESS.search(s):
                 continue
             key = re.sub(r"^\d\d:\d\d:\d\d\s*", "", s)[:120]
             if key in seen:
@@ -166,7 +188,7 @@ class CareController:
             return False
         self.ask_log(f"settings restored: {os.path.basename(path)}")
         from PyQt5.QtCore import QTimer
-        QTimer.singleShot(300, self.restart_self)        # 설정은 켤 때 읽는 게 많아서 다시 켜는 게 확실
+        QTimer.singleShot(300, lambda: self.restart_self("설정 되돌리기"))        # 설정은 켤 때 읽는 게 많아서 다시 켜는 게 확실
         return True
 
     # ── 스스로 고치기 (4탄) ─────────────────────
@@ -276,7 +298,7 @@ class CareController:
             pass
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("info.json", json.dumps(info, ensure_ascii=False, indent=1))
-            z.writestr("settings_가림.json", json.dumps(redact(self.cfg), ensure_ascii=False, indent=1))
+            z.writestr("settings_가림.json", json.dumps(redact({k: v for k, v in self.cfg.items() if k not in HABITS}), ensure_ascii=False, indent=1))
             for name in ("ask.log", "wallpaper_host.log", "crash.log", "crash.log.old"):
                 lines = tail(os.path.join(BASE, name), 3000)
                 if lines:

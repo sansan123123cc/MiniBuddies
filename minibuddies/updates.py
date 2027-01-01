@@ -228,6 +228,10 @@ def upd_bulk(remote, need, stage, token, progress=None):
 
 def upd_apply(remote, progress=None):
     """바뀐 파일만 받아서 교체. 받기를 전부 끝낸 뒤에 한꺼번에 바꿔서, 중간에 끊겨도 펫이 망가지지 않음"""
+    return upd_swap(remote, upd_fetch(remote, progress))
+
+def upd_fetch(remote, progress=None):
+    """바뀐 파일을 받아만 둠(_update_tmp) — 지금 도는 펫은 그대로. 돌려주는 값: 바꿀 파일 목록"""
     from concurrent.futures import ThreadPoolExecutor
     token = upd_load("update.json").get("token")
     files = remote.get("files", {})
@@ -295,10 +299,28 @@ def upd_apply(remote, progress=None):
             print("update bulk fallback:", e)
     with ThreadPoolExecutor(4) as ex:
         list(ex.map(fetch, need))
+    return need
+
+def _upd_replace(src, dst):
+    """파일 하나 바꾸기 — 백신 등이 잠깐 잡고 있으면 조금 기다렸다 다시"""
+    for wait in (0.2, 0.8, 2.0, None):
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            if wait is None:
+                raise
+            time.sleep(wait)
+
+def upd_swap(remote, need):
+    """받아 둔 파일로 한꺼번에 바꿈 (바꾼 뒤엔 꼭 다시 켤 것)"""
+    upd_ready_clear()                                  # 표식부터 지움: 바꾸다 멈춰도 켤 때마다 되풀이하지 않게
+    files = remote.get("files", {})
+    sel = upd_selected(files)
+    stage = upd_path("_update_tmp")
     for rel in need:                                   # 다 받았으면 한꺼번에 교체
         dst = upd_path(rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        os.replace(os.path.join(stage, rel), dst)
+        _upd_replace(os.path.join(stage, rel), dst)
     old = upd_load("manifest.json").get("files", {})
     for rel in old:                                    # 새 버전에서 빠진 파일 정리
         if rel not in files and rel not in UPD_KEEP and not rel.startswith(".."):
@@ -320,3 +342,46 @@ def upd_apply(remote, progress=None):
         json.dump(remote, f, ensure_ascii=False, indent=0)
     os.replace(tmp, upd_path("manifest.json"))
     return len(need)
+
+
+# ── 받아만 두기: 새 버전을 _update_tmp 에 받아 놓고, 펫이 꺼졌다 켜져도 되는 때(자리 비움·다음에 켤 때)에 바꿈 ──
+UPD_READY = "_update_ready.json"        # {"remote": 새 manifest, "need": [바꿀 파일], "since": 처음 받아 둔 시각, "asked": 물어봤는지}
+
+def upd_ready_clear():
+    try:
+        os.remove(upd_path(UPD_READY))
+    except OSError:
+        pass
+
+def upd_ready_save(remote, need, since=None, asked=False):
+    d = {"remote": remote, "need": list(need), "since": since or time.time(), "asked": bool(asked)}
+    tmp = upd_path(UPD_READY + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False)
+    os.replace(tmp, upd_path(UPD_READY))
+    return d
+
+def upd_ready_load(check=True):
+    """받아 둔 새 버전. check 면 파일이 온전한지(해시)까지 보고, 못 쓰면 표식을 지우고 None"""
+    d = upd_load(UPD_READY)
+    if not d:
+        return None
+    try:
+        remote, need = d["remote"], d["need"]
+        files = remote["files"]
+        new, now = int(remote.get("build", 0)), int(upd_load("manifest.json").get("build", 0))
+        ok = (new > now or (new == now and bool(need))) and all(r in files for r in need)     # 이미 바꾼 것·더 옛날 것은 버림
+        if ok and check:
+            stage = upd_path("_update_tmp")
+            ok = all(upd_sha(os.path.join(stage, r)) == files[r] for r in need)
+    except Exception:
+        ok = False
+    if not ok:
+        upd_ready_clear()
+        return None
+    return d
+
+def upd_drops_code(remote):
+    """새 버전에서 빠지는 파이썬 파일이 있는지 (있으면 바꾼 뒤 다시 켜야 함)"""
+    new = remote.get("files", {})
+    return any(r.endswith(".py") and r not in new for r in upd_load("manifest.json").get("files", {}))

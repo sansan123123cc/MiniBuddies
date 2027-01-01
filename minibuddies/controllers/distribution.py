@@ -5,6 +5,7 @@ import random
 import threading
 from PyQt5.QtCore import QTimer
 from PyQt5.QtWidgets import QMessageBox
+from minibuddies.controllers.updatewait import UpdateWaitController
 from minibuddies.ui.picker import CharPicker
 from minibuddies.updates import (
     upd_all_chars,
@@ -19,13 +20,18 @@ from minibuddies.updates import (
 )
 
 
-class DistributionController:
+class DistributionController(UpdateWaitController):
     # ── 자동 업데이트 ─────────────────────────────
     def update_tick(self):
         if not os.path.exists(upd_path("update.json")):   # 설치 프로그램으로 깐 펫만 (원본·개발용 폴더는 조용히)
             return
+        if self.game_busy() and self.idle_seconds() < 1800:    # 게임하는 동안엔 확인·받기도 쉼 (파일 2만 개를 견줘 보느라 디스크를 씀)
+            if not getattr(self, "_upd_later", False):
+                self._upd_later = True
+                QTimer.singleShot(20 * 60 * 1000, lambda: (setattr(self, "_upd_later", False), self.update_tick()))
+            return
         if upd_load("update.json").get("auto", True):
-            self.check_update(quiet=True)
+            self.check_update(quiet=True, hold=self.upd_hold_on())     # 받아만 두고, 켜는 건 자리 비웠을 때 (updatewait)
 
     def restart_with_update(self, tries=0):
         """메뉴 '다시 시작': 새 버전이 있으면 받고 켜고, 없으면(못 봐도) 바로 다시 켜기"""
@@ -39,7 +45,7 @@ class DistributionController:
             if tries < 30:
                 QTimer.singleShot(1000, lambda: self.restart_with_update(tries + 1))
             else:
-                self.restart_self()
+                self.restart_self("직접")
             return
         if self.buddies:
             self.force_say(self.buddies[0], "새 버전 있는지 보고 다시 켤게~", 4)
@@ -51,12 +57,12 @@ class DistributionController:
                 return
             state["done"] = True
             if not self.upd_restarting:                       # 새 버전이 있으면 check_update 가 받고 다시 켬
-                self.restart_self()
+                self.upd_install("다시 시작") or self.restart_self("직접")      # 확인을 못 했어도 받아 둔 게 있으면 그걸로
 
         def too_slow():                                       # 확인이 10초 넘게 안 끝나면(인터넷 느림) 기다리지 않고 켬
             if not state["done"] and not self.upd_restarting:
                 state["done"] = True
-                self.restart_self()
+                self.restart_self("직접")
         self.check_update(quiet=True, done_cb=done)
         QTimer.singleShot(10000, too_slow)
 
@@ -109,7 +115,7 @@ class DistributionController:
                 n = upd_apply(remote, progress=progress)
                 self.upd_msg = "캐릭터 고르기 완료 (받은 파일 %d개)" % n
                 self.ask_log("chars: " + self.upd_msg)
-                self.uiq.put(lambda: (w.set_stage("restart", "파일 %d개를 받았어요" % n), QTimer.singleShot(1500, self.restart_self)))
+                self.uiq.put(lambda: (w.set_stage("restart", "파일 %d개를 받았어요" % n), QTimer.singleShot(1500, lambda: self.restart_self("캐릭터 고르기"))))
             except Exception as e:
                 self.upd_msg = "캐릭터 받기 실패: %s" % e
                 self.ask_log("chars error: %s" % e)
@@ -131,11 +137,11 @@ class DistributionController:
 
         def go():
             self.upd_retry_on = False
-            self.check_update(quiet=True)
+            self.check_update(quiet=True, hold=self.upd_hold_on())
         self.uiq.put(lambda: QTimer.singleShot(ms, go))
 
-    def check_update(self, quiet=False, done_cb=None):
-        """백그라운드에서 확인 → 새 버전이면 받아서 교체 → 펫 다시 켜기"""
+    def check_update(self, quiet=False, done_cb=None, hold=False):
+        """백그라운드에서 확인 → 새 버전이면 받아서 교체 → 펫 다시 켜기 (hold 면 말없이 받아만 둠)"""
         if self.upd_busy:
             return
         self.upd_busy = True
@@ -168,6 +174,8 @@ class DistributionController:
             ok = False
             try:
                 remote, msg = upd_check()
+                if remote and hold:
+                    msg = self.upd_hold(remote); remote = None
                 if remote:
                     ver = remote.get("version", remote.get("build"))
                     say(("빠진 캐릭터 파일 받는 중이야~" if msg.startswith("빠진") else "새 버전이 나왔어! 받는 중이야~ (v%s)" % ver))
@@ -185,7 +193,7 @@ class DistributionController:
                 self.ask_log("update: " + msg)
                 if ok:
                     say(msg + " 잠깐 다시 켜질게~")
-                    self.uiq.put(lambda: QTimer.singleShot(2500, self.restart_self))
+                    self.uiq.put(lambda: QTimer.singleShot(2500, lambda: self.restart_self("업데이트")))
                 elif not quiet:
                     say(msg)
                 elif "토큰" in msg and not getattr(self, "upd_warned", False):   # 토큰 문제는 한 번만 알려 줌
@@ -195,7 +203,8 @@ class DistributionController:
                 self.upd_restarting = False
                 self.upd_msg = f"업데이트 실패: {e}"
                 self.upd_retry_later(str(e))
-                ui(lambda m=str(e): win().set_stage("fail", m + " — 다음에 하면 받던 데서 이어 받아요"))
+                if not hold:
+                    ui(lambda m=str(e): win().set_stage("fail", m + " — 다음에 하면 받던 데서 이어 받아요"))
                 self.ask_log("update error: %s" % e)
                 if not quiet:
                     say(self.upd_msg)

@@ -22,9 +22,10 @@ from minibuddies.ui.window_order import native_dialog_open, owner_depth
 
 
 class WindowController:
-    def restart_self(self):
-        """새 파일로 펫 다시 켜기 (자리 잡고 있던 '한 번만 켜기' 잠금을 먼저 풀어 줌)"""
+    def restart_self(self, why=""):
+        """새 파일로 펫 다시 켜기 (자리 잡고 있던 '한 번만 켜기' 잠금을 먼저 풀어 줌). why: '왜 꺼졌어?' 에 대답할 까닭"""
         import subprocess
+        self.boot_why(why if isinstance(why, str) else "")
         try:
             self.lock.close()
         except Exception:
@@ -41,6 +42,7 @@ class WindowController:
                                     close_fds=True)
         except Exception as e:
             self.ask_log("restart error: %s" % e)
+            self.boot_undo()
             self.relisten()
             return
         self.ask_log("restart: 새 프로그램 켜는 중")
@@ -85,6 +87,7 @@ class WindowController:
             if not dead:
                 try: proc.kill()
                 except Exception: pass
+            self.boot_undo()
             self.relisten()
             return
         QTimer.singleShot(500, lambda: self._restart_wait(proc, waited + 1))

@@ -88,7 +88,8 @@ class ToastStack(QWidget):
 
     def place(self):
         self.adjustSize()
-        g = QApplication.primaryScreen().availableGeometry()
+        side = self.app.side_screen() if hasattr(self.app, "side_screen") else None      # 게임 중이면 게임이 안 덮은 화면에
+        g = (side or QApplication.primaryScreen()).availableGeometry()
         self.move(g.right() - self.width() - 16, g.bottom() - self.height() - 10)
 
 

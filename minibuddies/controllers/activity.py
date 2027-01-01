@@ -33,6 +33,9 @@ from minibuddies.features.rest import _rest_on
 from minibuddies.runtime import _crash_write
 
 
+_LII = None
+
+
 class ActivityController:
     # ── 호감도 ─────────────────────────────
     def aff(self, c):
@@ -94,11 +97,14 @@ class ActivityController:
     # ── 자리 비움 마중: 한동안 입력이 없으면 졸다가, 돌아오면 달려와서 '어서 와~!' ─────────────────────────────
     @staticmethod
     def idle_seconds():
+        global _LII
         try:
             import ctypes
-            class LII(ctypes.Structure):
-                _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
-            li = LII(); li.cbSize = ctypes.sizeof(LII)
+            if _LII is None:                                  # 1초마다 부르니까 틀은 한 번만 만듦
+                class LII(ctypes.Structure):
+                    _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+                _LII = LII
+            li = _LII(); li.cbSize = ctypes.sizeof(_LII)
             if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(li)):
                 return 0.0
             return ((ctypes.windll.kernel32.GetTickCount() - li.dwTime) & 0xFFFFFFFF) / 1000.0
@@ -106,7 +112,7 @@ class ActivityController:
             return 0.0
 
     def idle_tick(self):
-        if not self.cfg.get("idle_welcome", True) or not self.buddies:
+        if not self.cfg.get("idle_welcome", True) or not self.buddies or getattr(self, "game_side", None):
             self._away = False
             return
         idle = self.idle_seconds()
@@ -137,6 +143,8 @@ class ActivityController:
         if self.group or self.scene:
             return
         long_ = away >= 30 * 60
+        if (self.cfg.get("brief_card") or {}).get("st") == "ready" and not self.brief_hold():
+            return                                            # 찾아 둔 브리핑 카드가 '어서 와요'를 대신함 (briefing.brief_deliver)
         pos = QCursor.pos()
         live = [b for b in self.buddies if b.surface and b.drag is None]
         if not live:
@@ -163,7 +171,7 @@ class ActivityController:
 
     # ── 커서 놀이 ─────────────────────────────
     def cursor_tick(self):
-        if not self.cfg.get("cursor_play", True) or self.group or self.scene or QApplication.mouseButtons():
+        if not self.cfg.get("cursor_play", True) or self.group or self.scene or getattr(self, "game_side", None) or QApplication.mouseButtons():
             return
         now = time.time()
         pos = QCursor.pos()
@@ -211,7 +219,7 @@ class ActivityController:
 
     # ── 매분 확인: 기념일 · 예약 알림 · 컴퓨터 상태 ─────────────────────────────
     def say_line(self, b, lines, secs=6):
-        if b in self.buddies:
+        if b in self.buddies and not self.game_busy():        # 게임하는 동안 이런 말은 안 하고 안 모음 (중요한 것만 force_say 로 모음)
             self.force_say(b, random.choice(lines) if isinstance(lines, (list, tuple)) else lines, secs)
 
     def minute_tick(self):
@@ -220,6 +228,10 @@ class ActivityController:
             self.usage_tick()
         except Exception as ex:
             _crash_write(f"\nusage_tick: {ex}\n")
+        try:
+            self.upd_ready_tick()                             # 받아 둔 업데이트: 자리 비웠으면 바꾸고 다시 켜기
+        except Exception as ex:
+            self.ask_log(f"upd ready: {type(ex).__name__} {ex}")
         live = [b for b in self.buddies if b.surface and b.state not in self.BUSY]
         # 1) 예약 알림
         due, keep = [], []
@@ -230,6 +242,10 @@ class ActivityController:
             for r in due:
                 self.fire_reminder(r)
         if not self.buddies:
+            return
+        if self.game_busy():                                  # 게임하는 동안엔 기념일·수다·컴퓨터 상태 쉼 — 끝나고 나서
+            if self.brief_due(now):
+                self.start_briefing()
             return
         # 2) 기념일 (하루 한 번 크게 + 가끔 대사)
         md = now.strftime("%m-%d")
@@ -357,8 +373,12 @@ class ActivityController:
 
     def fire_reminder(self, r):
         cand = self.find_buddies(r.get("who")) if r.get("who") else []
-        b = (cand or [x for x in self.buddies if x.surface] or self.buddies or [None])[0]
+        seen = [x for x in self.buddies if x.isVisible()]     # 게임 모니터에 숨어 있는 친구 말고
+        b = (cand or [x for x in seen if x.surface] or seen or self.buddies or [None])[0]
         if b is None:
+            return
+        if self.game_on:                                      # 숨어 있는 동안엔 모아 두기만
+            self.force_say(b, f"[알림] {r.get('text', '')}", log="remind")
             return
         self.ground(b)
         b.vx = 0; b.set("wave", 120)
@@ -385,6 +405,8 @@ class ActivityController:
 
     def alarm(self, key):
         """특별 이벤트 알림: 화면에 있는 아이들이 각자 말투로 차례차례"""
+        if self.game_busy():                                  # 게임하는 동안엔 안 함 (숨은 펫이 게임 위로 나오지 않게)
+            return
         if self.group:
             self.group_break()
         if self.scene:

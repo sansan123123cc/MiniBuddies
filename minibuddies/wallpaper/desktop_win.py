@@ -201,6 +201,85 @@ def fullscreen_app():
     return mons, int(hwnd)
 
 
+def still_full(hwnd):
+    """아까 전체화면이던 창이 아직 그대로인지 — 살아 있고, 제목 표시줄이 안 생겼고, 내려가 있거나(최소화) 모니터를 덮고 있으면 True.
+    True 면 사용자가 잠깐 다른 창을 본 것, False 면 게임을 끄거나 전체화면을 끝낸 것"""
+    try:
+        if not WIN or not hwnd or not user32.IsWindow(hwnd):
+            return False
+        user32.GetWindowLongW.restype = ctypes.c_long
+        if user32.GetWindowLongW(hwnd, -16) & 0x00C00000 == 0x00C00000:     # WS_CAPTION: 보통 창으로 돌아옴
+            return False
+        if user32.IsIconic(hwnd):
+            return True
+        if not user32.IsWindowVisible(hwnd):
+            return False
+        r = RECT(); user32.GetWindowRect(hwnd, ctypes.byref(r))
+        return any(r.left <= l and r.top <= t and r.right >= rr and r.bottom >= b for l, t, rr, b in (m["rect"] for m in monitors()))
+    except Exception:
+        return False
+
+
+def title_of(hwnd):
+    """그 창의 제목 (게임은 보통 게임 이름)"""
+    if not WIN or not hwnd:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(200)
+        user32.GetWindowTextW(hwnd, buf, 200)
+        return buf.value.strip()
+    except Exception:
+        return ""
+
+
+def usage_window():
+    """따로 도는 사용량 창 (hwnd, 놓인 모니터 이름) — 안 떠 있거나 숨어 있으면 (0, '')"""
+    if not WIN:
+        return 0, ""
+    try:
+        h = user32.FindWindowW(None, "사용량")
+        if not h or not user32.IsWindowVisible(h) or not exe_of(h).lower().startswith("python"):
+            return 0, ""
+        r = RECT(); user32.GetWindowRect(h, ctypes.byref(r))
+        cx, cy = (r.left + r.right) // 2, (r.top + r.bottom) // 2
+        return int(h), next((m["name"] for m in monitors() if m["rect"][0] <= cx < m["rect"][2] and m["rect"][1] <= cy < m["rect"][3]), "")
+    except Exception:
+        return 0, ""
+
+
+def show_window(hwnd, on):
+    """다른 프로그램 창 숨기기·되살리기 (포커스는 안 뺏음)"""
+    try:
+        if WIN and hwnd and user32.IsWindow(hwnd):
+            user32.ShowWindow(hwnd, 8 if on else 0)                         # SW_SHOWNA / SW_HIDE
+    except Exception:
+        pass
+
+
+def exe_of(hwnd):
+    """그 창 프로그램의 파일 이름 ('game.exe') — 모르면 빈 글자"""
+    if not WIN or not hwnd:
+        return ""
+    try:
+        pid = wintypes.DWORD(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        k = ctypes.WinDLL("kernel32")                                   # 따로 연 것 (다른 데서 쓰는 windll 설정을 안 건드리게)
+        k.OpenProcess.restype = wintypes.HANDLE
+        k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        h = k.OpenProcess(0x1000, False, pid.value)                     # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return ""
+        try:
+            buf = ctypes.create_unicode_buffer(1024); n = wintypes.DWORD(1024)
+            return os.path.basename(buf.value) if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)) else ""
+        finally:
+            k.CloseHandle(h)
+    except Exception:
+        return ""
+
+
 def covered_monitors():
     """최대화된 창이 꽉 채우고 있는 모니터 이름들 (그 모니터 배경은 안 보이니 멈춰도 됨). 최소화·숨김·다른 가상 데스크톱 창은 뺌"""
     if not WIN:

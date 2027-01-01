@@ -73,6 +73,9 @@ class WhatsNewController:
         seen = self.cfg.get("seen_version")
         if seen == now:
             return
+        if self.idle_seconds() > 90 or getattr(self, "brief_card_open", lambda: False)():      # 자리 비운 사이에 업데이트됨 → 돌아오면 (브리핑 카드가 떠 있으면 그다음에)
+            QTimer.singleShot(20000, self.whatsnew_tick)
+            return
         old_user = getattr(self, "used_before", False) or getattr(self, "cfg_keys_at_start", len(self.cfg)) >= 6   # 예전에 켠 기록이 있거나 설정이 쌓였으면 원래 쓰던 사람
         self.cfg["seen_version"] = now
         if not self.cfg.get("tour_done"):

@@ -136,6 +136,11 @@ class Palette(QWidget):
             ms = [i for i in self.items if match(i, q)]
             ms.sort(key=lambda i: (0 if i["label"].lower().startswith(q.lower()) else 1, ["할 일", "친구", "설정", "배경화면"].index(i["group"])))
             rows += [(i["group"], i) for i in ms[:40]]
+            try:                                          # 시키는 말이면 맨 위에 '바로' (6탄 ④: 껐다 켜, 램 뭐가 먹어…)
+                acts = [x for x in self.app.quick_match(q) if x["sure"]][:2]
+            except Exception:
+                acts = []
+            rows = [("바로", {"group": "바로", "label": f"{x['ic']} {x['name']}", "path": x["sub"], "run": lambda x=x: self.app.quick_run(x, self.app.brief_pet())}) for x in acts] + rows
         self.lst.clear(); self.rows = []
         g = None
         for grp, i in rows:
@@ -192,8 +197,9 @@ class Palette(QWidget):
                 a.ask_send(b, q)
             return
         i = self.rows[idx]
-        rec = [self.key(i)] + [k for k in (a.cfg.get("palette_recent") or []) if k != self.key(i)]
-        a.cfg["palette_recent"] = rec[:3]; a.save_cfg()
+        if i["group"] != "바로":
+            rec = [self.key(i)] + [k for k in (a.cfg.get("palette_recent") or []) if k != self.key(i)]
+            a.cfg["palette_recent"] = rec[:3]; a.save_cfg()
         a.ask_log(f"palette: run {i['group']} {i['label']}")
         fn = i["run"]
         self.hide()

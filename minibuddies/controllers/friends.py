@@ -57,9 +57,14 @@ class FriendsController:
 
     def friends_minute(self):
         d = self.dstat()
-        if getattr(self, "game_on", False):
+        if getattr(self, "boots_alive", None):
+            self.boots_alive()
+        if (getattr(self, "game_on", False) or getattr(self, "game_side", None)) \
+                and not getattr(self, "game_lock", False) and self.idle_seconds() < 1800:     # 켜 둔 채 자리를 비운 시간은 게임으로 안 셈
             d["game_min"] = d.get("game_min", 0) + 1
-        else:
+        if getattr(self, "games_minute", None):
+            self.games_minute()
+        if not getattr(self, "game_on", False):
             here = {b.char for b in self.buddies if b.state not in ("balloon", "dig")}
             if here:
                 d["min"] = d.get("min", 0) + 1

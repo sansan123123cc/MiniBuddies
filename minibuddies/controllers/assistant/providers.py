@@ -8,6 +8,12 @@ import shutil
 def claude_err_msg(err, what="대답"):
     """Claude Code 가 돌려준 에러를 사람 말로 (영어 에러 그대로 말풍선에 띄우지 않게)"""
     low = (err or "").lower()
+    import datetime
+    from minibuddies.controllers.assistant import briefdata as bd
+    now = datetime.datetime.now(); lim = bd.limit_of(err, now)
+    if lim:                                              # "You've hit your weekly limit · resets Dec 12, 3pm"
+        t, w = lim
+        return f"Claude {w + ' ' if w else ''}한도를 다 썼어요… " + (f"{bd.when_day(t, now)} {bd.hour_text(t)}에 풀려요!" if t else "조금 뒤에 다시 해 주세요!")
     if any(k in low for k in ("authenticat", "login", "log in", "401", "oauth", "token")) or "credit" in low:
         return ("Claude 로그인이 끊겼어요! PowerShell 에서  claude auth login  을 한 번 실행해서 다시 로그인한 뒤, "
                 "펫을 다시 시작해 주세요.")

@@ -16,6 +16,9 @@ HEAD = 22
 # 기본값을 cfg 로 못 구하는 것 (앱 속성에서 읽는 설정) · 상태라서 '바꾼 것'이 아닌 것
 DEF_OVERRIDE = {"on_top": True, "climb": True, "move_fps": 1, "size": 100}
 NOT_SETTING = {"game_mode", "focus", "sleep_mode", "rest_mode"}
+# 저장하는 값이 영어인 것 → 보이는 말
+CHOICE_TEXT = {"game_scope": {"one": "게임하는 모니터만", "all": "전부"}, "brief_when": {"auto": "앉는 시간에 맞춰", "fix": "정한 시각"},
+               "upd_when": {"away": "자리 비웠을 때", "now": "받자마자"}}
 # '▾ 자세히'에 접을 줄 (줄 이름이나 체크 글자의 시작)
 FOLD = {"화면": ("합동 장면 흔들림", "화면 그리기", "항상 위에 두기", "다른 창·전체화면 위에도")}
 
@@ -53,6 +56,8 @@ def changed_settings(app):
             if key == "chat":
                 from minibuddies.controllers.quiet import CHAT_NAMES
                 cur, dflt = CHAT_NAMES[int(cur)], CHAT_NAMES[int(dflt)]
+            elif key in CHOICE_TEXT:
+                cur, dflt = CHOICE_TEXT[key].get(cur, cur), CHOICE_TEXT[key].get(dflt, dflt)
             out.append((tab or "", name, cur, dflt))
     return out
 

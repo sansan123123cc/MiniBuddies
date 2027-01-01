@@ -138,17 +138,23 @@ class CommandBridge:
         ids = [c for c in self.chars if c.lower() == w or w in names(c) or any(w in n for n in names(c))]
         return [b for b in self.buddies if b.char in ids]
 
-    def force_say(self, b, text, secs=None, raw=False, log=None):
+    def force_say(self, b, text, secs=None, raw=False, log=None, ids=None):
         """Claude 가 띄우는 말풍선: secs 가 없으면 사용자가 클릭해서 닫을 때까지 유지.
-        log = 'claude'|'remind'|'brief'|'update' 면 알림함에도 남김"""
+        log = 'claude'|'remind'|'brief'|'update' 면 알림함에도 남김.
+        ids = 이 말풍선이 전하는 알림함 번호들 — 눌러서 닫으면 본 것으로 (안 눌렀는데 펫이 꺼지면 다음에 켤 때 다시 말함)"""
+        ids = list(ids or [])
         if log and getattr(self, "inbox_add", None):
             try:
-                self.inbox_add(log, b, text)
+                nid = self.inbox_add(log, b, text, seen=bool(secs))
+                if nid and not secs:
+                    ids.append(nid)
             except Exception:
                 pass
-        if getattr(self, "game_keep", None) and self.game_keep(text):     # 게임 모드: 모아 뒀다가 끝날 때 알려 줌
+        if getattr(self, "game_keep", None) and self.game_keep(text, ids, log):     # 게임 모드: 모아 뒀다가 끝날 때 알려 줌
             return
-        if getattr(self, "meet_keep", None) and self.meet_keep(text, log):   # 회의 중: 예약 알림·브리핑은 끝나면 한 번에
+        if getattr(self, "game_side", None) and not b.isVisible():       # 게임 모니터에 숨어 있는 친구 대신 옆 모니터의 친구가
+            b = next((x for x in self.buddies if x.isVisible()), b)
+        if getattr(self, "meet_keep", None) and self.meet_keep(text, log, ids):   # 회의 중: 예약 알림·브리핑은 끝나면 한 번에
             return
         if not raw and f"{b.char}@{self.outfit.get(b.char)}" == "dorothy@doro":
             text = doro_only(text)          # 도로롱은 대답도 도로롱 소리만
@@ -160,6 +166,8 @@ class CommandBridge:
             b.say_lock = t
         else:
             b.say(str(text)[:300], 10 ** 9, force=True, sticky=True)
+            if b.bubble is not None:
+                b.bubble.note_ids = ids
         self.claude_log = (getattr(self, "claude_log", []) + [f"{self.chars[b.char]['label']}: {text}"])[-20:]
 
     def handle_cmd(self, d):

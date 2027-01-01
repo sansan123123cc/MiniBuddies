@@ -89,7 +89,13 @@ def _brief(self):
     if not self.brief_on.isChecked():
         return "꺼져 있어요"
     k = [x.text().strip() for x in self.brief_keys if x.text().strip()]
-    return f"매일 {self.brief_time.text().strip() or '09:00'} · " + (", ".join(k[:3]) if k else "관심사를 아직 안 적었어요")
+    when = "앉는 시간에 맞춰" if self.when_grp.checkedId() == 0 else f"매일 {self.brief_time.text().strip() or '09:00'}"
+    return when + " · " + (", ".join(k[:3]) if k else "관심사를 아직 안 적었어요")
+
+
+def _games(self):
+    on = [nm.text() for nm, _t, cb in self.games_rows.values() if cb.isChecked()]
+    return ("안 한 날 알려 줘요: " + ", ".join(on[:3])) if on else "알려 줄 게임이 없어요" if self.games_rows else "전체화면 게임을 하면 생겨요"
 
 
 def _idle(self):
@@ -105,10 +111,11 @@ CARDS = {
               [("cp_cb", True), ("sy_cb", True)], (), False),
     "자리 비움 마중": ("👋", None, _idle, [("idle_min", 5)], (), False),
     "알림 시각": ("⏰", None, _alarm, [], (), False),
+    "매일 하는 게임": ("🎮", None, _games, [], (), False),
     "노래 목록": ("🎵", None, _music, [("music_player", "hidden"), ("music_min", 60)], (), False),
     "캐릭터에게 물어보기": ("💬", None, _ask,
                    [("gemini_key", ""), ("ask_ctl", True), ("ask_web", False), ("ask_screen", "auto"), ("ask_room", "one"),
-                    ("ask_where", "app"), ("ask_send", True)],
+                    ("ask_where", "app"), ("ask_send", True), ("quick_do", True)],
                    ("Claude Code:", "Claude 연결 가이드", "딸깍! ChatGPT", "대화 기록 보기", "캐릭터들과 나눈"), False),
     "작업 권한": ("🔐", "작업 권한", lambda s: _short(s.ask_power.currentText()), [("ask_power", "none")], (), True),
     "캐릭터끼리 수다": ("👭", "캐릭터끼리 수다", lambda s: f"{s.ai_chat_gap.value()}분마다 · 하루 {s.ai_chat_max.value()}번까지" if s.ai_chat.isChecked() else "꺼져 있어요",

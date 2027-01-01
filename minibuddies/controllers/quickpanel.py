@@ -74,6 +74,8 @@ class QuickPanel(QWidget):
             b = QPushButton(n); b.setObjectName("seg"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _c, i=i: self.set_chat(i)); cr.addWidget(b, 1); self.chat.append(b)
         v.addLayout(cr)
+        # 받아 둔 업데이트 · Claude 한도 (있을 때만, 6탄 ⑤)
+        self.notes = QVBoxLayout(); self.notes.setSpacing(6); v.addLayout(self.notes)
         # 집중 진행
         self.fbox = QFrame(); self.fbox.setObjectName("box")
         fl = QVBoxLayout(self.fbox); fl.setContentsMargins(12, 8, 12, 10); fl.setSpacing(6)
@@ -131,12 +133,14 @@ class QuickPanel(QWidget):
                 pass
         if getattr(a, "game_on", False):
             st = "게임 모드 · 숨어 있어요"
+        elif getattr(a, "game_side", None):
+            st = a.game_side_text()
         elif a.focus_phase:
             st = a.focus_label()
         else:
             st = f"{len(live)}명 놀고 있어요" if live else "다 들어가 있어요"
         qn = getattr(a, "quiet_now", None)
-        if qn and not getattr(a, "game_on", False):
+        if qn and not getattr(a, "game_on", False) and not getattr(a, "game_side", None):
             st += " · 🌙 조용히" + (" (회의 중)" if qn == "meet" else " (밤)")
         self.status.setText(st)
         on = {"game": bool(getattr(a, "game_on", False)), "focus": bool(a.focus_phase),
@@ -144,6 +148,7 @@ class QuickPanel(QWidget):
         for k, b in self.tg.items():
             b.setChecked(on[k])
         self.tg["wall"].setEnabled(bool(a.wcfg().get("on")))
+        self.refresh_notes()
         self.fbox.setVisible(bool(a.focus_phase))
         if a.focus_phase:
             total, left, frac = a.focus_progress()
@@ -176,6 +181,30 @@ class QuickPanel(QWidget):
             b.setChecked(i == lv)
         self.refresh_light()
         self.adjustSize()
+
+    def refresh_notes(self):
+        """받아 둔 업데이트·Claude 한도 줄 — 있을 때만"""
+        a = self.app; rows = []
+        lim = a.limit_row() if hasattr(a, "limit_row") else None
+        if lim:
+            rows.append(lim)
+        if getattr(a, "upd_ready", None):
+            rows.append(("⬆", "업데이트 받아 둠", "자리 비우면 켤게요 · 그때까진 그대로", "지금 켜기", lambda: (self.close(), a.upd_install("빠른 패널"))))
+        key = [r[:4] for r in rows]
+        if key == getattr(self, "_notes_key", []):
+            return
+        self._notes_key = key
+        while self.notes.count():
+            w = self.notes.takeAt(0).widget()
+            if w:
+                w.hide(); w.deleteLater()
+        for ic, title, sub, btn, fn in rows:
+            bx = QFrame(); bx.setObjectName("box"); h = QHBoxLayout(bx); h.setContentsMargins(12, 7, 10, 7); h.setSpacing(8)
+            i = QLabel(ic); i.setStyleSheet("font-size:12pt;"); h.addWidget(i)
+            t = QLabel(f"<b>{_esc(title)}</b><br><span style='color:#a0708a;font-size:8.5pt'>{_esc(sub)}</span>"); t.setWordWrap(True); h.addWidget(t, 1)
+            if btn:
+                b = QPushButton(btn); b.setStyleSheet("padding:4px 10px;font-size:9pt;"); b.clicked.connect(lambda _c, fn=fn: fn()); h.addWidget(b)
+            self.notes.addWidget(bx)
 
     def refresh_light(self):
         a = self.app

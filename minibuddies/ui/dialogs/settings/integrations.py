@@ -35,6 +35,9 @@ class IntegrationTabs:
         self.ask_dbl = QCheckBox("캐릭터를 따닥(더블클릭)하면 물어보기")
         self.ask_dbl.setChecked(self.app.cfg.get("ask_dbl", True))
         ag.addWidget(self.ask_dbl)
+        self.quick_do = QCheckBox("시키는 말은 Claude 없이 바로 하기 (껐다 켜 · 조용히 해 · 노래 꺼 · 10분 뒤에 알려 줘 · 램 뭐가 먹어…)")
+        self.quick_do.setChecked(self.app.cfg.get("quick_do", True))
+        ag.addWidget(self.quick_do)
         cli = self.app.claude_cli()
         from PyQt5.QtWidgets import QLineEdit
         er = QHBoxLayout(); er.addWidget(QLabel("대답해 줄 AI:"))
@@ -115,7 +118,7 @@ class IntegrationTabs:
         later.append(ac)
         bg = QGroupBox("관심사 브리핑 (하루 한 번 검색해서 알려 주기, Claude 사용량이 들어요)")
         bgv = QFormLayout(bg)
-        self.brief_on = QCheckBox("매일 정한 시간에 관심사 소식 브리핑 받기")
+        self.brief_on = QCheckBox("매일 관심사 소식 찾아 두기 (앉으면 카드로 보여 줘요)")
         self.brief_on.setChecked(self.app.cfg.get("brief_on", False))
         bgv.addRow("", self.brief_on)
         self.brief_keys = []
@@ -124,7 +127,8 @@ class IntegrationTabs:
             le = QLineEdit(ks[i]); le.setPlaceholderText(["예: 승리의 여신 니케", "예: 붕괴 스타레일", "예: 스텔라이브", "예: 인공지능", "예: 날씨"][i])
             self.brief_keys.append(le); bgv.addRow(f"키워드 {i + 1}", le)
         self.brief_time = QLineEdit(self.app.cfg.get("brief_time", "09:00")); self.brief_time.setPlaceholderText("09:00")
-        bgv.addRow("시간 (24시)", self.brief_time)
+        bgv.addRow("언제 찾아 둘까요?", self.brief_when_box())
+        bgv.addRow("이런 거 더·그만", self.brief_like_row())
         bb = QPushButton("지금 브리핑 받기")
         bb.clicked.connect(lambda: (self.app.cfg.__setitem__("brief_keys", [k.text().strip() for k in self.brief_keys if k.text().strip()][:5]),
                                     self.app.start_briefing(force=True)) and None)
@@ -239,6 +243,15 @@ class IntegrationTabs:
         self.upd_auto = QCheckBox("새 버전이 나오면 알아서 받기 (켤 때 + 3시간마다 확인)")
         self.upd_auto.setChecked(uc.get("auto", True))
         f.addRow("", self.upd_auto)
+        self.upd_away = QCheckBox("받아만 두고, 다시 켜는 건 자리를 비웠을 때 (10분 넘게)")
+        self.upd_away.setChecked(self.app.cfg.get("upd_when", "away") != "now")
+        self.upd_away.setToolTip("끄면 새 버전을 받자마자 펫이 잠깐 꺼졌다 켜져요.")
+        self.upd_away.setEnabled(self.upd_auto.isChecked()); self.upd_auto.toggled.connect(self.upd_away.setEnabled)
+        f.addRow("", self.upd_away)
+        if getattr(self.app, "upd_ready", None):
+            rw = QHBoxLayout(); rw.addWidget(QLabel(f"⬆ 새 버전 v{self.app.upd_ready_ver()} 받아 둠 — 자리 비우면 켤게요"))
+            rb = QPushButton("지금 켜기"); rb.clicked.connect(lambda: (self.apply(), self.close(), self.app.upd_install("설정"))); rw.addWidget(rb); rw.addStretch(1)
+            f.addRow("", rw)
         self.upd_lbl = QLabel(self.app.upd_msg or "")
         self.upd_lbl.setWordWrap(True)
         bt = QPushButton("지금 업데이트 확인")
@@ -257,7 +270,7 @@ class IntegrationTabs:
         bc.clicked.connect(self.app.open_char_picker)
         f.addRow("", bc)
         note = QLabel("받는 건 바뀐 파일뿐이고, settings.json(내 설정)·대화기록은 그대로 둬요.\n"
-                      "업데이트가 끝나면 펫이 잠깐 사라졌다가 다시 켜져요.")
+                      "[지금 업데이트 확인]을 누르면 바로 받고, 펫이 잠깐 사라졌다가 다시 켜져요.")
         note.setWordWrap(True)
         f.addRow("", note)
         hb = QHBoxLayout()

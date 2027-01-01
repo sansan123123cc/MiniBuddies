@@ -186,7 +186,7 @@ def _pt_set_btn(self, on):
 
 
 def _pt_bar_update(self):
-    want = bool(self.cfg.get("pass_btn", True))
+    want = bool(self.cfg.get("pass_btn", True)) and not getattr(self, "game_busy", lambda: False)()    # 게임하는 동안엔 숨김
     if not want:
         if getattr(self, "passbar", None) is not None:
             self.passbar.hide()

@@ -21,6 +21,7 @@ from minibuddies.catalog import ALARMS, APP_NAME, BUBBLE_PX, TICK
 from minibuddies.desktop import CHAR_SCREEN, target_screen
 from minibuddies.runtime import BASE
 from minibuddies.ui.dialogs.settings.activities import ActivityTabs
+from minibuddies.ui.dialogs.settings.sit_tab import SitTab
 from minibuddies.ui.dialogs.settings.appearance import AppearanceTabs
 from minibuddies.ui.dialogs.settings.characters import CharacterTabs
 from minibuddies.ui.dialogs.settings.integrations import IntegrationTabs
@@ -134,7 +135,7 @@ class SideTabs(QTabWidget):
         self.nav.takeItem(index)
 
 
-class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
+class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitTab, CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
     """환경설정 창 — 고른 값은 [확인]/[적용]을 눌러야 반영되고 settings.json 에 저장됨"""
 
     def __init__(self, app):
@@ -168,7 +169,7 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, Char
         except Exception as error:
             from minibuddies.runtime import _crash_write
             _crash_write(f"[환경설정 위젯] {error}\n")
-        tabs.addTab(self._stack([("알림 시각", self.tab_alarm()), ("노래 목록", self.tab_music())]), "알림·노래")
+        tabs.addTab(self._stack([("알림 시각", self.tab_alarm()), ("매일 하는 게임", self.tab_games()), ("노래 목록", self.tab_music())]), "알림·노래")
         self.tabs = tabs
         tabs.addTab(etc_w, "AI 대화")
         tabs.addTab(self._stack([("단축키", self.tab_hotkeys())]), "단축키")
@@ -471,6 +472,7 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, Char
                 if b.bubble:
                     old = b.bubble
                     b.bubble = Bubble(old.text, old.sticky, old.on_close)
+                    b.bubble.note_ids = getattr(old, "note_ids", None)
                     old.on_close = None; old.close()
                     b.place_bubble(); b.bubble.show()
         app.climb_windows = cfg["climb"] = self.climb.isChecked()
@@ -479,6 +481,7 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, Char
             cfg["remember_pos"] = self.remember_pos.isChecked()
             cfg["name_card"] = self.name_card.isChecked()
         self.quiet_apply()
+        self.sit_apply()                                     # 브리핑 찾는 때·게임할 때·매일 하는 게임·업데이트 (6탄)
         if getattr(self, "hk_draft", None) is not None:
             self.hk_apply()                                  # 단축키 저장 + 다시 등록
         if self.ontop.isChecked() != app.on_top:

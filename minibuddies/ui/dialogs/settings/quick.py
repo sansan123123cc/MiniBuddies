@@ -57,7 +57,7 @@ class QuickTab:
         fl.currentIndexChanged.connect(lambda i: (app.cfg.__setitem__("focus_len", fl.itemData(i)), app.save_cfg()))
         f.addRow("집중 모드 기본 시간", fl)
         for attr, lab in (("bb", "말풍선 보이기"),
-                          ("game_auto", "전체화면 게임·동영상이 켜지면 알아서 게임 모드 (펫·위젯 숨김, 배경 멈춤)"),
+                          ("game_auto", "전체화면 게임·동영상이 켜지면 알아서 게임 모드 (배경 멈추고 말풍선·터치 버튼 숨김)"),
                           ("remember_pos", "다시 켜면 지난번 그 자리에서 시작"),
                           ("au", "윈도우 켤 때 같이 켜기")):
             orig = getattr(self, attr, None)

@@ -20,7 +20,7 @@ _REST_COLORS = [(255, 170, 200), (150, 205, 255), (255, 214, 120), (180, 230, 17
 
 
 def _rest_on(app):
-    return bool(app.cfg.get("rest_mode", False)) and not app.cfg.get("sleep_mode", False)
+    return bool(app.cfg.get("rest_mode", False) or getattr(app, "game_side", None)) and not app.cfg.get("sleep_mode", False)
 
 
 def _rest_set_game(b, on):
@@ -64,6 +64,10 @@ def _rest_play(app, b):
     if not per:
         w["persona"] = 0
     k = random.choices(list(w), weights=list(w.values()))[0]
+    if getattr(b, "pin", False):                            # 브리핑 카드를 들고 서 있는 중: 그 자리에서 책 읽기
+        k = "read"
+    elif getattr(app, "game_side", None):                   # 사용자가 옆 모니터에서 게임 중: 나도 게임기 (말은 say 가 알아서 안 함)
+        k = "game" if random.random() < 0.9 else "snack"
     if k == "persona":
         try:
             it = random.choice(per)
@@ -72,7 +76,7 @@ def _rest_play(app, b):
             return
         except Exception:
             k = "read"
-    if random.random() < 0.25:
+    if random.random() < 0.25 and not getattr(b, "pin", False):
         b.say(random.choice(REST_LINES.get(k, ["~"])), 150)
     if k == "read":
         b.play_seq([(F["read"], random.randint(300, 700))])
@@ -154,8 +158,8 @@ def install(App, Buddy):
 
         def _rest_choose(self):
             try:
-                if _rest_on(self.app) and self.surface:
-                    if self.app.cfg.get("stay", False):            # 한 자리에 있기도 켜져 있으면 먼저 그 자리로
+                if (_rest_on(self.app) or getattr(self, "pin", False)) and self.surface:
+                    if self.app.cfg.get("stay", False) and not getattr(self, "pin", False):            # 한 자리에 있기도 켜져 있으면 먼저 그 자리로
                         hx = self.app.stay_home(self)
                         if hx is not None and abs(self.cx - hx) > max(20, self.S * 0.2):
                             return _rest_orig_choose(self)
@@ -169,7 +173,7 @@ def install(App, Buddy):
         _rest_orig_quiet = App.quiet
 
         def _rest_quiet(self):
-            return _rest_orig_quiet(self) or bool(self.cfg.get("rest_mode", False))
+            return _rest_orig_quiet(self) or bool(self.cfg.get("rest_mode", False) or getattr(self, "game_side", None))
         App.quiet = _rest_quiet
 
         _rest_orig_set_sleep = App.set_sleep

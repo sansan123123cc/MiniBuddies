@@ -60,6 +60,7 @@ def install_crash_handlers():
     threading.excepthook = _thread_hook
     try:
         import faulthandler
+        _crash_write(f"\n[{datetime.datetime.now():%Y-%m-%d %H:%M:%S}] 켜짐\n")      # 아래에 쌓이는 튕김 기록이 언제 것인지 알게
         _fault_f = open(CRASH_LOG, "a", encoding="utf-8")
         faulthandler.enable(_fault_f)
     except Exception:

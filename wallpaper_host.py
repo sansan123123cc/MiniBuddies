@@ -477,12 +477,18 @@ class Host:
         self.wins[mon] = slot
 
         def shown():
+            # '떴다' 신호를 기다림. 예전엔 events.shown 에 함수를 달아 뒀는데, 창이 먼저 떠 버리면 그 함수가 영영 안 불려서
+            # 20초 헛기다린 뒤 다시 만들었음 (켤 때마다 배경이 20~40초 늦던 원인). wait 은 이미 뜬 뒤에 불러도 바로 지나감
+            try:
+                w.events.shown.wait(20)
+            except Exception as e:
+                log(f"window {mon} shown.wait {e}")
             for _ in range(80):
                 h = self.hwnd_of(w, mon)
                 if h:
                     slot["hwnd"] = h
                     ok = dw.attach(h, rect)
-                    log(f"attach {mon} hwnd={h} ok={ok} got={dw.window_rect(h)}")
+                    log(f"attach {mon} hwnd={h} ok={ok} got={dw.window_rect(h)} {time.time() - slot['born']:.1f}초")
                     break
                 time.sleep(0.1)
             slot["ready"].set()
@@ -492,7 +498,7 @@ class Host:
                     w.destroy()
                 except Exception:
                     pass
-        w.events.shown += lambda: threading.Thread(target=shown, daemon=True).start()
+        threading.Thread(target=shown, daemon=True).start()
         w.events.loaded += lambda: threading.Thread(target=self.after_load, args=(mon, w), daemon=True).start()
         return slot
 

@@ -1,9 +1,16 @@
 """Daily briefing display."""
 
+import datetime
 import os
 import re
-from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QCheckBox, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PyQt5.QtCore import QRectF, Qt
+from PyQt5.QtGui import QColor, QPainter
+from PyQt5.QtWidgets import (
+    QCheckBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSplitter, QStackedWidget, QStyledItemDelegate,
+    QTextBrowser, QVBoxLayout, QWidget,
+)
+
+from minibuddies.controllers.assistant import briefdata as bd
 
 
 def brief_html(text):
@@ -45,23 +52,38 @@ def brief_html(text):
     return ('<div style="font-family:\'Malgun Gothic\';font-size:14px;line-height:150%%;color:#4a3a44">%s</div>' % "".join(out))
 
 
+class _DotDelegate(QStyledItemDelegate):
+    """안 읽은 날엔 오른쪽에 빨간 점"""
+    def paint(self, p, opt, idx):
+        super().paint(p, opt, idx)
+        if idx.data(Qt.UserRole + 1):
+            p.save(); p.setRenderHint(QPainter.Antialiasing); p.setPen(Qt.NoPen); p.setBrush(QColor("#e8336d"))
+            r = opt.rect; p.drawEllipse(QRectF(r.right() - 16, r.center().y() - 3, 7, 7)); p.restore()
+
+
 class BriefingWindow(QWidget):
-    """왼쪽: 날짜 목록 · 오른쪽: 브리핑 본문 (링크는 브라우저로)"""
+    """왼쪽: 날짜(안 읽은 날 빨간 점) · 오른쪽: 챙길 것 → 새 소식 → 조용한 곳. 칸으로 안 나뉜 예전 날은 글 그대로"""
     def __init__(self, app):
         super().__init__(None, Qt.Window)
-        from PyQt5.QtWidgets import QListWidget, QTextBrowser, QSplitter
+        from minibuddies.ui.dialogs.briefcard import QSS
         self.app = app
+        self.setObjectName("briefwin")
         self.setWindowTitle("관심사 브리핑")
-        self.setStyleSheet("QWidget{background:#FFF7FA} QListWidget{background:#fff;border:1px solid #f3c6d8;border-radius:8px;"
-                           "font:13px 'Malgun Gothic'} QListWidget::item:selected{background:#fbe3ee;color:#b0476f}"
-                           "QTextBrowser{background:#fff;border:1px solid #f3c6d8;border-radius:8px;padding:10px}"
-                           "QPushButton{background:#fbe3ee;color:#b0476f;border:0;border-radius:7px;padding:5px 12px;font:13px 'Malgun Gothic'}"
-                           "QPushButton:hover{background:#f7cfe0}")
-        v = QVBoxLayout(self)
+        self.setStyleSheet(QSS + "QWidget#briefwin{background:#FFF7FA;} QWidget#page{background:#ffffff;}"
+                           "QListWidget{background:#fff;border:1px solid #f3c6d8;border-radius:10px;padding:5px;font-size:10pt;outline:0;}"
+                           "QListWidget::item{padding:8px 10px;border-radius:8px;color:#a0506f;} QListWidget::item:hover{background:#fdf0f5;}"
+                           "QListWidget::item:selected{background:#e86a9b;color:white;font-weight:bold;}"
+                           "QTextBrowser{background:#fff;border:1px solid #f3c6d8;border-radius:10px;padding:10px;}"
+                           "QScrollArea#rows{background:#fff;border:1px solid #f3c6d8;border-radius:10px;}"
+                           "QCheckBox{font-size:9.5pt;} QCheckBox::indicator{width:14px;height:14px;border:1px solid #e0a3bd;border-radius:4px;background:white;}"
+                           "QCheckBox::indicator:checked{background:#e86a9b;border-color:#e86a9b;} QSplitter::handle{background:transparent;}")
+        v = QVBoxLayout(self); v.setContentsMargins(12, 12, 12, 12); v.setSpacing(9)
         sp = QSplitter(Qt.Horizontal)
-        self.lst = QListWidget(); self.lst.setMaximumWidth(170)
+        self.lst = QListWidget(); self.lst.setMaximumWidth(190); self.lst.setMinimumWidth(140); self.lst.setItemDelegate(_DotDelegate(self.lst))
+        self.rows = QScrollArea(); self.rows.setObjectName("rows"); self.rows.setWidgetResizable(True); self.rows.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.view = QTextBrowser(); self.view.setOpenExternalLinks(True)
-        sp.addWidget(self.lst); sp.addWidget(self.view); sp.setStretchFactor(1, 1)
+        self.stack = QStackedWidget(); self.stack.addWidget(self.rows); self.stack.addWidget(self.view)
+        sp.addWidget(self.lst); sp.addWidget(self.stack); sp.setStretchFactor(0, 0); sp.setStretchFactor(1, 1); sp.setSizes([180, 10000])
         v.addWidget(sp, 1)
         h = QHBoxLayout()
         b1 = QPushButton("지금 다시 받기"); b1.clicked.connect(lambda: self.app.start_briefing(force=True))
@@ -70,7 +92,7 @@ class BriefingWindow(QWidget):
         self.top = QCheckBox("항상 위"); self.top.toggled.connect(self.set_top)
         h.addWidget(b1); h.addWidget(b2); h.addWidget(self.top); h.addStretch(1); h.addWidget(b3)
         v.addLayout(h)
-        self.lst.currentTextChanged.connect(self.show_day)
+        self.lst.currentItemChanged.connect(lambda it, _old: it and self.show_day(it.data(Qt.UserRole)))
         g = self.app.cfg.get("brief_geo")
         if g and len(g) == 4:
             self.setGeometry(*g)
@@ -81,26 +103,64 @@ class BriefingWindow(QWidget):
         self.setWindowFlag(Qt.WindowStaysOnTopHint, bool(on)); self.show()
 
     def reload(self, select=None):
-        fs = sorted((f for f in os.listdir(self.app.brief_dir()) if f.endswith(".txt")), reverse=True)
+        folder = self.app.brief_dir(); today = datetime.date.today()
+        ds = bd.days(folder)
         self.lst.blockSignals(True); self.lst.clear()
-        for f in fs:
-            self.lst.addItem(f[:-4])
+        for d in ds:
+            rec = bd.load(folder, d) if len(self.lst) < 14 else None
+            it = QListWidgetItem(bd.day_text(datetime.date.fromisoformat(d), today))
+            it.setData(Qt.UserRole, d); it.setData(Qt.UserRole + 1, bool(rec and not rec.get("seen"))); it.setToolTip(d)
+            self.lst.addItem(it)
         self.lst.blockSignals(False)
-        if fs:
-            name = (select or fs[0])[:-4] if (select or fs[0]).endswith(".txt") else (select or fs[0])
-            items = self.lst.findItems(name, Qt.MatchExactly)
-            (self.lst.setCurrentItem(items[0]) if items else self.lst.setCurrentRow(0))
-            self.show_day(self.lst.currentItem().text())
+        if ds:
+            day = (select or ds[0])[:10]
+            self.lst.setCurrentRow(ds.index(day) if day in ds else 0)
+            self.show_day(self.lst.currentItem().data(Qt.UserRole))
 
     def show_day(self, day):
         if not day:
             return
-        try:
-            txt = open(os.path.join(self.app.brief_dir(), day + ".txt"), encoding="utf-8-sig").read()
-        except Exception as e:
-            txt = "못 읽었어요: %s" % e
-        self.view.setHtml(brief_html(txt))
-        self.setWindowTitle("관심사 브리핑 — " + day)
+        folder = self.app.brief_dir(); rec = bd.load(folder, day)
+        d = datetime.date.fromisoformat(day)
+        self.setWindowTitle(f"관심사 브리핑 — {d.month}월 {d.day}일")
+        if rec is None or rec.get("text") or not (rec["items"] or rec.get("quiet")):        # 예전 날 · 칸으로 안 나뉜 날
+            try:
+                with open(os.path.join(folder, day + ".txt"), encoding="utf-8-sig") as f:
+                    txt = f.read()
+            except Exception as e:
+                txt = "못 읽었어요: %s" % e
+            self.view.setHtml(brief_html(txt)); self.stack.setCurrentWidget(self.view)
+        else:
+            self.rows.setWidget(self.page(rec)); self.stack.setCurrentWidget(self.rows)
+        if rec is not None and not rec.get("seen"):
+            rec["seen"] = True
+            try:
+                bd.save(folder, rec)
+            except OSError:
+                pass
+            it = self.lst.currentItem()
+            if it is not None and it.data(Qt.UserRole) == day:
+                it.setData(Qt.UserRole + 1, False)
+
+    def page(self, rec):
+        from minibuddies.ui.dialogs.briefcard import NewsRow, _sec, quiet_line
+        w = QWidget(); w.setObjectName("page"); v = QVBoxLayout(w); v.setContentsMargins(18, 14, 18, 14); v.setSpacing(7)
+        today = datetime.date.today()
+        due, news = bd.split(rec, today)
+        over = [x for x in news if x.get("date")]                            # 날짜가 지난 것은 소식 아래로
+        if due:
+            v.addWidget(_sec("⏰ 챙길 것"))
+            for x in due:
+                v.addWidget(NewsRow(self.app, rec, x, True, win=True))
+        if news:
+            v.addWidget(_sec("새 소식"))
+            for x in [x for x in news if x not in over] + over:
+                v.addWidget(NewsRow(self.app, rec, x, False, win=True))
+        q = quiet_line(rec, due, news)
+        if q:
+            ql = QLabel(q); ql.setObjectName("sub"); ql.setWordWrap(True); v.addWidget(ql)
+        v.addStretch(1)
+        return w
 
     def open_dir(self):
         try:

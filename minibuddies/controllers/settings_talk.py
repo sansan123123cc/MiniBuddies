@@ -95,6 +95,8 @@ SETTINGS = [
     ("game_mode", "게임 모드", "게임 숨기기 숨어 방해", lambda a: bool(getattr(a, "game_on", False)), _b,
      lambda a, v: QTimer.singleShot(1500, lambda: a.game_mode(v)), "", "켜면 펫·위젯 숨고 배경 멈춤 (Ctrl+Alt+G 로 돌아옴)"),
     ("game_auto", "전체화면이면 알아서 게임 모드", "게임 자동 전체화면 동영상", lambda a: a.cfg.get("game_auto", True), _b, _cfg_set("game_auto"), "화면", "켜기/끄기"),
+    ("game_scope", "게임할 때 숨길 곳", "게임 모니터 숨기기 옆에서 전부 전체화면", lambda a: a.cfg.get("game_scope", "one"),
+     _choice(("one", ("게임하는 모니터만", "한 모니터", "모니터만")), ("all", ("전부", "모두", "다"))), _cfg_set("game_scope"), "화면", "one=게임하는 모니터만, all=전부"),
     ("remember_pos", "지난번 자리에서 시작", "자리 위치 기억 그자리", lambda a: a.cfg.get("remember_pos", True), _b, _cfg_set("remember_pos"), "화면", "켜기/끄기"),
     ("focus", "집중 모드", "집중 공부 뽀모도로 타이머 일",
      lambda a: a.focus_label() or "꺼짐", _int(0, 180),
@@ -117,7 +119,12 @@ SETTINGS = [
     ("wall_rotate_min", "배경 바꾸는 간격", "배경 간격 몇분마다", lambda a: a.wcfg().get("rotate_min", 60), _int(5, 1440), _wall_set("rotate_min"), "배경화면", "분(5~1440)"),
     ("music_dance", "노래 나오면 춤추기", "노래 음악 춤", lambda a: a.cfg.get("music_dance", True), _b, _cfg_set("music_dance"), "알림·노래", "켜기/끄기"),
     ("brief_on", "매일 브리핑 받기", "브리핑 뉴스 소식 매일", lambda a: a.cfg.get("brief_on", False), _b, _cfg_set("brief_on"), "AI 대화", "켜기/끄기"),
-    ("brief_time", "브리핑 시각", "브리핑 시간 몇시", lambda a: a.cfg.get("brief_time", "09:00"), _hhmm, _cfg_set("brief_time"), "AI 대화", "HH:MM"),
+    ("brief_when", "브리핑 찾는 때", "브리핑 언제 시간 앉는 맞춰", lambda a: a.cfg.get("brief_when", "auto"),
+     _choice(("auto", ("앉는 시간", "앉는 시간에 맞춰", "자동")), ("fix", ("직접", "정한 시각", "고정"))), _cfg_set("brief_when"), "AI 대화", "auto=앉는 시간에 맞춰, fix=브리핑 시각에"),
+    ("quick_do", "시키는 말은 바로 하기", "바로 시키기 명령 물어보기 빠르게", lambda a: a.cfg.get("quick_do", True), _b, _cfg_set("quick_do"), "AI 대화", "켜기/끄기"),
+    ("upd_when", "업데이트 켜는 때", "업데이트 다시 켜짐 자리 비움 바로", lambda a: a.cfg.get("upd_when", "away"),
+     _choice(("away", ("자리 비웠을 때", "자리비움", "나중에")), ("now", ("바로", "즉시"))), _cfg_set("upd_when"), "업데이트", "away=자리 비웠을 때, now=받자마자"),
+    ("brief_time", "브리핑 시각", "브리핑 시간 몇시", lambda a: a.cfg.get("brief_time", "09:00"), _hhmm, _cfg_set("brief_time"), "AI 대화", "HH:MM (brief_when 이 fix 일 때)"),
     ("idle_welcome", "자리 비웠다 오면 반기기", "반기기 자리 비움 돌아오면", lambda a: a.cfg.get("idle_welcome", True), _b, _cfg_set("idle_welcome"), "AI 대화", "켜기/끄기"),
 ]
 BY_KEY = {s[0]: s for s in SETTINGS}

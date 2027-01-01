@@ -59,7 +59,10 @@ class PetAnimation:
         self.bubble.show()
 
     def bubble_closed(self):
+        ids = getattr(self.bubble, "note_ids", None)
         self.bubble = None; self.bubble_t = 0; self.say_lock = 0
+        if ids and getattr(self.app, "inbox_seen", None):      # 눌러서 닫음 = 알림을 봄
+            self.app.inbox_seen(ids)
 
     def place_bubble(self):
         if not self.bubble:

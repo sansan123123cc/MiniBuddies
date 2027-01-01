@@ -147,7 +147,7 @@ class QuietController:
         """Buddy.say(force 아님) 가 물어봄: 이 말을 띄워도 되나"""
         if time.monotonic() - getattr(b, "user_t", -99) < USER_RECENT:
             return True                       # 사용자가 방금 건드린 반응은 언제나
-        if self.quiet_now:
+        if self.quiet_now or getattr(self, "game_side", None):      # 게임하는 동안 옆에서는 말 안 걺
             return False
         lv = self.chat_level()
         if lv == 0:
@@ -220,11 +220,11 @@ class QuietController:
         self.meet_stopped = []
         self._clock = time.perf_counter(); self._lag = 0
 
-    def meet_keep(self, text, log):
+    def meet_keep(self, text, log, ids=()):
         """force_say 가 물어봄: 회의 중이면 예약 알림·브리핑·업데이트 소식은 모아 두고 True"""
         if self.quiet_now != "meet" or log not in MEET_KEEP:
             return False
-        self.meet_missed = (getattr(self, "meet_missed", []) + [str(text)[:120]])[-8:]
+        self.meet_missed = (getattr(self, "meet_missed", []) + [(str(text)[:120], list(ids))])[-8:]
         return True
 
     def quiet_meet_end(self):
@@ -232,8 +232,9 @@ class QuietController:
         missed, self.meet_missed = getattr(self, "meet_missed", []), []
         if missed and self.buddies:
             b = ([x for x in self.buddies if x.surface] or self.buddies)[0]
-            text = "회의하는 동안 온 거야! " + " / ".join(missed[-4:])
-            QTimer.singleShot(800, lambda: b in self.buddies and self.force_say(b, text[:300], None, raw=True))
+            text = "회의하는 동안 온 거야! " + " / ".join(t for t, _ids in missed[-4:])
+            ids = [i for _t, x in missed for i in x]
+            QTimer.singleShot(800, lambda: b in self.buddies and self.force_say(b, text[:300], None, raw=True, ids=ids))
 
     # ── 수다쟁이: 가끔 혼잣말 하나 더 ──
     def quiet_chatter(self):

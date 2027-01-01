@@ -2,6 +2,7 @@
 
 저장: %APPDATA%\\DesktopPet\\inbox.json (이 PC 에만, 진단 묶음에 안 넣음). 깨졌으면 inbox.json.bad 로 남기고 빈 걸로 시작.
 기록은 force_say(…, log="claude"|"remind"|"brief"|"update") 로 부른 것만. 수다 말풍선은 안 넣음.
+seen=False 는 아직 안 본 것(눌러야 닫히는 말풍선을 안 눌렀음) — 업데이트 등으로 펫이 다시 켜지면 한 번 더 말함. 표시가 없는 예전 것은 본 것으로 침.
 """
 
 import datetime
@@ -17,6 +18,8 @@ from PyQt5.QtWidgets import (
 from minibuddies.runtime import MCP_HOME
 
 KEEP = 200
+UNREAD_KINDS = ("brief", "remind", "claude")      # 안 봤으면 다시 말할 것 (업데이트 소식은 뺌)
+UNREAD_HOURS = 24
 KIND = {"all": "전체", "claude": "Claude 대답", "remind": "예약 알림", "brief": "브리핑", "diary": "일기", "update": "업데이트", "game": "게임 중 놓친 것"}
 DOT = {"claude": "#e86a9b", "remind": "#f0a040", "brief": "#9b8ad6", "update": "#5fb3a8", "diary": "#e0a050"}
 
@@ -67,15 +70,18 @@ class InboxController:
         except Exception as e:
             self.ask_log(f"inbox save error: {e}")
 
-    def inbox_add(self, kind, b, text):
+    def inbox_add(self, kind, b, text, seen=True):
+        """알림함에 남기고 번호를 돌려줌"""
         text = str(text or "").strip()
         if not text:
-            return
+            return None
         lst = self.inbox_load()
         char = getattr(b, "char", None) if b is not None and not isinstance(b, str) else b
         label = (self.chars.get(char) or {}).get("label", "") if char else ""
         n = {"id": int(datetime.datetime.now().timestamp() * 1000), "kind": kind, "char": char or "", "name": label,
              "text": text[:1200], "at": datetime.datetime.now().timestamp(), "game": bool(getattr(self, "game_on", False))}
+        if not seen:
+            n["seen"] = False
         lst.insert(0, n)
         del lst[KEEP:]
         self.inbox_save()
@@ -84,6 +90,39 @@ class InboxController:
                 fn()
             except Exception:
                 pass
+        return n["id"]
+
+    def inbox_seen(self, ids=None, kind=None):
+        """본 것으로 표시: ids 만 / 없으면 그 종류(없으면 전부)"""
+        hit = False
+        for n in self.inbox_load():
+            if n.get("seen") is False and (n.get("id") in ids if ids is not None else kind in (None, n.get("kind"))):
+                n["seen"] = True; hit = True
+        if hit:
+            self.inbox_save()
+
+    def inbox_unread(self):
+        """아직 안 본 것 (하루 안, 오래된 것부터)"""
+        t = datetime.datetime.now().timestamp() - UNREAD_HOURS * 3600
+        return [n for n in reversed(self.inbox_load()) if n.get("seen") is False and n.get("kind") in UNREAD_KINDS and n.get("at", 0) > t]
+
+    def inbox_unread_tick(self, tries=0):
+        """켜고 조금 뒤: 안 본 알림 다시 말하기. 예전엔 펫이 업데이트로 다시 켜지면 안 본 말풍선(브리핑 등)이 그냥 사라졌음"""
+        lst = self.inbox_unread()
+        if not lst:
+            return
+        free = [b for b in self.buddies if b.surface and not (b.bubble and b.bubble.sticky)]
+        if not free or getattr(self, "quiet_now", None) == "meet":
+            if tries < 40:
+                QTimer.singleShot(30000, lambda: self.inbox_unread_tick(tries + 1))
+            return
+        b = next((x for x in free if x.char == lst[-1].get("char")), free[0])
+        if len(lst) == 1:
+            text = f"{when_text(lst[0].get('at'))}에 온 거야! {lst[0].get('text', '')}"
+        else:
+            text = f"못 본 알림이 {len(lst)}개 있어! " + " / ".join(n.get("text", "")[:90] for n in lst[-3:])
+        self.force_say(b, text[:300], None, raw=True, ids=[n.get("id") for n in lst])
+        self.ask_log(f"inbox: 안 본 알림 {len(lst)}개 다시")
 
     def inbox_items(self, kind="all", q=""):
         q = (q or "").strip().lower()
@@ -113,6 +152,7 @@ class InboxController:
         self.inbox_save()
 
     def open_inbox(self):
+        self.inbox_seen()
         w = getattr(self, "inbox_win", None)
         try:
             if w is not None and w.isVisible():
