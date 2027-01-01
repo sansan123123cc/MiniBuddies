@@ -1,10 +1,10 @@
 {
-"build": 29980492,
-"version": "27.01.02.0352",
+"build": 29980625,
+"version": "27.01.02.0605",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
-"CLAUDE.md": "87b4e2cd49fe1ad73f08e35600de5e5715cb62f6d7d20aa0eea3891d3ed0eb34",
+"CLAUDE.md": "528af14448949856ae45d31462d2261688c6f009f052e462f6832fffe492e30e",
 "CREDITS_MMD.txt": "138f72c972d5bc38ec2e057fb3929a4451a7be9217cbc2fb2cfeb4178f3ed3b2",
 "Claude_연결_가이드.txt": "d701392c55115c0f64ac92f2b35a687b0c3f91321b53ebd97f4412dbc1c46e17",
 "GitHub_업데이트_가이드.txt": "6bcb0cc0fe5e7e70177ca0d62a45014fa9b8c8204e7b515f496f69356aad102d",
@@ -24999,7 +24999,7 @@
 "minibuddies/controllers/light.py": "3b851462357a1bf3670c28960906b5150ff24ee35561321ebd93d992faf41847",
 "minibuddies/controllers/music.py": "48eeea88e1f6b7aa828a0e3172303a6b8751738763a09ae7ac38e3db12b1572e",
 "minibuddies/controllers/namecard.py": "612b6b1846b5bb4f6dfa8b8a34d0382de0ee6261c152c577a79a849c575d227d",
-"minibuddies/controllers/outfits.py": "e6c5aa06dbaa9c96467ee381f1c0a7c0bf75e27ec25f850efa986b5989a031c3",
+"minibuddies/controllers/outfits.py": "d0b21943acc7ea1ee789b1d35f68775110ff43d6ee40138a568fae032fbcdeb0",
 "minibuddies/controllers/palette.py": "2a07f21d600b7f470c054ca7c969e1f9fcb1d7e03007904a2b070934f86a1c84",
 "minibuddies/controllers/places.py": "69b405199954c8e52f2f944ea0d061be153005177464f70305d33c8297e41f3b",
 "minibuddies/controllers/quickdo.py": "7be4738c29556b7265f288c0ca0e568e401985215afe5cd3e5f805b5ddeca13b",
@@ -25043,7 +25043,7 @@
 "minibuddies/plugins/packs.py": "0e1e0ea9d3f28189e312de28bd2d01fc9d500e5056c16aa78a2e237c29731eeb",
 "minibuddies/plugins/scenes.py": "55265f5bebb19c004cb613727095a61342d97fc7064426d52d5d54eb58a7b4a3",
 "minibuddies/procinfo.py": "12295e747ea3826dec074d0dd48d54b4ccc35aad7610084167afcbb0c2c3e652",
-"minibuddies/runtime.py": "9c687e462f966ee0317b6621ff8a5ead02fb1c3b129e5d715d439cd115e72ca5",
+"minibuddies/runtime.py": "b4eb326094b766cf13d80ffaaba7a26ee83e293240b4c4ad2564fd46c79fd520",
 "minibuddies/ui/__init__.py": "67a57ffea56cf16d89d0170b884ed57e69a8bcf32aeb08628e08e3953be3a16e",
 "minibuddies/ui/dialogs/__init__.py": "7394f333b8147617d5960193dd65c6358672bc5f76c223477263dc0ec08a737e",
 "minibuddies/ui/dialogs/briefcard.py": "6f5906c243e48af94632a7c9846d7765869f47ecfbf2a38ba980e5898847e7d1",
@@ -25125,6 +25125,7 @@
 "tests/test_briefing.py": "68bdc13d3982be84bd1cffccd2bbcc9da4cfb60119d7b1801b7748a3b381da63",
 "tests/test_care.py": "77dda410d2458a0b72078f58e5312041c86a14c915194b5b9ff499dc2d7a4934",
 "tests/test_char_index.py": "93c84de2c4929496680f4ef493497c594739913e54b269010510aab2fa056cab",
+"tests/test_crash_log.py": "8711e81c5ca17816912a486a86b5af65db7c231627b7f6f4a9a9dcd2a1793f34",
 "tests/test_editor_playback.py": "4041cf13308f8f8f8ac1e7b20ed359aacfc4b79663c73627a8fdc9e7796c21aa",
 "tests/test_gamemode.py": "c685a34425dab93ba2a84498cc031811e80359a15033c8d78b0c7e0a45c6b904",
 "tests/test_games.py": "7f6d89c2888c0dd3fd4147e39270a0f3478d9ceaa1f246255c2727b3ccd2c48a",
@@ -25196,6 +25197,6 @@
 "vendor/pixelbanana/pixelbanana/lab/tools/gemini_pixel.py": "3250fa3e28d2ebd2c9016b5d892baec449fc5dcb74d6287f13d8835a98e0a405",
 "vendor/pixelbanana/pixelbanana/lab/tools/tile512.py": "76d2eec471ee1e0dc01c03008e608deaa972c6b49be5aa34a5fb2c3e9c7ce0b8",
 "wallpaper_host.py": "5b310a713b307a4ba885a531d1c1307c651543dda3bdfdebf9701c3e04e25a26",
-"whatsnew.json": "9ff5a2d9427fd3230d7304bdbf11c702b7a0c397362e8c702e4ebce6811ebbcd"
+"whatsnew.json": "4a1d657e745a5c12e25a698d358c0ba9b570f92b87e07ec8b2ae0ddf92e5986a"
 }
 }

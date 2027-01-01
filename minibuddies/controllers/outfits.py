@@ -28,7 +28,7 @@ class OutfitController:
             return False
         bs = [b for b in self.buddies if b.char == base and b.surface and b.state not in ("group", "gather", "train")]
         if not bs or not os.path.exists(os.path.join(self.chars[base]["dir"], "76.png")):
-            self.set_outfit(base, target)
+            self.set_outfit(base, target, show=False)     # 연출할 친구가 없음(단체 놀이 중 등). show 를 안 빼면 둘이 서로 끝없이 부름
             return True
         go, arrive = (tf["go"], tf["arrive"]) if to_alt else (tf["back"], tf["home"])
         l0, l1, l2 = tf["lines"]
@@ -153,16 +153,16 @@ class OutfitController:
         for k in [k for k in self._spix if k[0] == base]:
             del self._spix[k]
 
-    def set_outfit(self, base, of, say=True):
-        """옷 갈아입기: 펑! 하고 바뀜"""
+    def set_outfit(self, base, of, say=True, show=True):
+        """옷 갈아입기: 펑! 하고 바뀜 (show=False 면 변신 연출 없이 바로)"""
         if of not in self.outfits.get(base, {}) or self.outfit.get(base) == of:
             return
         tf = TRANSFORM.get(base)
-        if say and tf and {of, self.outfit.get(base)} == {"basic", tf["alt"]} \
+        if say and show and tf and {of, self.outfit.get(base)} == {"basic", tf["alt"]} \
                 and any(b.char == base and b.surface for b in self.buddies):
             self.transform(base, of == tf["alt"])         # 변신은 연출과 함께
             return
-        if say and self.alt_transform(base, of):           # 니케 이격: 변신 연출(84~91)
+        if say and show and self.alt_transform(base, of):  # 니케 이격: 변신 연출(84~91)
             return
         self.apply_outfit(base, of)
         self.cfg.setdefault("outfit", {})[base] = of
