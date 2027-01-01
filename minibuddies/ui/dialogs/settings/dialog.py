@@ -32,6 +32,7 @@ from minibuddies.ui.dialogs.settings.hotkeys_tab import HotkeysTab
 from minibuddies.ui.dialogs.settings.quiet_tab import QuietTab
 from minibuddies.ui.dialogs.settings.cards import CardsMixin
 from minibuddies.ui.dialogs.settings.diet import DietMixin
+from minibuddies.ui.dialogs.settings.find import PATH as FOUND_PATH, FoundDelegate, search as settings_search
 from minibuddies.ui.dialogs.settings.wall import WallpaperTab
 from minibuddies.ui.dialogs.settings.widgets_tab import WidgetsTab
 from minibuddies.ui.widgets import Bubble
@@ -106,10 +107,7 @@ QScrollBar::add-line,QScrollBar::sub-line{height:0;width:0;}
 QListWidget,QTableWidget,QTextBrowser{background:white;border:1px solid #f0c3d6;border-radius:8px;}
 QListWidget#found::item{padding:4px 6px;}
 QHeaderView::section{background:#fbe3ee;color:#9a4d6e;border:none;padding:4px;}
-QListWidget#nav{background:#fffafc;border:1px solid #f3c6d8;border-radius:12px;padding:6px;outline:0;font-size:10.5pt;}
-QListWidget#nav::item{padding:9px 12px;border-radius:9px;color:#9a4d6e;margin:1px 0;}
-QListWidget#nav::item:hover{background:#fbe3ee;}
-QListWidget#nav::item:selected{background:#e86a9b;color:white;font-weight:bold;}
+QListWidget#nav{background:transparent;border:none;padding:0;outline:0;font-size:10.5pt;}
 """ % {"ck": ck, "up": up, "dn": dn}
 
 
@@ -118,9 +116,9 @@ class SideTabs(QTabWidget):
 
     def __init__(self):
         super().__init__()
-        from PyQt5.QtWidgets import QListWidget
+        from minibuddies.ui.dialogs.settings.nav import Nav
         self.tabBar().hide()
-        self.nav = QListWidget(); self.nav.setObjectName("nav"); self.nav.setFixedWidth(176)
+        self.nav = Nav()
         self.nav.currentRowChanged.connect(lambda i: i >= 0 and self.setCurrentIndex(i))
         self.currentChanged.connect(lambda i: self.nav.currentRow() != i and self.nav.setCurrentRow(i))
 
@@ -150,13 +148,13 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         self.group_btns = []
         self.group_scr = []
         self.outfit_box = {}
-        # 왼쪽 카테고리: 캐릭터 · 화면 · 움직임·놀이 · 알림·노래 · AI 대화 · 연결·도구 · 만들기 · 업데이트
+        # 왼쪽 목록의 묶음은 nav.PLACE: 펫 · 바탕화면 · 비서 · 컴퓨터 · 창작 (같은 묶음끼리 붙여서 더할 것)
         etc_w = self.tab_etc()                 # AI 대화 (여기서 만든 사용량 창·MCP·자동 실행은 '연결·도구'로)
         tabs.addTab(self.tab_chars(), "캐릭터")
         if app.outfits:
             tabs.addTab(self._stack([("의상", self.tab_outfit())]), "의상")
         tabs.addTab(self._stack([("모니터 · 창 · 말풍선", self.tab_screen())]), "화면")
-        tabs.addTab(self._stack([("말 많기 · 방해 금지", self.tab_quiet()),
+        tabs.addTab(self._stack([("수다스러운 정도 · 방해 금지", self.tab_quiet()),
                                  ("혼자 노는 방식 · 같이 놀기", self.tab_play()),
                                  ("주변 반응 · 모드", self.tab_more())]), "움직임·놀이")
         try:
@@ -174,6 +172,8 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         tabs.addTab(etc_w, "AI 대화")
         tabs.addTab(self._stack([("단축키", self.tab_hotkeys())]), "단축키")
         tabs.addTab(self._stack([("시작", self.au), ("", self.usage_box), ("", self.mcp_box)]), "연결·도구")
+        tabs.addTab(self._stack([("", self.tab_update()),
+                                 ("", QLabel("설정은 프로그램 폴더의 settings.json 에 저장돼요."))]), "업데이트")
         editor_button = QPushButton("제작 에디터 열기…")
         editor_button.clicked.connect(self.open_pack_editor)
         editor_page = QWidget(); editor_layout = QVBoxLayout(editor_page)
@@ -192,8 +192,6 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         market_page = QWidget(); market_layout = QVBoxLayout(market_page)
         market_layout.addWidget(self.market, 1)
         tabs.addTab(market_page, "창작마당")
-        tabs.addTab(self._stack([("", self.tab_update()),
-                                 ("", QLabel("설정은 프로그램 폴더의 settings.json 에 저장돼요."))]), "업데이트")
         tabs.insertTab(0, self._stack([("자주 쓰는 것", self.tab_quick())]), "자주 쓰는 것")   # 다른 칸을 다 만든 뒤 (원래 칸과 이어야 해서)
         # 탭 내용이 길어도 창이 모니터 밖으로 넘치지 않게 — 탭마다 스크롤 영역으로 감싸기
         from PyQt5.QtWidgets import QScrollArea, QFrame
@@ -229,6 +227,8 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         lay.addLayout(self.search_bar(tabs))
         self.diet_setup(tabs)                                # 목록 묶음·바꿈 수·자세히 접기 (4탄)
         self.cards_setup(tabs)                               # 요약 카드 · 쉬운 모드 (5탄)
+        self.quick_tiles()                                   # '자주 쓰는 것' › 바로 가기의 지금 상태
+        tabs.currentChanged.connect(lambda index: tabs.tabText(index) == "자주 쓰는 것" and self.quick_tiles())
         body = QHBoxLayout(); body.addWidget(self.cards_switch(tabs.nav)); body.addWidget(tabs, 1)
         lay.addLayout(body, 1); lay.addLayout(bot)
         self.adjustSize()
@@ -255,81 +255,44 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
     def search_bar(self, tabs):
         """설정 검색: 글자(초성도 OK)로 항목을 찾아 그 탭으로 데려가고 반짝 표시"""
         from PyQt5 import sip
-        from PyQt5.QtWidgets import QLineEdit, QListWidget, QListWidgetItem, QCheckBox, QRadioButton, QScrollArea
+        from PyQt5.QtWidgets import QLineEdit, QListWidget, QListWidgetItem, QCheckBox
         box = QVBoxLayout()
         self.set_q = QLineEdit(); self.set_q.setClearButtonEnabled(True)
         self.set_q.setPlaceholderText("설정 찾기 — 예: 크기, 알림, 검색, Gemini, 자동 실행 (초성 ㅋㄱ 도 돼요)")
-        self.set_res = QListWidget(); self.set_res.setObjectName("found"); self.set_res.setMaximumHeight(170); self.set_res.hide()
+        self.set_res = QListWidget(); self.set_res.setObjectName("found"); self.set_res.setMaximumHeight(226); self.set_res.hide()
         qrow = QHBoxLayout(); qrow.addWidget(self.set_q, 1)
-        self.diet_btn = QPushButton("바꾼 것만"); self.diet_btn.setToolTip("기본값에서 바꾼 설정만 모아 보기")
+        self.diet_btn = QPushButton("내가 바꾼 설정"); self.diet_btn.setToolTip("기본값에서 바꾼 설정만 모아 보기")
         self.diet_btn.clicked.connect(lambda: self.diet_show())
         qrow.addWidget(self.diet_btn)
         self.set_hint = QLabel("바꾼 건 아래 [확인]이나 [적용]을 누르면 저장돼요."); self.set_hint.setStyleSheet("color:#b0476f;"); self.set_hint.hide()
         box.addLayout(qrow); box.addWidget(self.set_res); box.addWidget(self.set_hint)
-        def searchable_widgets():
-            for i in range(tabs.count()):
-                page, tname = tabs.widget(i), tabs.tabText(i)
-                for w in page.findChildren(QWidget):
-                    if w.property("nosearch"):
-                        continue
-                    if isinstance(w, QGroupBox):
-                        t = w.title()
-                    elif isinstance(w, (QCheckBox, QRadioButton, QPushButton, QLabel)):
-                        t = w.text()
-                    elif isinstance(w, QComboBox):
-                        t = " / ".join(w.itemText(k) for k in range(w.count()))
-                    else:
-                        continue
-                    t = re.sub(r"<[^>]+>", "", t or "").replace("&", "").strip()
-                    if len(t) < 2:
-                        continue
-                    tip = (w.toolTip() or "").strip()
-                    if isinstance(w, QLabel) and w.buddy() is None and len(t) > 120:
-                        t = t[:120]
-                    yield i, tname, w, t, tip
+        self.set_res.setItemDelegate(FoundDelegate(self.set_res))
 
-        def norm(x):
-            return x.lower().replace(" ", "")
         def find(text):
-            q = norm(text)
             self.set_res.clear(); self.set_hint.hide()
-            if not q:
+            if not text.strip():
                 self.set_res.hide(); return
-            cq = self._cho(q)
-            n = 0
-            for i, tname, w, t, tip in searchable_widgets():
-                if w.isHidden() and not w.property("mbfold"):   # 자세히에 접힌 칸은 찾기엔 나옴
-                    continue
-                hay = norm(t + " " + tip + " " + tname)
-                if q in hay or (all("ㄱ" <= ch <= "ㅎ" for ch in q) and cq in self._cho(hay)):
-                    one = t.splitlines()[0]
-                    it = QListWidgetItem(f"{tname}  ›  {one[:70]}" + ("…" if len(one) > 70 else ""))
-                    it.setData(Qt.UserRole, (i, w))
-                    if isinstance(w, QCheckBox) and w.isEnabled():        # 켜고 끄기는 결과 줄에서 바로
-                        it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
-                        it.setCheckState(Qt.Checked if w.isChecked() else Qt.Unchecked)
-                    self.set_res.addItem(it); n += 1
-                    if n >= 40:
-                        break
-            if not n:
+            for e in settings_search(tabs, text, self._cho):
+                w = e["w"]
+                it = QListWidgetItem(e["name"] + (f": {e['val']}" if e["val"] else ""))
+                it.setData(Qt.UserRole, (e["i"], w))
+                it.setData(FOUND_PATH, e["tab"] + (f" › {e['card']}" if e["card"] and e["card"] != e["name"] else ""))
+                if isinstance(w, QCheckBox) and w.isEnabled():            # 켜고 끄기는 결과 줄에서 바로
+                    it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+                    it.setCheckState(Qt.Checked if w.isChecked() else Qt.Unchecked)
+                self.set_res.addItem(it)
+            if not self.set_res.count():
                 self.set_res.addItem("찾는 설정이 없어요 — 다른 말로 찾아봐 주세요")
-            self.set_res.setFixedHeight(min(170, 12 + sum(self.set_res.sizeHintForRow(k) for k in range(min(8, self.set_res.count())))))
-            self.set_res.show()
+            self.found_fit()
+
         def go(item):
             d = item.data(Qt.UserRole)
-            if not d:
+            if not d or sip.isdeleted(d[1]):
                 return
             i, w = d
-            if sip.isdeleted(w):
-                return
             self.diet_unfold_for(w); self.cards_reveal(w)
             tabs.setCurrentIndex(i)
-            sa = tabs.widget(i)
-            if isinstance(sa, QScrollArea):
-                QTimer.singleShot(50, lambda: not sip.isdeleted(w) and not sip.isdeleted(sa) and sa.ensureWidgetVisible(w, 40, 80))
-            old = w.styleSheet()
-            w.setStyleSheet(old + ";background:#ffe36e;border-radius:4px;")
-            QTimer.singleShot(1800, lambda: not sip.isdeleted(w) and w.setStyleSheet(old))
+            self.settings_flash(w, tabs.widget(i))
             try:
                 w.setFocus()
             except Exception:
@@ -354,6 +317,30 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         self.set_res.itemClicked.connect(clicked)
         self.set_res.itemActivated.connect(go)
         return box
+
+    def found_fit(self):
+        """결과 목록 높이를 줄 수에 맞춤 (8줄까지)"""
+        r = self.set_res
+        r.setFixedHeight(min(226, 12 + sum(r.sizeHintForRow(k) for k in range(min(8, r.count())))))
+        r.show()
+
+    def settings_flash(self, w, page, show=None):
+        """데려간 칸을 노랗게 반짝 (1.8초). show = 화면 안으로 들어오게 할 것 (없으면 w)"""
+        from PyQt5 import sip
+        from PyQt5.QtWidgets import QScrollArea
+        show = show or w
+        if isinstance(page, QScrollArea):
+            QTimer.singleShot(50, lambda: not sip.isdeleted(show) and not sip.isdeleted(page) and page.ensureWidgetVisible(show, 40, 80))
+        if w.property("flash"):
+            return
+        old = w.styleSheet()
+        w.setProperty("flash", True)
+        w.setStyleSheet(old + ";background:#ffe36e;border-radius:4px;")
+
+        def back():
+            if not sip.isdeleted(w):
+                w.setStyleSheet(old); w.setProperty("flash", False)
+        QTimer.singleShot(1800, back)
 
     def _stack(self, parts):
         """여러 탭 내용을 제목 상자로 묶어 한 탭에 위아래로"""
@@ -479,7 +466,7 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         if getattr(self, "game_auto", None) is not None:
             cfg["game_auto"] = self.game_auto.isChecked()
             cfg["remember_pos"] = self.remember_pos.isChecked()
-            cfg["name_card"] = self.name_card.isChecked()
+            app.name_card_set(self.name_card.currentData())
         self.quiet_apply()
         self.sit_apply()                                     # 브리핑 찾는 때·게임할 때·매일 하는 게임·업데이트 (6탄)
         if getattr(self, "hk_draft", None) is not None:

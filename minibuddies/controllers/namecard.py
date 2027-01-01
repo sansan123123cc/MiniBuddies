@@ -1,11 +1,16 @@
-"""이름표 카드 (기획안 2탄 ②): 펫 위에 마우스를 1.5초 올려 두면 옆에 작은 카드.
+"""이름표 카드 (기획안 2탄 ②): 캐릭터를 한 번 누르면 옆에 작은 카드.
 
-쓰다듬기(0.75초)는 그대로. 마우스가 펫·카드 밖으로 나가면 사라짐. 게임·집중 모드·끌기 중엔 안 뜸. 설정 name_card(기본 켬).
+처음엔 마우스를 1.5초 올려 두면 떴는데, 쓰다듬는 것과 똑같은 동작이라 언제 뜨는지 알 수 없었음 → 누르면 뜨는 걸 기본으로.
+가만히 올려 두기 = 쓰다듬기만. 설정 › 화면 › 이름표 카드 띄우기 = 누르면(click) / 올려 두면(hover) / 안 띄우기.
+
+- 한 번 더 누르거나 마우스가 펫·카드 밖으로 나가면(0.6초) 닫힘. 따닥(물어보기)이면 안 뜸
+- 게임·끌기·합동 장면 중엔 안 뜸. 집중 모드에서는 직접 눌렀을 때만
+- 떠 있는 동안 펫은 걸어가지 않음
 """
 
 from PyQt5.QtCore import QRect, QRectF, Qt, QTimer
 from PyQt5.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen
-from PyQt5.QtWidgets import QApplication, QGridLayout, QLabel, QMenu, QProgressBar, QPushButton, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import QApplication, QGridLayout, QHBoxLayout, QLabel, QMenu, QProgressBar, QPushButton, QVBoxLayout, QWidget
 
 from minibuddies.catalog import AFF_LV, AFF_NAME
 
@@ -19,6 +24,7 @@ QSS = """
 QWidget{font-family:'Malgun Gothic','맑은 고딕',sans-serif;font-size:9.5pt;color:#5a3a4c;background:transparent;}
 QPushButton{background:#fbe3ee;color:#b0476f;border:1px solid #f3c6d8;border-radius:9px;padding:5px 4px;}
 QPushButton:hover{background:#f7cfe0;} QPushButton:disabled{color:#d6bcc8;background:#fdf6f9;}
+QPushButton#gear{background:transparent;border:none;color:#c79aaf;font-size:11pt;padding:0;} QPushButton#gear:hover{color:#e86a9b;}
 QLabel#now{background:white;border:1px solid #f3c6d8;border-radius:9px;padding:5px 8px;}
 QProgressBar{background:#fbe3ee;border:none;border-radius:3px;max-height:7px;}
 QProgressBar::chunk{background:#e86a9b;border-radius:3px;}
@@ -32,7 +38,11 @@ class NameCard(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground); self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setStyleSheet(QSS); self.setFixedWidth(250)
         v = QVBoxLayout(self); v.setContentsMargins(14, 12, 14, 12); v.setSpacing(5)
-        self.nm = QLabel(); v.addWidget(self.nm)
+        hd = QHBoxLayout(); hd.setSpacing(4)
+        self.nm = QLabel(); hd.addWidget(self.nm, 1)
+        gear = QPushButton("⚙"); gear.setObjectName("gear"); gear.setFixedSize(24, 22); gear.setCursor(Qt.PointingHandCursor)
+        gear.setToolTip("이 카드를 언제 띄울지 정하기"); gear.clicked.connect(lambda: (self.hide(), self.app.open_settings_search("이름표 카드 띄우기")))
+        hd.addWidget(gear, 0, Qt.AlignTop); v.addLayout(hd)
         self.aff = QLabel(); v.addWidget(self.aff)
         self.bar = QProgressBar(); self.bar.setRange(0, 1000); self.bar.setTextVisible(False); v.addWidget(self.bar)
         self.sub = QLabel(); self.sub.setStyleSheet("color:#a0708a;font-size:8.5pt;"); v.addWidget(self.sub)
@@ -42,6 +52,8 @@ class NameCard(QWidget):
         for i, (k, lab) in enumerate((("ask", "물어보기"), ("pat", "쓰다듬기"), ("outfit", "옷 갈아입기"), ("out", "잠깐 외출"))):
             b = QPushButton(lab); b.clicked.connect(lambda _c, k=k: self.act(k)); g.addWidget(b, i // 2, i % 2); self.btn[k] = b
         v.addLayout(g)
+        self.tip = QLabel(); self.tip.setAlignment(Qt.AlignCenter); self.tip.setWordWrap(True); self.tip.setStyleSheet("color:#a0708a;font-size:8.5pt;"); v.addWidget(self.tip)
+        self.out = 0
         self.t = QTimer(self, timeout=self.watch); self.t.setInterval(200)
 
     def paintEvent(self, e):
@@ -68,7 +80,14 @@ class NameCard(QWidget):
         self.adjustSize()
 
     def show_for(self, b):
-        self.b = b; self.fill()
+        self.b = b; self.out = 0
+        n = int(self.app.cfg.get("name_card_n", 0) or 0)
+        click = self.app.name_card_how() == "click"
+        self.tip.setText("누르면 열리고, 마우스를 치우면 닫혀요" if click else "마우스를 올려 두면 열려요 (⚙ 에서 바꿔요)")
+        self.tip.setVisible(n < 3)                                # 처음 세 번만
+        if n < 3:
+            self.app.cfg["name_card_n"] = n + 1; self.app.save_cfg()
+        self.fill()
         g = b.geometry(); sc = b.scr()
         x = g.right() + 6 if g.right() + 6 + self.width() <= sc.right() else g.left() - 6 - self.width()
         y = max(sc.top() + 4, min(g.top() + g.height() // 4, sc.bottom() - self.height() - 4))
@@ -84,8 +103,11 @@ class NameCard(QWidget):
         zone = b.geometry().united(self.geometry()).adjusted(-12, -12, 12, 12)
         if QApplication.activePopupWidget() is not None:   # 옷 고르기 메뉴가 떠 있는 동안은 그대로
             return
-        if not zone.contains(cur) or getattr(b, "drag", None) is not None:
+        self.out = 0 if zone.contains(cur) else self.out + 1       # 잠깐 스쳐 나간 건 봐줌
+        if self.out >= 3 or (getattr(b, "drag", None) is not None and getattr(b, "moved", False)):
             self.hide(); return
+        if b.surface is not None and b.state in ("walk", "run", "crawl", "roll"):   # 카드를 두고 걸어가지 않게
+            b.vx = 0; b.goal = None; b.set("idle", 60)
         self.fill()
 
     def hideEvent(self, e):
@@ -115,11 +137,39 @@ def _today():
 
 
 class NameCardController:
+    def name_card_how(self):
+        """click(한 번 누르면) | hover(올려 두면) | off"""
+        if not self.cfg.get("name_card", True):
+            return "off"
+        return "hover" if self.cfg.get("name_card_how") == "hover" else "click"
+
+    def name_card_set(self, how):
+        self.cfg["name_card"] = how != "off"
+        if how != "off":
+            self.cfg["name_card_how"] = how
+
+    def name_card_hide(self):
+        nc = getattr(self, "name_card", None)
+        if nc is not None and nc.isVisible():
+            nc.hide()
+
+    def name_card_click(self, b):
+        """한 번 누름: 열기, 이미 떠 있으면 닫기"""
+        if self.name_card_how() != "click":
+            return
+        nc = getattr(self, "name_card", None)
+        if nc is not None and nc.isVisible() and nc.b is b:
+            nc.hide(); return
+        self.name_card_open(b)
+
     def name_card_maybe(self, b):
         """펫 input.check_pat 이 1.5초 지났을 때 부름"""
-        if not self.cfg.get("name_card", True) or getattr(self, "game_on", False) or getattr(self, "focus_phase", None) == "work":
-            return
-        if getattr(b, "drag", None) is not None or getattr(self, "scene", None) or b.surface is None:
+        if self.name_card_how() == "hover" and getattr(self, "focus_phase", None) != "work":
+            self.name_card_open(b)
+
+    def name_card_open(self, b):
+        if getattr(self, "game_on", False) or b not in self.buddies or getattr(self, "scene", None) or b.surface is None \
+                or getattr(b, "drag", None) is not None:
             return
         nc = getattr(self, "name_card", None)
         if nc is None:

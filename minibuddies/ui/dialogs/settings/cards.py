@@ -2,7 +2,7 @@
 
 - 제목 상자 하나 = 카드 한 줄: 이름 + 지금 상태 한 줄. 누르면 그 카드만 펼쳐짐(한 번에 하나)
 - 쉬운 모드(기본): 카드 안에서 잘 안 쓰는 줄은 '▾ 고급 N개 더'에 접음. 기본값에서 바꾼 줄은 고급이라도 늘 보임
-- 왼쪽 목록 아래 [전부 보기] (cfg.settings_all) → 고급 줄까지 전부
+- 왼쪽 목록 아래 [고급 설정까지 보기] (cfg.settings_all) → 고급 줄까지 전부
 - 설정 찾기는 언제나 전부에서 찾고, 찾은 줄이 접혀 있으면 그 카드를 열어 보여 줌
 
 저장·읽기 코드는 그대로: 조작칸을 옮기지 않고 상자를 감싸고 숨기기만 함 → 새 설정을 더해도 여기 안 적으면 그냥 다 보임.
@@ -104,7 +104,7 @@ def _idle(self):
 
 # 상자 제목의 시작: (그림, 카드 이름, 요약, 고급 줄 [(속성 이름, 기본값)], 고급 줄 글자의 시작, 통째로 고급?)
 CARDS = {
-    "말 많기": ("🌙", None, _quiet, [("q_how", "quiet")], (), False),
+    "수다스러운 정도": ("🌙", None, _quiet, [("q_how", "quiet")], (), False),
     "혼자 노는 방식": ("🎈", None, _play, [("cav", True), ("stay_cb", False), ("stay_side", "right"), ("stay_x", 80),
                                      ("nosky_cb", False), ("maxon_sp", 5)], (), False),
     "주변 반응": ("💤", None, lambda s: _on(s, ("slp_cb", "수면 모드"), ("rst_cb", "제자리 모드"), ("cp_cb", "커서랑 놀기"), ("sy_cb", "PC 상태 반응")),
@@ -126,6 +126,9 @@ CARDS = {
     "Claude 연결": ("🔌", None, lambda s: "켜짐 · Claude 가 펫을 움직일 수 있어요" if s.mcp_on.isChecked() else "꺼져 있어요", [], (), False),
 }
 TABS = ("움직임·놀이", "알림·노래", "AI 대화", "연결·도구")
+# 화면엔 없지만 설정 찾기에서 통할 말
+FIND = {"수다스러운 정도": "조용히 가끔 보통 수다쟁이 말수 말 많이 혼잣말 시끄러", "알림 시각": "알람 시간 인사", "노래 목록": "음악 유튜브",
+        "관심사 브리핑": "뉴스 소식", "시작": "자동 실행 부팅 시작 프로그램", "자리 비움 마중": "인사 다녀왔어"}
 
 
 def leaves(item):
@@ -295,12 +298,13 @@ class CardsMixin:
                 hold = QWidget(page)
                 lay.replaceWidget(box, hold)
                 card = Card(self, box, *CARDS[key])
+                card.title.setProperty("find", FIND.get(key, ""))
                 lay.replaceWidget(hold, card); hold.setParent(None); hold.deleteLater()
                 mine.append(card)
             self.cards += mine
             foot = QWidget(); fh = QHBoxLayout(foot); fh.setContentsMargins(6, 2, 6, 2)
             lab = QLabel(); lab.setStyleSheet("color:#8a7080;"); fh.addWidget(lab); fh.addStretch(1)
-            b = QPushButton("전부 보기"); b.setAutoDefault(False); b.clicked.connect(lambda: self.cards_sw.setChecked(True)); fh.addWidget(b)
+            b = QPushButton("고급 설정까지 보기"); b.setAutoDefault(False); b.clicked.connect(lambda: self.cards_sw.setChecked(True)); fh.addWidget(b)
             lay = page.layout()
             if isinstance(lay, QFormLayout):
                 lay.addRow(foot)
@@ -325,11 +329,11 @@ class CardsMixin:
                 lay.insertWidget(lay.indexOf(outer) + 1, g)
 
     def cards_switch(self, nav):
-        """왼쪽 목록 + 아래 [전부 보기]"""
+        """왼쪽 목록 + 아래 [고급 설정까지 보기]"""
         w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(6)
         w.setFixedWidth(nav.width() if nav.minimumWidth() == 0 else nav.minimumWidth())
         v.addWidget(nav, 1)
-        self.cards_sw = QCheckBox("전부 보기"); self.cards_sw.setChecked(self.cards_all)
+        self.cards_sw = QCheckBox("고급 설정까지 보기"); self.cards_sw.setChecked(self.cards_all)
         self.cards_sw.setToolTip("꺼 두면 자주 쓰는 설정과 내가 바꾼 설정만 보여요. 설정 찾기는 언제나 전부에서 찾아요.")
         self.cards_sw.setStyleSheet("padding:2px 8px 4px;")
         self.cards_sw.toggled.connect(self.cards_set_all)

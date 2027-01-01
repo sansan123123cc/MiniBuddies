@@ -328,7 +328,7 @@ class App(
         self.game_auto_start()                              # 전체화면 게임·동영상이면 알아서 게임 모드
         self.friends_start()                                # 친구 기록(같이 있던 시간 등) 1분마다
         self.diary_start()                                  # 어제 일기 못 썼으면 씀 (23시 일기는 1분마다 확인)
-        self.quiet_start()                                  # 말 많기·밤·회의 중 조용히 (4탄)
+        self.quiet_start()                                  # 수다스러운 정도·밤·회의 중 조용히 (4탄)
         self._safe(self.brief_start, "브리핑")               # 앉으면 브리핑 카드 · 앉는 시각 배우기 (6탄)
         QTimer.singleShot(6000, self.care_startup)            # 설정 파일이 깨져서 백업으로 되돌렸으면 알려 줌
         QTimer.singleShot(3500, self.hello_after)             # '껐다 켜'라고 시켜서 다시 켜졌으면 한마디 (6탄 ④)

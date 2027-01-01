@@ -47,7 +47,7 @@ class PetAnimation:
             return                                   # Claude 가 띄운 말풍선은 사용자가 닫을 때까지 그대로
         if not force and not self.app.cfg.get("bubbles", True):
             return
-        if not force and getattr(self.app, "chat_ok", None) and not self.app.chat_ok(self):   # 말 많기·방해 금지 (4탄)
+        if not force and getattr(self.app, "chat_ok", None) and not self.app.chat_ok(self):   # 수다스러운 정도·방해 금지 (4탄)
             return
         if not sticky:
             text = voice_filter(f"{self.char}@{self.app.outfit.get(self.char)}", text)

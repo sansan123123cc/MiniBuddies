@@ -459,6 +459,17 @@ class AppMenus:
         elif reason == QSystemTrayIcon.Trigger:
             t.start(QApplication.doubleClickInterval())   # 두 번 클릭인지 잠깐 보고
 
+    def _settings_tab(self, d, tab):
+        if not tab or not isinstance(tab, str):          # 메뉴에서 바로 이으면 눌림 여부(bool)가 들어옴
+            return
+        try:
+            tab = {"에디터": "만들기", "Claude": "AI 대화", "AI 연결": "AI 대화", "화면·움직임": "화면"}.get(tab, tab)   # 예전 탭 이름
+            for i in range(d.tabs.count()):
+                if d.tabs.tabText(i) == tab:
+                    d.tabs.setCurrentIndex(i)
+        except Exception:
+            pass
+
     def open_settings(self, tab=None):
         if native_dialog_open() or QApplication.activeModalWidget() is not None:
             return
@@ -468,7 +479,8 @@ class AppMenus:
             pass
         d = self.settings_dlg
         try:
-            if d is not None and d.isVisible():          # 이미 열려 있으면 앞으로만
+            if d is not None and d.isVisible():          # 이미 열려 있으면 앞으로 (고른 칸이 있으면 그 칸으로)
+                self._settings_tab(d, tab)
                 d.raise_(); d.activateWindow(); return
         except RuntimeError:                              # 지워진 창이면 새로 만듦
             pass
@@ -490,13 +502,5 @@ class AppMenus:
             except Exception:
                 pass
             return
-        if tab:
-            try:
-                tw = self.settings_dlg.tabs
-                tab = {"에디터": "만들기", "Claude": "AI 대화", "AI 연결": "AI 대화", "화면·움직임": "화면"}.get(tab, tab)   # 예전 탭 이름
-                for i in range(tw.count()):
-                    if tw.tabText(i) == tab:
-                        tw.setCurrentIndex(i)
-            except Exception:
-                pass
+        self._settings_tab(self.settings_dlg, tab)
         self.settings_dlg.show(); self.settings_dlg.raise_(); self.settings_dlg.activateWindow()

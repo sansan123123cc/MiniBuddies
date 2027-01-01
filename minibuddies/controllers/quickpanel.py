@@ -65,10 +65,10 @@ class QuickPanel(QWidget):
             b.clicked.connect(lambda _c, k=k: self.toggle(k))
             g.addWidget(b, 0, i); self.tg[k] = b
         v.addLayout(g)
-        # 말 많기 (5탄 ④: 설정 창까지 안 가고 여기서)
+        # 수다스러운 정도 (5탄 ④: 설정 창까지 안 가고 여기서)
         from minibuddies.controllers.quiet import CHAT_NAMES
         cr = QHBoxLayout(); cr.setSpacing(4)
-        cl = QLabel("말"); cl.setObjectName("sec"); cr.addWidget(cl)
+        cl = QLabel("수다"); cl.setObjectName("sec"); cl.setToolTip("수다스러운 정도 — 혼잣말을 얼마나 자주 할지"); cr.addWidget(cl)
         self.chat = []
         for i, n in enumerate(CHAT_NAMES):
             b = QPushButton(n); b.setObjectName("seg"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)

@@ -28,7 +28,7 @@ class PetInput:
                 self.app.touch(self, "pat")
             elif self.pat > 45 and self.state == "happy":
                 self.t = max(self.t, 30)          # 계속 쓰다듬으면 계속 행복
-            if self.pat == 90 and getattr(self.app, "name_card_maybe", None):   # 1.5초 올려 두면 이름표 카드
+            if self.pat == 90 and getattr(self.app, "name_card_maybe", None):   # 1.5초 올려 두면 이름표 카드 (그렇게 고른 사람만)
                 self.app.name_card_maybe(self)
         else:
             self.pat = 0
@@ -99,6 +99,9 @@ class PetInput:
             tok = object(); self._click = tok
             QTimer.singleShot(QApplication.doubleClickInterval() + 40,
                               lambda: self._single_click() if getattr(self, "_click", None) is tok else None)
+            if getattr(self.app, "name_card_click", None):    # 이름표 카드는 반응보다 먼저 (따닥의 첫 번째면 안 뜨게 조금만 기다림)
+                QTimer.singleShot(min(220, QApplication.doubleClickInterval()),
+                                  lambda: self.app.name_card_click(self) if getattr(self, "_click", None) is tok else None)
             return
         if self.stay_art():                           # LD: 놓으면 던져지거나 떨어지지 않고 바닥에 바로 섬
             self.ld_settle()
@@ -149,6 +152,8 @@ class PetInput:
     def mouseDoubleClickEvent(self, e):
         self._click = None                            # 첫 번째 '톡' 폴짝은 취소
         self.drag = None
+        if getattr(self.app, "name_card_hide", None):
+            self.app.name_card_hide()
         self.vx = 0
         if self.surface is None:
             self.stand_on(self.find_floor(self.cx, self.feet()) or self.surfaces()[-1])
