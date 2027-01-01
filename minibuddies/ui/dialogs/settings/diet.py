@@ -144,6 +144,7 @@ class DietMixin:
             it = QListWidgetItem(f"{tab or '기타'}  ›  {name}: {show_val(cur)}   (기본 {show_val(dflt)})")
             it.setData(Qt.UserRole + 1, name)
             r.addItem(it)
+        r.setFixedHeight(min(170, 12 + sum(r.sizeHintForRow(k) for k in range(min(8, r.count())))))
         r.show()
 
     def diet_go(self, item):

@@ -29,6 +29,7 @@ from minibuddies.ui.dialogs.settings.packs import InstalledPacks
 from minibuddies.ui.dialogs.settings.quick import QuickTab
 from minibuddies.ui.dialogs.settings.hotkeys_tab import HotkeysTab
 from minibuddies.ui.dialogs.settings.quiet_tab import QuietTab
+from minibuddies.ui.dialogs.settings.cards import CardsMixin
 from minibuddies.ui.dialogs.settings.diet import DietMixin
 from minibuddies.ui.dialogs.settings.wall import WallpaperTab
 from minibuddies.ui.dialogs.settings.widgets_tab import WidgetsTab
@@ -80,9 +81,9 @@ QPushButton:pressed{background:#f0b7cf;}
 QPushButton:default{background:#e86a9b;color:white;border-color:#e86a9b;font-weight:bold;}
 QPushButton:disabled{color:#c9a9b8;background:#f8eef3;}
 QCheckBox{spacing:8px;}
-QCheckBox::indicator{width:17px;height:17px;border:1px solid #e3a3bf;border-radius:5px;background:white;}
+QCheckBox::indicator,QListWidget::indicator{width:17px;height:17px;border:1px solid #e3a3bf;border-radius:5px;background:white;}
 QCheckBox::indicator:hover{border-color:#e86a9b;}
-QCheckBox::indicator:checked{background:#e86a9b;border-color:#e86a9b;image:url(%(ck)s);}
+QCheckBox::indicator:checked,QListWidget::indicator:checked{background:#e86a9b;border-color:#e86a9b;image:url(%(ck)s);}
 QComboBox,QSpinBox,QTimeEdit,QLineEdit{background:white;border:1px solid #f0c3d6;border-radius:8px;padding:3px 8px;min-height:22px;}
 QComboBox:focus,QSpinBox:focus,QLineEdit:focus,QTimeEdit:focus{border-color:#e86a9b;}
 QComboBox::drop-down{border:none;width:22px;}
@@ -102,6 +103,7 @@ QScrollBar:horizontal{background:transparent;height:10px;margin:2px;}
 QScrollBar::handle:horizontal{background:#f0c3d6;border-radius:4px;min-width:30px;}
 QScrollBar::add-line,QScrollBar::sub-line{height:0;width:0;}
 QListWidget,QTableWidget,QTextBrowser{background:white;border:1px solid #f0c3d6;border-radius:8px;}
+QListWidget#found::item{padding:4px 6px;}
 QHeaderView::section{background:#fbe3ee;color:#9a4d6e;border:none;padding:4px;}
 QListWidget#nav{background:#fffafc;border:1px solid #f3c6d8;border-radius:12px;padding:6px;outline:0;font-size:10.5pt;}
 QListWidget#nav::item{padding:9px 12px;border-radius:9px;color:#9a4d6e;margin:1px 0;}
@@ -132,7 +134,7 @@ class SideTabs(QTabWidget):
         self.nav.takeItem(index)
 
 
-class SettingsDialog(DietMixin, QuickTab, HotkeysTab, QuietTab, CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
+class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
     """환경설정 창 — 고른 값은 [확인]/[적용]을 눌러야 반영되고 settings.json 에 저장됨"""
 
     def __init__(self, app):
@@ -225,7 +227,8 @@ class SettingsDialog(DietMixin, QuickTab, HotkeysTab, QuietTab, CharacterTabs, W
             lay.addWidget(self.banner)
         lay.addLayout(self.search_bar(tabs))
         self.diet_setup(tabs)                                # 목록 묶음·바꿈 수·자세히 접기 (4탄)
-        body = QHBoxLayout(); body.addWidget(tabs.nav); body.addWidget(tabs, 1)
+        self.cards_setup(tabs)                               # 요약 카드 · 쉬운 모드 (5탄)
+        body = QHBoxLayout(); body.addWidget(self.cards_switch(tabs.nav)); body.addWidget(tabs, 1)
         lay.addLayout(body, 1); lay.addLayout(bot)
         self.adjustSize()
         cur = target_screen().availableGeometry()
@@ -255,16 +258,19 @@ class SettingsDialog(DietMixin, QuickTab, HotkeysTab, QuietTab, CharacterTabs, W
         box = QVBoxLayout()
         self.set_q = QLineEdit(); self.set_q.setClearButtonEnabled(True)
         self.set_q.setPlaceholderText("설정 찾기 — 예: 크기, 알림, 검색, Gemini, 자동 실행 (초성 ㅋㄱ 도 돼요)")
-        self.set_res = QListWidget(); self.set_res.setMaximumHeight(170); self.set_res.hide()
+        self.set_res = QListWidget(); self.set_res.setObjectName("found"); self.set_res.setMaximumHeight(170); self.set_res.hide()
         qrow = QHBoxLayout(); qrow.addWidget(self.set_q, 1)
         self.diet_btn = QPushButton("바꾼 것만"); self.diet_btn.setToolTip("기본값에서 바꾼 설정만 모아 보기")
         self.diet_btn.clicked.connect(lambda: self.diet_show())
         qrow.addWidget(self.diet_btn)
-        box.addLayout(qrow); box.addWidget(self.set_res)
+        self.set_hint = QLabel("바꾼 건 아래 [확인]이나 [적용]을 누르면 저장돼요."); self.set_hint.setStyleSheet("color:#b0476f;"); self.set_hint.hide()
+        box.addLayout(qrow); box.addWidget(self.set_res); box.addWidget(self.set_hint)
         def searchable_widgets():
             for i in range(tabs.count()):
                 page, tname = tabs.widget(i), tabs.tabText(i)
                 for w in page.findChildren(QWidget):
+                    if w.property("nosearch"):
+                        continue
                     if isinstance(w, QGroupBox):
                         t = w.title()
                     elif isinstance(w, (QCheckBox, QRadioButton, QPushButton, QLabel)):
@@ -285,7 +291,7 @@ class SettingsDialog(DietMixin, QuickTab, HotkeysTab, QuietTab, CharacterTabs, W
             return x.lower().replace(" ", "")
         def find(text):
             q = norm(text)
-            self.set_res.clear()
+            self.set_res.clear(); self.set_hint.hide()
             if not q:
                 self.set_res.hide(); return
             cq = self._cho(q)
@@ -298,11 +304,15 @@ class SettingsDialog(DietMixin, QuickTab, HotkeysTab, QuietTab, CharacterTabs, W
                     one = t.splitlines()[0]
                     it = QListWidgetItem(f"{tname}  ›  {one[:70]}" + ("…" if len(one) > 70 else ""))
                     it.setData(Qt.UserRole, (i, w))
+                    if isinstance(w, QCheckBox) and w.isEnabled():        # 켜고 끄기는 결과 줄에서 바로
+                        it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+                        it.setCheckState(Qt.Checked if w.isChecked() else Qt.Unchecked)
                     self.set_res.addItem(it); n += 1
                     if n >= 40:
                         break
             if not n:
                 self.set_res.addItem("찾는 설정이 없어요 — 다른 말로 찾아봐 주세요")
+            self.set_res.setFixedHeight(min(170, 12 + sum(self.set_res.sizeHintForRow(k) for k in range(min(8, self.set_res.count())))))
             self.set_res.show()
         def go(item):
             d = item.data(Qt.UserRole)
@@ -311,7 +321,7 @@ class SettingsDialog(DietMixin, QuickTab, HotkeysTab, QuietTab, CharacterTabs, W
             i, w = d
             if sip.isdeleted(w):
                 return
-            self.diet_unfold_for(w)
+            self.diet_unfold_for(w); self.cards_reveal(w)
             tabs.setCurrentIndex(i)
             sa = tabs.widget(i)
             if isinstance(sa, QScrollArea):
@@ -326,7 +336,21 @@ class SettingsDialog(DietMixin, QuickTab, HotkeysTab, QuietTab, CharacterTabs, W
         self.refresh_settings_search = lambda: find(self.set_q.text())
         self.set_q.textChanged.connect(find)
         self.set_q.returnPressed.connect(lambda: self.set_res.count() and go(self.set_res.item(0)))
-        self.set_res.itemClicked.connect(lambda it: self.diet_go(it) or go(it))
+        def flipped(it):
+            """결과 줄의 체크를 누름 → 원래 칸을 바꿈 (저장은 다른 설정처럼 [확인]/[적용] 때)"""
+            d = it.data(Qt.UserRole)
+            if not d or sip.isdeleted(d[1]) or not isinstance(d[1], QCheckBox):
+                return
+            on = it.checkState() == Qt.Checked
+            if d[1].isChecked() != on:
+                self._flip = it                         # 바로 뒤에 오는 itemClicked 는 '그 칸으로'가 아님
+                d[1].setChecked(on); self.set_hint.show()
+        def clicked(it):
+            was, self._flip = getattr(self, "_flip", None), None
+            if was is not it:
+                self.diet_go(it) or go(it)
+        self.set_res.itemChanged.connect(flipped)
+        self.set_res.itemClicked.connect(clicked)
         self.set_res.itemActivated.connect(go)
         return box
 

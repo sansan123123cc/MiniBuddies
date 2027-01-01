@@ -5,7 +5,7 @@
 """
 
 from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QSlider, QSpinBox, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QPushButton, QSlider, QSpinBox, QVBoxLayout, QWidget
 
 
 def _link(a, b):
@@ -18,6 +18,12 @@ class QuickTab:
     def tab_quick(self):
         app = self.app
         w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0)
+        cr = QHBoxLayout(); cr.setSpacing(6)                      # 자주 찾는 것 (5탄 ③): 누르면 설정 찾기에 넣어 줌
+        cl = QLabel("자주 찾는 것"); cl.setStyleSheet("color:#8a7080;"); cr.addWidget(cl)
+        for word in ("조용히", "말풍선", "크기", "알림", "브리핑", "자동 실행"):
+            b = QPushButton(word); b.setAutoDefault(False); b.setStyleSheet("padding:2px 12px;border-radius:12px;")
+            b.clicked.connect(lambda _c, word=word: self.set_q.setText(word)); cr.addWidget(b)
+        cr.addStretch(1); v.addLayout(cr)
         f = QFormLayout(); v.addLayout(f)
         if getattr(self, "sl", None) is not None:              # 캐릭터 크기 ↔ 캐릭터 탭 슬라이더
             sl = QSlider(Qt.Horizontal); sl.setRange(self.sl.minimum(), self.sl.maximum()); sl.setValue(self.sl.value())

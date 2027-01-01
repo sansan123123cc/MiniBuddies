@@ -40,6 +40,7 @@ from minibuddies.controllers.palette import PaletteController
 from minibuddies.controllers.undo import UndoController
 from minibuddies.controllers.quiet import QuietController
 from minibuddies.controllers.teams import TeamsController
+from minibuddies.controllers.light import LightController
 from minibuddies.controllers.inbox import InboxController
 from minibuddies.controllers.quickpanel import QuickPanelController
 from minibuddies.controllers.integrations import ExternalAppsController
@@ -97,6 +98,7 @@ class App(
     UndoController,
     QuietController,
     TeamsController,
+    LightController,
 ):
     def _cfg_auto_restore(self):
         """settings.json 이 깨졌을 때: 깨진 건 .bad 로 두고 가장 최근 백업을 읽음. 없으면 {}"""
@@ -122,6 +124,7 @@ class App(
         return {}
 
     def __init__(self):
+        self.boot_t0, self.boot_fresh, self.boot_secs = time.perf_counter(), 0, None
         self.qapp = QApplication.instance() or QApplication(sys.argv)   # 처음 고르기 창이 먼저 만들었으면 그걸 씀
         try:                                   # 창 아이콘 (엘리시아)
             from PyQt5.QtGui import QIcon
@@ -150,30 +153,13 @@ class App(
         self.lock.newConnection.connect(self.on_lock_conn)
         self.chars = {}
         if os.path.isdir(CHARS_DIR):
-            for name in sorted(os.listdir(CHARS_DIR)):
-                if name.startswith("_"):
-                    continue
-                d = os.path.join(CHARS_DIR, name)
-                if not os.path.exists(os.path.join(d, "0.png")):
-                    continue
-                rope, art, cycles, extra = {}, 1.0, {}, {}
-                try:
-                    raw = json.load(open(os.path.join(d, "meta.json"), encoding="utf-8"))
-                    meta = {int(k): v for k, v in raw["frames"].items()}
-                    rope = raw.get("rope", {})
-                    art = float(raw.get("scale", 1.0))         # LD 의상처럼 크게 그릴 그림
-                    cycles = {k: [int(f) for f in v] for k, v in (raw.get("cycles") or {}).items()
-                              if isinstance(v, list) and v and all(str(f).isdigit() for f in v)}
-                    extra = {k: raw[k] for k in ("speed", "cycle_size", "cycle_marks", "stay", "touch_rest", "touch_toggle", "walk_ticks", "cell") if k in raw}
-                except Exception:
-                    meta = {}
-                try:
-                    label = open(os.path.join(d, "name.txt"), encoding="utf-8").read().strip()
-                except Exception:
-                    label = name
-                self.chars[name] = {"dir": d, "meta": meta, "label": label, "rope": rope,
-                                    "persona": persona_of(name, d), "scale": art,
-                                    "cycles": {k: v for k, v in cycles.items() if all(f in meta for f in v)}, **extra}
+            from minibuddies.charindex import read_chars
+            found, self.boot_fresh = read_chars(CHARS_DIR)      # 한 파일로 모아 둔 목록 + 바뀐 폴더만 다시 읽기
+            for name, d, rec in found:
+                meta = {int(k): v for k, v in rec["frames"].items()}
+                self.chars[name] = {"dir": d, "meta": meta, "label": rec["label"], "rope": rec["rope"],
+                                    "persona": persona_of(name, d), "scale": rec["scale"],     # scale: LD 의상처럼 크게 그릴 그림
+                                    "cycles": {k: v for k, v in rec["cycles"].items() if all(f in meta for f in v)}, **rec["extra"]}
         # 의상 폴더(이름@의상)는 한 캐릭터로 묶음
         self.outfits = {}
         for name in list(self.chars):
@@ -284,6 +270,7 @@ class App(
         n0 = len(self.live_team()) if (self.one_each and self.team) else min(START_COUNT, self.cap())
         for i in range(n0):
             QTimer.singleShot(i * 600, self.add)
+        QTimer.singleShot(1, lambda: self._safe(self.boot_mark, "켜는 시간"))
         self.group = None
         self.pending = set()
         self.substeps = max(1, min(3, int(self.cfg.get("fps", 1))))   # 1=60fps(기본) 2=30fps 3=20fps

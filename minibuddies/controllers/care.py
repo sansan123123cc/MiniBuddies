@@ -270,9 +270,8 @@ class CareController:
             "wall_paused": bool(getattr(self, "wall_paused", False)),
         }
         try:
-            import psutil                              # 있으면 메모리도
-            p = psutil.Process()
-            info["rss_mb"] = round(p.memory_info().rss / 1048576)
+            info["boot_secs"] = getattr(self, "boot_secs", None)
+            info["usage"] = self.light_usage()         # 메모리·CPU (펫·배경·사용량 창)
         except Exception:
             pass
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:

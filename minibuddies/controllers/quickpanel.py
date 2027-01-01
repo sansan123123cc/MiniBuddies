@@ -21,6 +21,9 @@ QPushButton:hover{background:#f7cfe0;}
 QPushButton#tg{background:white;color:#9a4d6e;border-radius:12px;padding:8px 2px;font-size:9pt;}
 QPushButton#tg:checked{background:#e86a9b;border-color:#e86a9b;color:white;font-weight:bold;}
 QPushButton#tg:disabled{color:#d6bcc8;background:#fdf6f9;}
+QPushButton#seg{background:white;color:#9a4d6e;padding:5px 2px;font-size:9pt;}
+QPushButton#seg:hover{background:#fbe3ee;}
+QPushButton#seg:checked{background:#e86a9b;border-color:#e86a9b;color:white;font-weight:bold;}
 QPushButton#link{background:transparent;border:none;color:#a0708a;text-decoration:underline;padding:0;font-size:9pt;}
 QPushButton#x{background:transparent;border:none;color:#a0708a;font-size:11pt;padding:0 4px;}
 QFrame#box{background:white;border:1px solid #f3c6d8;border-radius:12px;}
@@ -62,6 +65,15 @@ class QuickPanel(QWidget):
             b.clicked.connect(lambda _c, k=k: self.toggle(k))
             g.addWidget(b, 0, i); self.tg[k] = b
         v.addLayout(g)
+        # 말 많기 (5탄 ④: 설정 창까지 안 가고 여기서)
+        from minibuddies.controllers.quiet import CHAT_NAMES
+        cr = QHBoxLayout(); cr.setSpacing(4)
+        cl = QLabel("말"); cl.setObjectName("sec"); cr.addWidget(cl)
+        self.chat = []
+        for i, n in enumerate(CHAT_NAMES):
+            b = QPushButton(n); b.setObjectName("seg"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _c, i=i: self.set_chat(i)); cr.addWidget(b, 1); self.chat.append(b)
+        v.addLayout(cr)
         # 집중 진행
         self.fbox = QFrame(); self.fbox.setObjectName("box")
         fl = QVBoxLayout(self.fbox); fl.setContentsMargins(12, 8, 12, 10); fl.setSpacing(6)
@@ -81,6 +93,13 @@ class QuickPanel(QWidget):
         self.open_ib.clicked.connect(lambda: (self.close(), self.app.open_inbox()))
         sec.addWidget(self.open_ib); v.addLayout(sec)
         self.recent = QVBoxLayout(); self.recent.setSpacing(0); v.addLayout(self.recent)
+        # 지금 쓰는 양 (4탄 ④)
+        lr = QHBoxLayout(); lr.setSpacing(6)
+        self.light = QLabel(); self.light.setWordWrap(True); self.light.setObjectName("sub"); lr.addWidget(self.light, 1)
+        self.light_btn = QPushButton("가볍게"); self.light_btn.setStyleSheet("padding:3px 10px;font-size:9pt;")
+        self.light_btn.setToolTip("펫은 초당 30번, 움직이는 배경은 15번만 그리고 기억해 둔 그림을 비워요. 다시 누르면 원래대로.")
+        self.light_btn.clicked.connect(self.toggle_light); lr.addWidget(self.light_btn, 0, Qt.AlignVCenter)
+        v.addLayout(lr)
         # 아래 버튼
         line = QFrame(); line.setFixedHeight(1); line.setStyleSheet("background:#f6d6e4;"); v.addWidget(line)
         ft = QHBoxLayout(); ft.setSpacing(6)
@@ -152,7 +171,41 @@ class QuickPanel(QWidget):
             self.recent.addWidget(row)
         if not items:
             e = QLabel("아직 알림이 없어요"); e.setObjectName("sub"); self.recent.addWidget(e)
+        lv = a.chat_level()
+        for i, b in enumerate(self.chat):
+            b.setChecked(i == lv)
+        self.refresh_light()
         self.adjustSize()
+
+    def refresh_light(self):
+        a = self.app
+        try:
+            u = a.light_usage()
+        except Exception as e:
+            a.ask_log(f"light: {e}")
+            self.light.hide(); self.light_btn.hide(); return
+        col = {"ok": "#3fae6a", "mid": "#f0a040"}.get(u["grade"], "#e0526a")
+        word = {"ok": "가벼워요", "mid": "조금 무거워요"}.get(u["grade"], "무거워요")
+        on = a.light_on()
+        cpu = "" if u["cpu"] is None else f" · CPU {u['cpu']:.0f}%"
+        line = f"<span style='color:{col}'>●</span> {'가볍게 도는 중' if on else word} · {u['mb']:,}MB{cpu}"
+        why = "" if on else a.light_why(u)
+        self.light.setText(line + (f"<br>{why}" if why else ""))
+        tip = "\n".join(f"{n}: {m:,}MB" + ("" if c is None else f" · CPU {c:.0f}%") for n, m, c in u["parts"])
+        self.light.setToolTip(tip + (f"\n켜는 데 {a.boot_secs}초 걸렸어요" if a.boot_secs else ""))
+        self.light_btn.setText("원래대로" if on else "가볍게")
+
+    def toggle_light(self):
+        self.app.light_set(not self.app.light_on()); self.refresh()
+
+    def set_chat(self, i):
+        a = self.app
+        a.cfg["chat"] = i; a.save_cfg()
+        try:
+            a.quiet_tick()
+        except Exception:
+            pass
+        self.refresh()
 
     # ── 동작 ──
     def toggle(self, k):
