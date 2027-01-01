@@ -28,7 +28,7 @@ class RosterController:
         self.save_cfg()
         if names and self.buddies:
             self.force_say(random.choice(self.buddies),
-                           f"새 친구가 왔어요: {names}! 우클릭 → 멤버 부르기 또는 환경설정 → 캐릭터에서 불러 주세요♪", 14)
+                           f"새 친구가 왔어요: {names}! 우클릭 › 다 같이 · 부르기 · 놀이 › 멤버 부르기, 또는 환경설정 › 캐릭터에서 불러 주세요♪", 14)
 
     def set_team(self, new):
         """합본: 그룹만 / 인물별로 부르기. 빠지는 아이는 풍선·땅굴로 퇴장, 들어오는 아이는 등장"""

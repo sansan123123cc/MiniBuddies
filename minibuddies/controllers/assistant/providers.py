@@ -22,7 +22,7 @@ def claude_err_msg(err, what="대답"):
     if "시간 초과" in (err or "") or "timeout" in low:
         return f"{what}이 너무 오래 걸려서 멈췄어요… 다시 해 주세요!"
     if "enoent" in low or "not found" in low or "찾을 수 없" in (err or ""):
-        return "Claude Code 를 못 찾았어요. 설치돼 있는지 확인해 주세요! (환경설정 → AI 연결)"
+        return "Claude Code 를 못 찾았어요. 설치돼 있는지 확인해 주세요! (환경설정 › AI 대화)"
     return f"앗, {what}을 못 받았어요… ({(err or '')[:60]})"
 
 

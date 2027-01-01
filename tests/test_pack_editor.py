@@ -400,7 +400,7 @@ class PackEditorIntegrationTest(unittest.TestCase):
 
         def click_character_action(menu, _pos):
             name = app.chars[cat.char]["label"]
-            play_menu = next(item.menu() for item in menu.actions() if item.text() == f"{name}이랑 놀기")
+            play_menu = next(item.menu() for item in menu.actions() if item.text() == f"{name}랑 놀기")
             plugins = next(item.menu() for item in play_menu.actions() if item.text() == "플러그인")
             self.assertNotIn(pack.label, [item.text() for item in plugins.actions()])
             action = next(item for item in play_menu.actions() if item.text() == "인사하기")

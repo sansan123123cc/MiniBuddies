@@ -77,11 +77,14 @@ class Palette(QWidget):
                             walk(ac.menu(), pre + [t]); continue
                         if t in SKIP or t.startswith("★"):
                             continue
+                        if "멤버 부르기" in pre and ac.isChecked():      # 이미 나와 있는 친구 — 누르면 부르는 게 아니라 보내 버림
+                            continue
+                        play = bool(pre) and (pre[0].startswith("다 같이") or pre[0].endswith(" 놀기"))   # 놀이는 많아서 글자를 쳤을 때만
                         import re
                         hk = re.search(r"\s+((?:(?:Ctrl|Alt|Shift|Win)\+)+\S+)$", t)   # 메뉴 글자 끝 단축키는 경로 쪽으로
                         if hk:
                             t = t[:hk.start()].rstrip()
-                        out.append({"group": "할 일", "label": t, "path": " › ".join(["우클릭"] + pre) + (f" · {hk.group(1)}" if hk else ""), "run": ac.trigger})
+                        out.append({"group": "할 일", "label": t, "path": " › ".join(["우클릭"] + pre) + (f" · {hk.group(1)}" if hk else ""), "run": ac.trigger, "only_q": play})
                 walk(self._menu, [])
             except Exception as e:
                 a.ask_log(f"palette menu error: {e}")
@@ -119,7 +122,8 @@ class Palette(QWidget):
                                 "run": lambda iid=it["id"], m=mon: a.wall_undoable(lambda: a.wall_set(m, iid)), "only_q": True})
         except Exception:
             pass
-        return out
+        mine = {i["label"] for i in out if i["group"] == "친구"}      # 같은 일이 메뉴와 친구 쪽에 둘 다 있으면 친구 쪽 하나만
+        return [i for i in out if i["group"] != "할 일" or i["label"].rstrip("…") not in mine]
 
     def key(self, it):
         return it["group"] + "|" + it["label"]

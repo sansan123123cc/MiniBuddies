@@ -184,7 +184,7 @@ class BriefingController:
         sp = self.brief_pet() or (self.buddies or [None])[0]
         if not keys:
             if sp:
-                self.force_say(sp, "브리핑 받을 관심사 키워드를 먼저 정해 줘~ (환경설정 → AI 대화 → 관심사 브리핑)", 8)
+                self.force_say(sp, "브리핑 받을 관심사 키워드를 먼저 정해 줘~ (환경설정 › AI 대화 › 관심사 브리핑)", 8)
             return
         if not self.claude_cli():
             if sp:

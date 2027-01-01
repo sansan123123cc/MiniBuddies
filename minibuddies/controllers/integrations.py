@@ -125,7 +125,7 @@ class ExternalAppsController:
                 return
             need, q = "files", (dlg.textValue().strip() + "\n대상 파일: \n" + plist + "\n" + rule)
         if not self.drop_allowed(need, dirs):
-            b.say("알겠어, 안 건드릴게~ (환경설정 → AI 연결 → 작업 권한)", 120)
+            b.say("알겠어, 안 건드릴게~ (환경설정 › AI 대화 › 작업 권한)", 120)
             return
         b.say(random.choice(DROP_LINES["start"]), 150)
         self.ask_log(f"file drop {need}: {names}")

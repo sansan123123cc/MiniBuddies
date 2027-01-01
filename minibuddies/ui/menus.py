@@ -133,9 +133,9 @@ class AppMenus:
         # 2) 합동 장면 (그룹이 여럿이면 한 메뉴 안에 그룹별로)
         sqs = [sq for sq in self.scene_squads() if self.scenes_ok(sq)]
         if sqs:
-            top = m.addMenu("합동 장면" if len(self.scene_sets) > 1 else "4인 합동 장면")
+            sc_m = m.addMenu("합동 장면" if len(self.scene_sets) > 1 else "4인 합동 장면")     # 이름을 top 으로 쓰면 맨 위 메뉴를 덮어씀 (그래서 네 명이 다 나와 있으면 메뉴가 뒤섞였음)
             for sq in sqs:
-                sm2 = top.addMenu(f"{SQUAD_NAME[sq]}") if len(self.scene_sets) > 1 else top
+                sm2 = sc_m.addMenu(f"{SQUAD_NAME[sq]}") if len(self.scene_sets) > 1 else sc_m
                 for lab, k in SCENE_MENU[sq]:
                     sm2.addAction(lab, lambda k=k, sq=sq: self.group_event("scene:%s:%s" % (sq, k), force=True))
         # 3) 같이 놀기: 단체 놀이 + 둘이 놀기 + 다 같이
@@ -179,7 +179,8 @@ class AppMenus:
             la = om.addAction("이 모습 고정 (알아서 안 바꿈)")
             la.setCheckable(True); la.setChecked(who.char in self.cfg.get("outfit_lock", []))
             la.toggled.connect(lambda on, base=who.char: self.toggle_outfit_lock(base, on))
-        wm = QMenu(f"{lab}이랑 놀기")              # 이 아이 전용 동작·이벤트는 한 칸 안으로
+        from minibuddies.controllers.assistant.briefdata import josa
+        wm = QMenu(josa(lab, "이랑", "랑") + " 놀기")              # 이 아이 전용 동작·이벤트는 한 칸 안으로
         self.plugin_menu(wm, who)
         if pack := self.plugins.character_packs.get(who.char):
             self._pack_actions(wm, who, pack)
@@ -283,6 +284,7 @@ class AppMenus:
         top.addAction("다시 시작", self.restart_with_update)
         top.addAction("종료", self.qapp.quit)
         if build_only:
+            top._kept = [m, wm]             # addMenu(QMenu) 는 주인이 안 됨 → 안 붙잡으면 함수가 끝날 때 '다 같이 · 부르기 · 놀이'·'○○이랑 놀기' 가 통째로 사라짐
             return top
         self.menu_add_recent(top, recent_at)
         def _menus(mn, seen, par=None, act=None):
@@ -369,6 +371,8 @@ class AppMenus:
         walk(top, ())
         acts = []
         for p in (self.cfg.get("menu_recent") or [])[:3]:
+            if tuple(p) not in paths:                   # 예전 글자('리제이랑 놀기')로 기억해 둔 것
+                p = [x.replace("이랑 놀기", "랑 놀기") for x in p]
             ac = paths.get(tuple(p))
             if ac is None or not ac.isEnabled():
                 continue

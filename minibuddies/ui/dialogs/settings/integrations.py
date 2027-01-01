@@ -54,7 +54,7 @@ class IntegrationTabs:
         ag.addWidget(self.ask_mode)
         cx = self.app.codex_cli()
         ag.addWidget(QLabel("Claude Code: " + ("찾음 ✓" if cli else "아직 없음 — PowerShell 에서  irm https://claude.ai/install.ps1 | iex")
-                            + "\nChatGPT(Codex): " + ("찾음 ✓" if cx else "아직 없음 — '설치·연결 방법'을 눌러 보세요")))
+                            + "\nChatGPT(Codex): " + ("찾음 ✓" if cx else "아직 없음 — 아래 '자세한 방법'을 눌러 보세요")))
         row = QHBoxLayout()
         for lab, fn in [("Claude 연결 가이드 보기", "Claude_연결_가이드.txt"), ("Claude Code 설치하기", "INSTALL_CLAUDE_CODE.bat")]:
             bt2 = QPushButton(lab)

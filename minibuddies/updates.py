@@ -12,6 +12,7 @@ from minibuddies.runtime import BASE
 #   manifest.json : 올리는 쪽(tools/publish.py)이 만듦 {"build", "version", "repo", "branch", "files": {경로: sha256}}
 #   update.json   : 이 컴퓨터 전용 {"token": 읽기 전용 토큰, "auto": true} — 저장소에는 안 올라감
 UPD_KEEP = {"settings.json", "update.json", "ask.log", "대화기록.txt", "manifest.json", "crash.log", "crash.log.old"}
+UPD_KEEP_DIR = ("claude_history/", "브리핑/", "wallpapers/")      # 쓰는 사람의 기록·배경 — 받지도 지우지도 않음
 
 def upd_path(name):
     return os.path.join(BASE, name)
@@ -120,7 +121,7 @@ def upd_missing(files):
     if not files:
         return 0
     sel = upd_selected(files)
-    return sum(1 for rel in files if rel not in UPD_KEEP and not rel.startswith("..") and not os.path.isabs(rel)
+    return sum(1 for rel in files if rel not in UPD_KEEP and not rel.startswith(("..",) + UPD_KEEP_DIR) and not os.path.isabs(rel)
                and upd_wanted(rel, sel) and not os.path.exists(upd_path(rel)))
 
 def upd_fetch_manifest():
@@ -154,7 +155,7 @@ def upd_check():
                 mins = 60
             return None, "GitHub 요청 한도에 걸렸어요 — 약 %d분 뒤에 다시 해 주세요 (토큰 문제 아님)" % mins
         if e.code in (401, 403):
-            return None, "토큰이 틀렸거나 만료됐어요 (환경설정 → 업데이트에서 새 토큰 넣기)"
+            return None, "토큰이 틀렸거나 만료됐어요 (환경설정 › 업데이트에서 새 토큰 넣기)"
         if e.code == 404:
             return None, "저장소를 못 찾았어요 (이름 또는 토큰 권한 확인)"
         return None, f"업데이트 확인 실패 (HTTP {e.code})"
@@ -238,7 +239,7 @@ def upd_fetch(remote, progress=None):
     sel = upd_selected(files)
     need = []
     for rel, sha in files.items():
-        if rel in UPD_KEEP or rel.startswith("..") or os.path.isabs(rel):
+        if rel in UPD_KEEP or rel.startswith(("..",) + UPD_KEEP_DIR) or os.path.isabs(rel):
             continue
         if not upd_wanted(rel, sel):                   # 고르지 않은 캐릭터는 안 받음
             continue
@@ -323,7 +324,7 @@ def upd_swap(remote, need):
         _upd_replace(os.path.join(stage, rel), dst)
     old = upd_load("manifest.json").get("files", {})
     for rel in old:                                    # 새 버전에서 빠진 파일 정리
-        if rel not in files and rel not in UPD_KEEP and not rel.startswith(".."):
+        if rel not in files and rel not in UPD_KEEP and not rel.startswith(("..",) + UPD_KEEP_DIR):
             try:
                 os.remove(upd_path(rel))
             except OSError:

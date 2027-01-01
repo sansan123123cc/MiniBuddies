@@ -288,11 +288,11 @@ QLabel#mon{font-size:8pt;color:white;background:#5b7fd6;border-radius:6px;paddin
 QLabel#nm{font-size:9pt;color:#4a3a44;}
 QLabel#star{color:#e3d0d8;font-size:11pt;padding:0 1px;}
 QLabel#star[on="true"]{color:#f5b301;}
-QPushButton#team{border:1px solid #f0c3d6;background:white;color:#9a4d6e;border-radius:12px;padding:3px 11px;min-height:0;}
+QPushButton#team{border:1px solid #f0c3d6;background:white;color:#9a4d6e;border-radius:12px;padding:3px 11px;min-height:20px;}
 QPushButton#team[on="true"]{background:#e86a9b;color:white;border-color:#e86a9b;font-weight:bold;}
 QPushButton#more{background:transparent;border:none;color:#b0476f;text-decoration:underline;font-size:8.5pt;padding:0;min-height:0;}
 QLabel#ghead{color:#c8467e;font-weight:bold;font-size:10.5pt;}
-QPushButton#chip{border:1px solid #f0c3d6;background:white;color:#9a4d6e;border-radius:12px;padding:3px 11px;min-height:0;}
+QPushButton#chip{border:1px solid #f0c3d6;background:white;color:#9a4d6e;border-radius:12px;padding:3px 11px;min-height:20px;}
 QPushButton#chip:checked{background:#e86a9b;color:white;border-color:#e86a9b;}
 QPushButton#tray{background:#fbe3ee;color:#8a3a5e;border:none;border-radius:11px;padding:2px 9px;min-height:0;font-size:9pt;}
 QPushButton#tray:hover{background:#f7cfe0;}

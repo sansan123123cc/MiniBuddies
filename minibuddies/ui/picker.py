@@ -105,7 +105,7 @@ class CharPicker(QDialog):
         self.mbtn = {}
         if self.market_packs:
             bv.addWidget(QLabel("<b>받은 캐릭터 팩</b>"))
-            self.mbox = QGroupBox("창작마당에서 받은 캐릭터 (새로 받기는 환경설정 → 에디터 → 창작마당)")
+            self.mbox = QGroupBox("창작마당에서 받은 캐릭터 (새로 받기는 환경설정 › 창작마당)")
             mg = QGridLayout(self.mbox); mg.setAlignment(Qt.AlignLeft | Qt.AlignTop)
             for i, info in enumerate(self.market_packs):
                 b = QToolButton(); b.setCheckable(True); b.setChecked(True)

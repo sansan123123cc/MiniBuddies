@@ -149,13 +149,13 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
         lab = self.chars[b.char]["label"]
         engine = self.ask_engine()
         if engine == "codex" and not self.codex_cli():
-            self.force_say(b, "ChatGPT(Codex)가 안 깔려 있어요… 환경설정 → AI 연결 → 'ChatGPT·Gemini 설치·연결 방법'을 봐 주세요!", raw=True)
+            self.force_say(b, "ChatGPT(Codex)가 안 깔려 있어요… 환경설정 › AI 대화 › '자세한 방법'을 봐 주세요!", raw=True)
             return
         if engine == "gemini" and not self.cfg.get("gemini_key"):
-            self.force_say(b, "Gemini API 키가 없어요… 환경설정 → AI 연결에서 키를 넣어 주세요! (구글 AI 스튜디오에서 무료로 받을 수 있어요)", raw=True)
+            self.force_say(b, "Gemini API 키가 없어요… 환경설정 › AI 대화에서 키를 넣어 주세요! (구글 AI 스튜디오에서 무료로 받을 수 있어요)", raw=True)
             return
         if engine == "claude" and not exe:
-            self.force_say(b, "Claude Code 가 안 깔려 있어요… 환경설정 → AI 연결에서 'Claude 창 열기'로 바꾸거나 Claude Code 를 깔아 주세요!")
+            self.force_say(b, "Claude Code가 안 깔려 있어요… 환경설정 › AI 대화에서 'AI 창을 열어서 묻기'로 바꾸거나 Claude Code를 깔아 주세요!")
             return
         room = "_room" if self.cfg.get("ask_room", "one") == "one" else b.char   # 한 방(전원 공유) / 캐릭터마다 따로
         if getattr(self, "_ask_busy", {}).get(room):          # 같은 방에서 대답 중이면 차례 기다리기
@@ -238,7 +238,7 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
                         if engine == "codex" and ("login" in low or "auth" in low or "401" in low or "sign in" in low):
                             msg = "ChatGPT 로그인이 필요해요! PowerShell 에서  codex login  을 한 번 실행해 주세요."
                         elif engine == "gemini" and ("키" in err or "key" in low):
-                            msg = "Gemini API 키를 확인해 주세요! (환경설정 → AI 연결)"
+                            msg = "Gemini API 키를 확인해 주세요! (환경설정 › AI 대화)"
                         elif "429" in low or "quota" in low or "limit" in low:
                             msg = f"{ename} 사용량이 잠깐 다 찼어요… 조금 뒤에 다시 물어봐 주세요!"
                         else:

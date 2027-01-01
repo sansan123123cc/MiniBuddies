@@ -308,7 +308,7 @@ class CommandBridge:
             item = ({"name": q or "노래", "url": url} if url.startswith("http") else
                     next((x for x in lst if q and (q == x.get("name") or q in x.get("name", ""))), None))
             if not item and not lst:
-                return {"ok": False, "error": "저장된 노래가 없어요. 환경설정 → 노래에서 유튜브 링크를 넣어 주세요."}
+                return {"ok": False, "error": "저장된 노래가 없어요. 환경설정 › 알림·노래에서 유튜브 링크를 넣어 주세요."}
             ok = self.play_music(item)
             return {"ok": ok, "playing": self.music_on, "saved": [x.get("name") for x in lst]}
         if op == "alarm":
