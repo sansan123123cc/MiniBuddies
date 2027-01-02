@@ -10,6 +10,7 @@ from PyQt5.QtWidgets import (
     QVBoxLayout, QWidget, QMenu, QWidgetAction,
 )
 from minibuddies.ui import theme as th
+from minibuddies.ui.flow import FlowLayout
 
 from minibuddies.runtime import BASE
 from minibuddies.wallpaper import library as lib
@@ -117,10 +118,10 @@ class WallpaperTab:
         self.w_disp_row = QHBoxLayout(); dl.addLayout(self.w_disp_row)
         v.addWidget(dbox)
         # 찾기 막대
-        bar = QHBoxLayout()
+        bar = FlowLayout(6)
         self.w_search = QLineEdit(); self.w_search.setPlaceholderText("🔍 배경 이름·태그로 찾기"); self.w_search.setClearButtonEnabled(True)
         self.w_search.textChanged.connect(lambda t: (setattr(self, "wq", t), self.wall_filter()))
-        bar.addWidget(self.w_search, 1)
+        self.w_search.setMinimumWidth(th.px(240)); bar.addWidget(self.w_search)
         self.w_sort = QComboBox()
         for k, lab in (("new", "최신 순"), ("old", "오래된 순"), ("name", "이름 순"), ("src", "출처 순"), ("char", "내 친구 나오는 배경 먼저")):
             self.w_sort.addItem(lab, k)
@@ -162,22 +163,22 @@ class WallpaperTab:
                          ("pause_covered", "최대화한 창에 가려지면 그 모니터 배경 멈추기 (가벼워짐)"),
                          ("pause_battery", "노트북 배터리로 쓸 때 멈추기")):
             cb = QCheckBox(lab); cb.setChecked(bool(wc.get(key, key == "pause_covered"))); cb.toggled.connect(lambda on, k=key: self.wall_cfg(k, on)); pf.addWidget(cb)
-        fr = QHBoxLayout(); fr.addWidget(QLabel("웹·장면 배경 부드러움"))
+        fr = FlowLayout(9); fr.addWidget(QLabel("웹·장면 배경 부드러움"))
         fps = self.wall_fps_cb = QComboBox()
         for n, lab in ((15, "15fps (아주 가볍게)"), (24, "24fps"), (30, "30fps (추천)"), (60, "60fps (부드럽게)"), (0, "제한 없음")):
             fps.addItem(lab, n)
         cur = int(wc.get("fps", 30) or 0); fps.setCurrentIndex(max(0, fps.findData(cur)))
         fps.currentIndexChanged.connect(lambda i, c=fps: (app.wall_set_fps(c.itemData(i)), self.wall_status()))
         fr.addWidget(fps); fr.addWidget(QLabel("낮을수록 그래픽카드를 덜 써요 · 동영상 배경은 그대로"))
-        fr.addStretch(1); pf.addLayout(fr)
+        pf.addLayout(fr)
         v.addWidget(pbox)
-        rbox = QGroupBox("자동 바꾸기"); rf = QHBoxLayout(rbox)
+        rbox = QGroupBox("자동 바꾸기"); rf = FlowLayout(12); rbox.setLayout(rf); rf.setContentsMargins(10, 8, 10, 8)
         rot = QCheckBox("정해진 시간마다 다른 배경으로"); rot.setChecked(bool(wc.get("rotate"))); rot.toggled.connect(lambda on: self.wall_cfg("rotate", on))
         rf.addWidget(rot)
         mins = QSpinBox(); mins.setRange(5, 1440); mins.setSuffix(" 분마다"); mins.setValue(int(wc.get("rotate_min", 60)))
         mins.valueChanged.connect(lambda x: self.wall_cfg("rotate_min", int(x))); rf.addWidget(mins)
         mt = QCheckBox("고른 친구와 어울리는 배경 먼저"); mt.setChecked(bool(wc.get("match", True))); mt.toggled.connect(lambda on: self.wall_cfg("match", on))
-        rf.addWidget(mt); rf.addStretch(1)
+        rf.addWidget(mt)
         nxt = QPushButton("아무거나"); nxt.clicked.connect(lambda: (app.wall_undoable(lambda: app.wall_random(self.wsel_mon if app.wcfg().get("mode") == "each" else None)), self.wall_disp()))
         rf.addWidget(nxt)
         v.addWidget(rbox)

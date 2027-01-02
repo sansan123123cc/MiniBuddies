@@ -16,6 +16,8 @@ from minibuddies.controllers import diary as dy, inbox as ib
 qa = QApplication.instance() or QApplication([])
 CHARS = str(Path(__file__).resolve().parents[1] / "chars")
 
+NOP = lambda *a: None                 # 계속 살아 있어야 함: PyQt 타이머는 함수를 안 붙잡아서, 앱을 끈 뒤 치워지면 남은 타이머가 엉뚱한 함수를 부르다 통째로 꺼짐
+
 
 def wait(ms):
     lo = QEventLoop(); QTimer.singleShot(ms, lo.quit); lo.exec_()
@@ -31,7 +33,7 @@ class Kit:
         A = application.App
         self.ps = [patch.object(m, "MCP_HOME", self.home.name) for m in (ci, ib, dy)] + [
             patch.object(application, "CHARS_DIR", CHARS), patch.object(application, "BASE", str(root)), patch.object(sys, "argv", [str(root / "buddies.py")]),
-            patch.object(A, "whatsnew_tick", lambda s: None), patch.object(A, "update_tick", lambda s, *a: None), patch.object(A, "market_tick", lambda s: None)]
+            patch.object(A, "whatsnew_tick", NOP), patch.object(A, "update_tick", NOP), patch.object(A, "market_tick", NOP)]
         for p in self.ps:
             p.start()
         self.app = A(); wait(ms)

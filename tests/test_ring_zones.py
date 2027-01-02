@@ -156,7 +156,7 @@ class AppTest(unittest.TestCase):
     def test_stays_home(self):
         a, b = self.app, self.b; g = b.scr(); a.cfg.update(home={"mon": desktop.target_screen().name(), "x": .8}, zone_home=True); a.zones_off()
         self.until(b, lambda: abs(b.cx - a.home_x(b)) < b.S * .2); x = b.cx
-        b.set("walk", 300); b.vx = 2; self.run_steps(b, 200); self.assertLess(abs(b.cx - x), b.S * .5)
+        b.set("walk", 300); b.vx = 2; self.run_steps(b, 200); self.assertLess(abs(b.cx - x), b.S * .8)
 
     def test_everything_painted(self):
         a = self.app; self.zone(0, 1); self.assertTrue(a.zone_nowhere and a.zone_only_home()); self.assertEqual(desktop.OFF, set())

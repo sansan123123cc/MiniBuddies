@@ -3,6 +3,7 @@
 from PyQt5.QtCore import QPoint
 from PyQt5.QtWidgets import QCheckBox, QComboBox, QDialog, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from minibuddies.ui.flow import FlowLayout
 from minibuddies.controllers.gestures import GEST, WHAT
 from minibuddies.ui import theme as th
 from minibuddies.ui.dialogs.settings.cards import small
@@ -34,7 +35,7 @@ class TouchTab:
         self.hint_cb = QCheckBox("처음 일주일은 머리 위에 만지는 법 보여 주기"); self.hint_cb.setChecked(a.cfg.get("gest_hint") is not False)
         again = QPushButton("힌트 처음부터 다시"); again.setAutoDefault(False)
         again.clicked.connect(lambda: (a.gest_again(), self.hint_cb.setChecked(True), again.setText("마우스를 펫 가까이 가져가 보세요")))
-        r = QHBoxLayout(); r.addWidget(self.hint_cb); r.addWidget(again); r.addStretch(1); f.addRow("", r)
+        r = FlowLayout(8); r.addWidget(self.hint_cb); r.addWidget(again); f.addRow("", r)
         f.addRow("", small("두 번씩 써 본 것은 사라져요. 배우는 동안에는 펫이 마우스를 피해 달아나지 않아요"))
         return w
 

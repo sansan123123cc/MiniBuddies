@@ -17,6 +17,7 @@ from PyQt5.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QMessageBox, QPushButton, QStyledItemDelegate, QVBoxLayout,
 )
+from minibuddies.ui.flow import FlowLayout
 from minibuddies.ui import theme as th
 
 from minibuddies.authoring.archive import inspect_archive, load_archive
@@ -315,14 +316,13 @@ class MarketPanel(QGroupBox):
         self.setStyleSheet(MARKET_QSS)
 
         # ── 위: 탭 (받은 팩 · 둘러보기 · 내가 올린 팩) + 찾기 ──
-        tabs = QHBoxLayout(); tabs.setSpacing(2)
+        tabs = FlowLayout(4)
         self.view_group = QButtonGroup(self)
         self.view_btns = {}
         for key, label in (("browse", "둘러보기"), ("have", "받은 팩"), ("mine", "내가 올린 팩")):
             b = QPushButton(label); b.setObjectName("mtab"); b.setCheckable(True); b.setChecked(key == "browse"); b.setAutoDefault(False)
             b.clicked.connect(lambda _=False, k=key: self.set_view(k))
             self.view_group.addButton(b); self.view_btns[key] = b; tabs.addWidget(b)
-        tabs.addStretch(1)
         self.search = QLineEdit()
         self.search.setPlaceholderText("🔍 이름·만든 사람 검색")
         self.search.setFixedWidth(th.px(260))
@@ -334,7 +334,7 @@ class MarketPanel(QGroupBox):
         tabs.addWidget(self.refresh_button)
 
         # ── 왼쪽: 거르기 (월페이퍼 엔진 창작마당 왼쪽 칸처럼) ──
-        side = QFrame(); side.setObjectName("mside"); side.setFixedWidth(th.px(190))
+        side = QFrame(); side.setObjectName("mside"); side.setFixedWidth(min(th.px(190), 230))
         sv = QVBoxLayout(side); sv.setContentsMargins(10, 10, 10, 10); sv.setSpacing(6)
         self.kind = QComboBox()                   # 예전 콤보 (테스트·다른 코드가 씀) — 화면엔 라디오로
         for key, label in KIND_FILTER:
@@ -385,7 +385,7 @@ class MarketPanel(QGroupBox):
         self.empty.hide()
 
         # ── 오른쪽: 자세히 ──
-        det = QFrame(); det.setObjectName("mdet"); det.setFixedWidth(th.px(300))
+        det = QFrame(); det.setObjectName("mdet"); det.setFixedWidth(min(th.px(300), 320))
         dv = QVBoxLayout(det); dv.setContentsMargins(12, 12, 12, 12); dv.setSpacing(6)
         self.det_pic = QLabel(); self.det_pic.setFixedSize(276, 200); self.det_pic.setAlignment(Qt.AlignCenter)
         self.det_pic.setStyleSheet("background:#fbe3ee;border-radius:8px;")

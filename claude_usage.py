@@ -762,9 +762,16 @@ class ClaudeSession:
 UI_HTML = """<!doctype html><html><head><meta charset="utf-8"><style>
 :root{--bg:rgba(255,247,250,.97);--fg:#4a3a44;--sub:#9a8592;--bar:#eadde4;--ok:#5b8def;--warn:#f0a030;--hot:#e5484d;--pk:#c23f72;--ln:#f3c6d8}
 *{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;overflow:hidden;background:#FFF7FA;font:13px 'Malgun Gothic',sans-serif;color:var(--fg)}
-#p{max-height:100vh;overflow-y:auto;margin:0;background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:8px 12px 8px;display:flex;flex-direction:column;gap:8px}
+#w{max-height:100vh;overflow-y:auto;overflow-x:hidden}#w::-webkit-scrollbar{width:7px}#w::-webkit-scrollbar-thumb{background:#e3b9cb;border-radius:4px}
+#p{zoom:var(--z,1);margin:0;background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:8px 12px 8px;display:flex;flex-direction:column;gap:8px}
 #h{display:flex;align-items:center;gap:5px;color:var(--sub);font-size:11px}
 #h span{flex:1}
+body.man #p{min-height:calc(100vh / var(--z,1))}body:not(.line):not(.card) #h{position:sticky;top:0;z-index:5;background:#fff7fa;margin:-8px -12px -4px;padding:8px 12px 4px;border-radius:12px 12px 0 0}
+.gp{position:fixed;z-index:20}body.line .gp{display:none}.gp[data-g=l],.gp[data-g=r]{top:12px;bottom:12px;width:6px;cursor:ew-resize}.gp[data-g=t],.gp[data-g=b]{left:12px;right:12px;height:6px;cursor:ns-resize}
+.gp[data-g=l]{left:0}.gp[data-g=r]{right:0}.gp[data-g=t]{top:0}.gp[data-g=b]{bottom:0}.gp[data-g=tl],.gp[data-g=br]{width:14px;height:14px;cursor:nwse-resize}.gp[data-g=tr],.gp[data-g=bl]{width:14px;height:14px;cursor:nesw-resize}
+.gp[data-g=tl]{left:0;top:0}.gp[data-g=tr]{right:0;top:0;width:8px;height:8px}.gp[data-g=bl]{left:0;bottom:0}.gp[data-g=br]{right:0;bottom:0;width:18px;height:18px}
+.gp[data-g=br]::after{content:"";position:absolute;right:4px;bottom:4px;width:9px;height:9px;border-right:2px solid #d48fae;border-bottom:2px solid #d48fae;border-radius:0 0 4px 0}.gp[data-g=br]:hover::after{border-color:#a83b65}
+#set .tz{display:flex;align-items:center;gap:5px;margin-top:6px}#set .tz span{flex:1}
 button{white-space:nowrap;flex:none;border:0;background:#fbe3ee;color:#a83b65;border-radius:7px;padding:2px 7px;font:12px 'Malgun Gothic',sans-serif;cursor:pointer}
 button:hover{background:#f7cfe0}
 button.no{background:#f1ecef;color:#7a6872}button.no:hover{background:#e7dfe4}
@@ -798,12 +805,12 @@ input.tx{flex:1;min-width:0;border:1px solid var(--ln);border-radius:6px;padding
 .tt{cursor:pointer;user-select:none;display:flex;align-items:center;gap:4px;min-width:0}.tt:hover{color:#a83b65}
 .tt i{font-style:normal;font-size:10px;width:10px;color:var(--sub)}.tt em{font-style:normal;font-weight:400;font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .old{opacity:.5}.wn{color:#b3261e;font-weight:600}
-body.line #p,body.card #p{overflow:hidden}body.line #p{padding:6px 11px;gap:0;cursor:pointer}body.line #h,body.card #h,body.line #set,body.card #set,body.line #f,body.card #f{display:none!important}
+body.line #w{overflow:hidden}body.line #p{padding:6px 11px;gap:0;cursor:pointer}body.line #h,body.card #h,body.line #set,body.card #set,body.line #f,body.card #f{display:none!important}
 #mini{display:flex;flex-direction:column;gap:8px}#mini .ln{width:max-content;max-width:374px;display:flex;align-items:center;gap:7px;white-space:nowrap;font-weight:600;pointer-events:none}#mini .ln i{width:8px;height:8px;border-radius:50%;flex:none}#mini .ln span{color:var(--sub);font-weight:400;overflow:hidden;text-overflow:ellipsis}
 #mini .mh{display:flex;align-items:center;gap:4px;color:var(--sub);font-size:11px}#mini .mh span{flex:1}#mini .r{cursor:pointer}#mini svg{display:block;width:100%;margin-top:4px}
 .sec.cl>:not(.st){display:none!important}.sec.cl .st button{display:none}
 .tip{font-size:11px;line-height:1.45;color:#6b5560;background:#fff8e6;border:1px solid #f3dfa8;border-radius:7px;padding:4px 6px}.tip b{color:#9a6a00}
-</style></head><body><div id="p" class="drg">
+</style></head><body><i class="gp" data-g="l"></i><i class="gp" data-g="r"></i><i class="gp" data-g="t"></i><i class="gp" data-g="b"></i><i class="gp" data-g="tl"></i><i class="gp" data-g="tr"></i><i class="gp" data-g="bl"></i><i class="gp" data-g="br"></i><div id="w"><div id="p" class="drg">
 <div id="mini" hidden></div>
 <div id="h"><span class="drg">사용량</span><button onclick="pywebview.api.refresh()" title="지금 새로 읽기">↻</button><button id="gb" onclick="togSet()" title="보일 것 고르기">⚙</button><button onclick="pywebview.api.set_size('card')" title="작게 접기">–</button><button onclick="pywebview.api.close()" title="닫기">×</button></div>
 <div id="set" hidden><div class="s">보일 것 고르기</div>
@@ -814,7 +821,9 @@ body.line #p,body.card #p{overflow:hidden}body.line #p{padding:6px 11px;gap:0;cu
 <label><input type="checkbox" id="of" onchange="setShow('cf',this.checked)">Cloudflare 무료 한도</label>
 <div class="s" style="margin-top:6px">창 진하기 <b id="opv">100%</b></div>
 <input type="range" id="op" min="30" max="100" step="5" value="100" style="width:100%" oninput="opSet(this.value,false)" onchange="opSet(this.value,true)">
-<label><input type="checkbox" id="oh" checked onchange="opSet(document.getElementById('op').value,true)">마우스를 올리면 잠깐 진하게</label></div>
+<label><input type="checkbox" id="oh" checked onchange="opSet(document.getElementById('op').value,true)">마우스를 올리면 잠깐 진하게</label>
+<div class="s tz"><span>글자 크기 <b id="zv">100%</b></span><button onclick="zm(-1)" title="작게 (Ctrl+휠)">가−</button><button onclick="zm(1)" title="크게 (Ctrl+휠)">가＋</button></div>
+<div class="s tz"><span>창 크기는 가장자리를 끌어서 바꿔요</span><button onclick="pywebview.api.auto_size()" title="내용에 맞춰 저절로">저절로</button></div></div>
 <div class="sec" id="sc"><div class="st"><span class="tt" onclick="tog('sc')" title="눌러서 접기/펴기"><i id="ar_sc">▾</i>Claude 사용량<em id="sm_sc"></em></span><button id="ab" onclick="addOpen()" title="Claude 계정 하나 더">＋ 계정</button></div>
 <div id="add" class="row" hidden><input class="tx" id="an" maxlength="16" placeholder="이 계정 이름 (예: 회사·개인)"><button onclick="addGo()">더하기</button><button class="no" onclick="addOpen(false)">취소</button></div>
 <div id="accs" class="col"><div class="s">불러오는 중…</div></div></div>
@@ -830,12 +839,19 @@ body.line #p,body.card #p{overflow:hidden}body.line #p{padding:6px 11px;gap:0;cu
 <div class="s">토큰: Cloudflare → 내 프로필 → API 토큰 → 토큰 만들기 → 사용자 지정 토큰 → 권한 <b>계정 · 계정 분석 · 읽기</b></div></div>
 <div id="cf" class="col"></div></div>
 <div class="sec" id="sx"><div class="st"><span class="tt" onclick="tog('sx')" title="눌러서 접기/펴기"><i id="ar_sx">▾</i>ChatGPT · Gemini<em id="sm_sx"></em></span></div><div id="ai" class="col"></div></div>
-<div id="f"></div></div>
+<div id="f"></div></div></div>
 <script>
 var D={},SH={claude:true,nai:true,gpt:false,gem:false,cf:true},UI={del:null,ren:null,ndel:null,nren:null,cdel:null,cren:null,cday:null};
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function bar(label,val,pct,c,sub){return '<div class="r"><div class="t"><b>'+esc(label)+'</b><span>'+val+'</span></div><div class="k"><i style="width:'+pct+'%'+(c?';background:'+c:'')+'"></i></div>'+(sub?'<div class="s">'+esc(sub)+'</div>':'')+'</div>'}
-function fit(){setTimeout(function(){try{pywebview.api.fit(Math.ceil(document.getElementById('p').getBoundingClientRect().height)+(SZ==='line'?0:2),SZ==='line'?Math.ceil(document.getElementById('mini').firstChild.getBoundingClientRect().width)+26:270)}catch(e){}},30)}
+function fit(){clearTimeout(fit.t);fit.t=setTimeout(function(){try{var ln=SZ==='line';pywebview.api.fit(document.getElementById('w').scrollHeight,ln?Math.ceil(document.getElementById('mini').firstChild.getBoundingClientRect().width+26*ZM):270)}catch(e){}},30)}
+var ZM=1,ZS=[90,100,115,130,150,175,200];
+function zset(z){ZM=(z||100)/100;document.documentElement.style.setProperty('--z',ZM);document.getElementById('zv').textContent=Math.round(ZM*100)+'%'}
+function zm(d){var z=Math.round(ZM*100),i=ZS.indexOf(z);if(i<0)i=1;z=ZS[Math.max(0,Math.min(ZS.length-1,i+d))];if(z===Math.round(ZM*100))return;zset(z);D.zoom=z;pywebview.api.set_zoom(z);fit()}
+addEventListener('wheel',function(e){if(e.ctrlKey){e.preventDefault();var n=Date.now();if(n-(zm.n||0)>120){zm.n=n;zm(e.deltaY<0?1:-1)}}},{passive:false});
+addEventListener('resize',function(){if(!fit.g)fit()});
+document.addEventListener('mousedown',function(e){var g=e.target.dataset&&e.target.dataset.g;if(e.button!==0||!g)return;e.preventDefault();e.stopPropagation();fit.g=true;var done=function(){fit.g=false;pywebview.api.sized(innerWidth,innerHeight,g)};try{pywebview.api.grip(g).then(function(ok){if(ok)done();else fit.g=false})}catch(x){fit.g=false}},true);
+document.addEventListener('dblclick',function(e){if(e.target.dataset&&e.target.dataset.g)pywebview.api.auto_size()});
 var SZ='full',OPEN=null;
 function ago(ts){var m=Math.floor((Date.now()/1000-ts)/60);return m<60?m+'분 전':m<1440?Math.floor(m/60)+'시간 전':Math.floor(m/1440)+'일 전'}
 function isOld(a){return !!(a.ts&&(a.need_login||Date.now()/1000-a.ts>1800))}
@@ -1009,7 +1025,7 @@ function saveTok(id){var i=document.getElementById('nt_'+id);var v=(i&&i.value||
 function paint(){
   var d=D,accs=d.accounts||[];
   if(d.show)takeShow(d.show);
-  SZ=d.size||'full';document.body.className=SZ==='full'?'':SZ;var mm=document.getElementById('mini');mm.hidden=SZ==='full';
+  SZ=d.size||'full';document.body.className=(SZ==='full'?'':SZ)+(SZ!=='line'&&d.man?' man':'');zset(d.zoom);var mm=document.getElementById('mini');mm.hidden=SZ==='full';
   ['sc','sn','sf','sx'].forEach(function(i){document.getElementById(i).style.display=SZ==='full'?'':'none'});
   if(SZ!=='full'){mini();return}
   document.getElementById('oc').checked=SH.claude;document.getElementById('on').checked=SH.nai;
@@ -1036,6 +1052,17 @@ function render(d){D=d;if(d.show)takeShow(d.show);
 </script></body></html>"""
 
 
+MIN_W, MIN_H = 200, 90            # 끌어서 줄일 수 있는 데까지
+
+
+def grip_box(box, side, dx, dy, mw, mh):
+    """네모 (왼, 위, 오른, 아래) 의 side 쪽 변을 (dx, dy) 만큼. 반대쪽 변은 그대로"""
+    a, b, c, d = box
+    a = min(a + dx, c - mw) if "l" in side else a; c = max(c + dx, a + mw) if "r" in side else c
+    b = min(b + dy, d - mh) if "t" in side else b; d = max(d + dy, b + mh) if "b" in side else d
+    return a, b, c, d
+
+
 def blank_state():
     return {"rows": [], "status": "", "time": "", "need_login": False, "email": "", "who_name": "", "ts": 0}
 
@@ -1051,6 +1078,8 @@ class Widget:
         self.show = {"claude": sh.get("claude", True) is not False, "nai": sh.get("nai", True) is not False,
                      "gpt": sh.get("gpt") is True, "gem": sh.get("gem") is True, "cf": sh.get("cf", True) is not False}
         self.size = sh.get("size") if sh.get("size") in ("line", "card", "full") else ("card" if self.data else "line")     # 쓰던 사람은 작은 카드, 처음이면 한 줄
+        self.dims = {k: [int(v[0] or 0), int(v[1] or 0)] for k, v in (sh.get("dims") or {}).items() if k in ("card", "full") and isinstance(v, list) and len(v) == 2}   # 끌어서 정한 크기 [너비, 높이] (0 = 저절로)
+        self.zoom = max(90, min(200, int(sh.get("zoom") or 100)))  # 글자 크기 %
         self.hist = load_json(HIST) or {}
         self._src = {}
         self.opacity = int(sh.get("opacity", 100) or 100)          # 창 진하기 % (30~100)
@@ -1174,6 +1203,65 @@ class Widget:
                 self.set_size("card")
         finally:
             self._dragging = False
+
+    def dpi(self):
+        """화면 배율 (1.0 = 100%). pywebview 의 너비·높이는 배율을 뺀 값"""
+        try:
+            import ctypes
+            return max(1.0, ctypes.windll.user32.GetDpiForWindow(self.hwnd()) / 96)
+        except Exception:
+            return 1.0
+
+    def grip(self, side):
+        """가장자리 끌기 — 버튼을 뗄 때까지 커서를 따라 크기를 바꿈. side = l·r·t·b 를 이은 것. 바뀌었으면 True"""
+        if getattr(self, "_dragging", False) or self.size == "line":
+            return False
+        try:
+            import ctypes, ctypes.wintypes as wt
+            u = ctypes.windll.user32; h = self.hwnd(); r, c = wt.RECT(), wt.POINT()
+            if not h or not u.GetWindowRect(h, ctypes.byref(r)):
+                return False
+            u.GetCursorPos(ctypes.byref(c)); x0, y0 = c.x, c.y; box = (r.left, r.top, r.right, r.bottom); k = self.dpi()
+        except Exception:
+            return False
+        self._dragging = True; last = box
+        try:
+            while u.GetAsyncKeyState(0x01) & 0x8000:
+                u.GetCursorPos(ctypes.byref(c)); b = grip_box(box, side, c.x - x0, c.y - y0, int(MIN_W * k), int(MIN_H * k))
+                if b != last:
+                    u.SetWindowPos(h, 0, b[0], b[1], b[2] - b[0], b[3] - b[1], 0x0004 | 0x0010); last = b       # NOZORDER|NOACTIVATE
+                time.sleep(0.012)
+        finally:
+            self._dragging = False
+        self._h = None
+        return last != box
+
+    def sized(self, w, h, side):
+        """끌기가 끝난 크기를 기억. 옆만 끌었으면 높이는 계속 저절로"""
+        d = self.dims.setdefault(self.size, [0, 0])
+        if set(side) & set("lr"):
+            d[0] = int(w)
+        if set(side) & set("tb"):
+            d[1] = int(h)
+        self._h = None; self.save_look(); self.push()
+
+    def auto_size(self):
+        self.dims.pop(self.size, None); self._h = None; self.save_look(); self.push()
+
+    def set_zoom(self, z):
+        self.zoom = max(90, min(200, int(z or 100))); self.save_look()
+
+    def save_look(self):
+        sh = load_json(SHOW) or {}
+        sh.update(dims=self.dims, zoom=self.zoom)
+        save_json(SHOW, sh)
+
+    def want(self, h, w, cap=1000):
+        """창 크기: 사람이 정한 것 > 내용에 맞춘 것"""
+        if self.size == "line":
+            return max(120, min(int(400 * self.zoom / 100), int(w))), max(28, min(cap, int(h)))
+        d = self.dims.get(self.size) or [0, 0]
+        return d[0] or int(270 * self.zoom / 100), max(28, min(cap, d[1] or int(h)))
 
     def keep_in(self):
         """커지면서 화면 밖으로 나간 만큼 안으로 (작업 표시줄에 안 가리게)"""
@@ -1498,7 +1586,7 @@ class Widget:
                         c["tok"] = bool(cf_token(a["id"]))
                         cfs.append(c)
                     payload = {"accounts": accs, "nais": nais, "ai": ai, "cfs": cfs, "show": self.show, "browser": bn,
-                               "opacity": self.opacity, "hover_full": self.hover_full, "size": self.size}
+                               "opacity": self.opacity, "hover_full": self.hover_full, "size": self.size, "zoom": self.zoom, "man": bool((self.dims.get(self.size) or [0, 0])[1])}
                 ok = self.ui.evaluate_js("(typeof render==='function'&&document.body&&document.body.children.length>0)?render(%s)||1:0"
                                          % json.dumps(payload, ensure_ascii=False))
                 if ok in (0, None, False):      # 창이 하얗게 비었으면 (렌더 프로그램이 죽었다 살아난 경우 등) 화면을 다시 불러옴
@@ -2006,17 +2094,19 @@ class Api:
         self._w.set_size(str(k))
 
     def fit(self, h, w=270):
-        """화면 내용 높이에 맞춰 창 크기 조절 (켠 항목·줄 수에 따라 달라짐)"""
+        """화면 내용 높이에 맞춰 창 크기 조절 (켠 항목·줄 수에 따라 달라짐). 끌어서 정한 크기가 있으면 그대로"""
         try:
+            if getattr(self._w, "_dragging", False):
+                return
             cap = 1000
             try:                                    # 화면(작업 표시줄 뺀) 높이보다 크면 창 안에서 스크롤
                 import ctypes, ctypes.wintypes as wt
                 r = wt.RECT()
                 if ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0):
-                    cap = min(cap, r.bottom - r.top - 16)
+                    cap = min(4000 if self._w.dims.get(self._w.size) else 1000, int((r.bottom - r.top) / self._w.dpi()) - 16)
             except Exception:
                 pass
-            h = max(28, min(cap, int(h))); w = max(120, min(400, int(w or 270)))
+            w, h = self._w.want(h, w or 270, cap)
             if getattr(self._w, "_h", None) != (w, h):
                 self._w._h = (w, h)
                 self._w.ui.resize(w, h)
@@ -2037,6 +2127,18 @@ class Api:
     def drag(self):
         threading.Thread(target=self._w.drag, daemon=True).start()
 
+    def grip(self, side):
+        return bool(self._w.grip("".join(c for c in str(side) if c in "lrtb")))
+
+    def sized(self, w, h, side):
+        self._w.sized(w, h, str(side))
+
+    def auto_size(self):
+        self._w.auto_size()
+
+    def set_zoom(self, z):
+        self._w.set_zoom(z)
+
     def hover(self, on):
         w = self._w
         if w.opacity < 100 and w.hover_full:
@@ -2053,7 +2155,7 @@ class Api:
                 w.ai_first.add(k)
                 w.ai_now = True
         w.show = new
-        save_json(SHOW, dict(w.show, opacity=w.opacity, hover_full=w.hover_full, size=w.size))
+        save_json(SHOW, dict(w.show, opacity=w.opacity, hover_full=w.hover_full, size=w.size, dims=w.dims, zoom=w.zoom))
         w.ai_kick.set()
         w.cf_kick.set()
         if not w.show["claude"]:

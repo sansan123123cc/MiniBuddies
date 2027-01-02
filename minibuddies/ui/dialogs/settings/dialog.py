@@ -109,6 +109,7 @@ QScrollBar::handle:vertical{background:#f0c3d6;border-radius:4px;min-height:30px
 QScrollBar:horizontal{background:transparent;height:10px;margin:2px;}
 QScrollBar::handle:horizontal{background:#f0c3d6;border-radius:4px;min-width:30px;}
 QScrollBar::add-line,QScrollBar::sub-line{height:0;width:0;}
+QScrollBar::add-page,QScrollBar::sub-page{background:transparent;}
 QListWidget,QTableWidget,QTextBrowser{background:white;border:1px solid #f0c3d6;border-radius:8px;}
 QListWidget#found::item{padding:4px 6px;}
 QHeaderView::section{background:#fbe3ee;color:#9a4d6e;border:none;padding:4px;}
@@ -136,6 +137,17 @@ class SideTabs(QTabWidget):
     def tabRemoved(self, index):
         super().tabRemoved(index)
         self.nav.takeItem(index)
+
+
+def soften(page):
+    """창이 좁거나 글자가 클 때 오른쪽이 안 잘리게: 긴 글은 줄을 바꾸고, 고르기 칸은 줄어들 수 있게"""
+    from PyQt5.QtWidgets import QComboBox
+    for x in page.findChildren(QLabel):
+        if not x.wordWrap() and x.pixmap() is None and not x.property("mbline") and len(re.sub(r"<[^>]*>", "", x.text())) > 26:
+            x.setWordWrap(True)
+    for x in page.findChildren(QComboBox):
+        if x.minimumWidth() < 40:
+            x.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); x.setMinimumContentsLength(min(14, max([len(x.itemText(i)) for i in range(x.count())] or [6])))
 
 
 class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitTab, AttendTab, TouchTab, ZoneTab, CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
@@ -207,6 +219,7 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
             if isinstance(_w, QScrollArea):
                 continue
             _t = tabs.tabText(_i)
+            soften(_w)
             tabs.removeTab(_i)
             _sa = QScrollArea(); _sa.setWidgetResizable(True); _sa.setFrameShape(QFrame.NoFrame)
             _sa.setWidget(_w)

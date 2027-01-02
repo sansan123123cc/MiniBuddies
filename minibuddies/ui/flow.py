@@ -1,7 +1,7 @@
 """왼쪽부터 채우고 모자라면 다음 줄로 (칩·단추 줄). 좁은 창에서 오른쪽이 안 잘리게"""
 
 from PyQt5.QtCore import QPoint, QRect, QSize, Qt
-from PyQt5.QtWidgets import QLayout
+from PyQt5.QtWidgets import QGridLayout, QLayout, QSizePolicy, QWidget
 
 
 class FlowLayout(QLayout):
@@ -39,10 +39,10 @@ class FlowLayout(QLayout):
         s = QSize()
         for x in self.it:
             s = s.expandedTo(x.minimumSize())
-        return s
+        m = self.contentsMargins(); return s + QSize(m.left() + m.right(), m.top() + m.bottom())
 
     def lay(self, r, put):
-        x, y, row = r.x(), r.y(), 0
+        m = self.contentsMargins(); r = r.adjusted(m.left(), m.top(), -m.right(), -m.bottom()); x, y, row = r.x(), r.y(), 0
         for i in self.it:
             if i.isEmpty():
                 continue
@@ -52,4 +52,30 @@ class FlowLayout(QLayout):
             if put:
                 i.setGeometry(QRect(QPoint(x, y), s))
             x += s.width() + self.gap; row = max(row, s.height())
-        return y + row - r.y()
+        return y + row - r.y() + m.top() + m.bottom()
+
+
+class Cards(QWidget):
+    """같은 너비 상자들. 창이 좁거나 글자가 크면 3줄 → 2줄 → 1줄로 (상자 하나가 least 보다 좁아지지 않게)"""
+    def __init__(self, most=3, least=250, gap=8):
+        super().__init__(); self.most, self.least, self.cols, self.it = most, least, 0, []
+        self.g = QGridLayout(self); self.g.setContentsMargins(0, 0, 0, 0); self.g.setSpacing(gap)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def add(self, w):
+        self.it.append(w); self.put(self.cols or self.most, True)
+
+    def put(self, n, force=False):
+        if n == self.cols and not force:
+            return
+        for w in self.it:
+            self.g.removeWidget(w)
+        for i, w in enumerate(self.it):
+            self.g.addWidget(w, i // n, i % n)
+        for c in range(self.most):
+            self.g.setColumnStretch(c, 1 if c < n else 0)
+        self.cols = n; self.updateGeometry()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); gap = self.g.spacing()
+        self.put(max(1, min(self.most, (self.width() + gap) // (self.least + gap))))

@@ -1,13 +1,14 @@
-"""환경설정 › 움직임·놀이 › 다니는 곳 (기획안 25탄): 모니터 그림에 못 가는 곳을 칠하고 집을 놓음"""
+"""환경설정 › 움직임·놀이 › 다니는 곳 (기획안 25탄): 못 가는 곳을 칠하고 집을 놓음. [진짜 화면에 칠하기] = ui/zonepaint.py, 아래 그림은 지금 화면을 줄인 것(메모리에만)"""
 
 import copy
 
-from PyQt5.QtCore import QPointF, QRectF, Qt
+from PyQt5.QtCore import QPointF, QRectF, Qt, QTimer
 from PyQt5.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PyQt5.QtWidgets import QApplication, QButtonGroup, QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from minibuddies.ui import theme as th
 from minibuddies.ui.dialogs.settings.cards import small
+from minibuddies.ui.zonepaint import paint_start, tidy
 
 TOOL = (("zone", "🚫 못 가는 곳 칠하기"), ("home", "🏠 집 놓기"), ("del", "🧽 지우기"))
 
@@ -16,7 +17,7 @@ class ZoneMap(QWidget):
     def __init__(self, app, changed):
         super().__init__()
         self.app, self.changed, self.tool = app, changed, "zone"
-        self.zones = copy.deepcopy(app.zones_cfg()); self.home = copy.deepcopy(app.cfg.get("home") or None); self.now = None
+        self.zones = copy.deepcopy(app.zones_cfg()); self.home = copy.deepcopy(app.cfg.get("home") or None); self.now = None; self.shots = {}
         self.setMinimumHeight(th.px(200)); self.setMouseTracking(True); self.setCursor(Qt.CrossCursor)
 
     def screens(self):
@@ -25,6 +26,22 @@ class ZoneMap(QWidget):
         l, t = min(r.left() for r in rs), min(r.top() for r in rs); W, H = max(r.right() for r in rs) - l + 1, max(r.bottom() for r in rs) - t + 1
         k = min((self.width() - 12) / W, (self.height() - 12) / H); ox, oy = (self.width() - W * k) / 2, (self.height() - H * k) / 2
         return [(s.name(), QRectF(ox + (r.left() - l) * k + 3, oy + (r.top() - t) * k + 3, r.width() * k - 6, r.height() * k - 6), i) for i, (s, r) in enumerate(zip(scs, rs))]
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if not getattr(self, "clean", False):                 # 설정 창이 숨었을 때 찍어 둔 게 있으면 그걸로
+            QTimer.singleShot(60, self.shoot)
+
+    def shoot(self):
+        """지금 화면을 작게 (어디인지 알아보게). 파일로 안 남김"""
+        try:
+            for s in QApplication.screens():
+                q = s.grabWindow(0)
+                if not q.isNull():
+                    self.shots[s.name()] = q.scaled(640, 640, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            self.update()
+        except RuntimeError:                                 # 그새 닫힘
+            pass
 
     def at(self, p):
         for n, r, _i in self.screens():
@@ -35,8 +52,10 @@ class ZoneMap(QWidget):
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         for n, r, i in self.screens():
-            p.setPen(QPen(th.line(QColor("#c9a9b8")), 2)); p.setBrush(th.bg(QColor("#f4eef9"))); p.drawRoundedRect(r, 7, 7)
-            f = QFont(self.font()); f.setPointSizeF(th.pt(9)); p.setFont(f); p.setPen(th.fg(QColor("#7d6573"))); p.drawText(r.adjusted(9, 6, -9, -6), Qt.AlignLeft | Qt.AlignTop, f"모니터 {i + 1}")
+            p.setPen(QPen(th.line(QColor("#c9a9b8")), 2)); p.setBrush(th.bg(QColor("#f4eef9"))); p.drawRoundedRect(r, 7, 7); q = self.shots.get(n)
+            if q is not None:
+                p.drawPixmap(r.adjusted(2, 2, -2, -2), q, QRectF(q.rect())); p.fillRect(r.adjusted(2, 2, -2, -2), QColor(20, 8, 24, 60))
+            f = QFont(self.font()); f.setPointSizeF(th.pt(9)); p.setFont(f); t = f"모니터 {i + 1}"; b = QRectF(r.left() + 7, r.top() + 6, p.fontMetrics().horizontalAdvance(t) + 14, p.fontMetrics().height() + 4); p.setPen(Qt.NoPen); p.setBrush(QColor(20, 8, 24, 170)); p.drawRoundedRect(b, 6, 6); p.setPen(QColor("white")); p.drawText(b, Qt.AlignCenter, t)
             if self.app.cfg.get("climb", True):
                 k = r.width() / max(1, QApplication.screens()[i].geometry().width()); g = QApplication.screens()[i].geometry()
                 p.setPen(QPen(th.line(QColor("#d8c4e6")), 2))
@@ -80,7 +99,7 @@ class ZoneMap(QWidget):
         if self.now:
             n, z, _s = self.now; self.now = None
             if z[2] > .03 and z[3] > .04:
-                self.zones.setdefault(n, []).append([round(v, 4) for v in z])
+                self.zones[n] = tidy(self.zones.get(n, []), z)
             self.done()
 
     def done(self):
@@ -93,7 +112,8 @@ class ZoneMap(QWidget):
 class ZoneTab:
     def tab_zone(self):
         a = self.app; w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(7)
-        v.addWidget(small("그림 위를 끌어서 칠하면 그 앞에서 돌아서요. 맨 아래쪽을 덮어야 바닥 길이 막혀요."))
+        r = QHBoxLayout(); self.zone_real = QPushButton("🖍️ 진짜 화면에 칠하기"); self.zone_real.setAutoDefault(False); self.zone_real.setStyleSheet("background:#cf3f76;color:white;font-weight:bold;border-color:#cf3f76;padding:8px 18px;"); self.zone_real.clicked.connect(lambda _c=False: self.zone_paint()); r.addWidget(self.zone_real); r.addWidget(small("이 창이 잠깐 숨고, 바탕화면 위에 바로 칠해요."), 1); v.addLayout(r)
+        v.addWidget(small("아래 그림에 칠해도 돼요. 지금 화면을 줄인 그림이에요."))
         self.zone_info = QLabel(); self.zone_info.setProperty("nosearch", True)
         self.zmap = ZoneMap(a, self.zone_changed)
         r = QHBoxLayout(); self.zone_tools = QButtonGroup(w)
@@ -116,6 +136,23 @@ class ZoneTab:
         v.addWidget(small("글 쓰는 창을 가리면 비켰다가, 1분 동안 안 쓰면 돌아와요. 커서가 움직이는지만 보고 무엇을 쓰는지는 안 봐요. 브라우저처럼 커서 자리를 안 알려 주는 창에서는 안 비켜요."))
         self.zone_changed()
         return w
+
+    def zone_paint(self):
+        """설정 창을 숨기고 화면에 바로. [다 했어요]면 그 자리에서 저장 + 되돌리기"""
+        a = self.app; old = (copy.deepcopy(a.zones_cfg()), copy.deepcopy(a.cfg.get("home") or None)); self.hide()
+
+        def put(z, h):
+            a.cfg.update(zones=copy.deepcopy(z), home=copy.deepcopy(h)); a.cfg["zone_home"] = bool(a.cfg.get("zone_home") and h); a.zones_apply(); a.save_cfg()
+            try:
+                self.zmap.zones, self.zmap.home = copy.deepcopy(z), copy.deepcopy(h); self.zmap.done()
+            except RuntimeError:                                 # 설정 창이 이미 닫혔음
+                pass
+
+        def end(got):
+            if got is not None and got != old:
+                put(*got); a.undo_toast("다니는 곳을 바꿨어요", lambda: put(*old))
+            self.show(); self.raise_(); self.activateWindow()
+        QTimer.singleShot(250, lambda: (self.zmap.shoot(), setattr(self.zmap, "clean", True)) and paint_start(a, self.zmap.zones, self.zmap.home, end))
 
     def zone_changed(self):
         n = sum(len(x) for x in self.zmap.zones.values())

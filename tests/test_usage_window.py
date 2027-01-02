@@ -69,3 +69,15 @@ def test_old_numbers_are_not_news():
 def test_cloudflare_as_before():
     a = App(); d = lambda p: {"ts": N, "rows": [{"label": "D1", "pct": p, "svc": "Cloudflare", "reset_kind": "day", "val": "x"}]}
     assert a.usage_next(d(70), N) is None and a.usage_next(d(82), N)[0] == "cf" and a.usage_next(d(83), N) is None and a.usage_next(d(96), N)[0] == "cf" and a.usage_next(d(82), N) is None
+
+
+def test_size_by_hand_zoom_and_back_to_auto(box):
+    g = lambda s, x, y: cu.grip_box((0, 0, 300, 400), s, x, y, 200, 90)
+    assert g("rb", 50, -60) == (0, 0, 350, 340) and g("lt", 30, 40) == (30, 40, 300, 400)
+    assert g("l", 280, 0) == (100, 0, 300, 400) and g("t", 0, 390) == (0, 310, 300, 400)          # 더는 못 줄이고, 반대쪽 변은 안 움직임
+    w = cu.Widget(None); w.push = lambda *a: None; w.size = "card"
+    assert w.want(363, 270) == (270, 363); w.set_zoom(150); assert w.want(500, 405) == (405, 500)
+    w.sized(420, 999, "r"); assert w.want(363, 270) == (420, 363)                                # 옆만 끌면 높이는 계속 저절로
+    w.sized(420, 600, "rb"); w2 = cu.Widget(None); w2.size = "card"; assert w2.want(363, 270) == (420, 600) and w2.zoom == 150
+    w2.push = lambda *a: None; w2.size = "full"; assert w2.want(659, 270)[1] == 659              # 크기마다 따로
+    w2.size = "card"; w2.auto_size(); assert w2.want(363, 270) == (405, 363); w2.set_zoom(999); assert w2.zoom == 200
