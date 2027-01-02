@@ -199,7 +199,7 @@ class IntegrationTabs:
             f.addRow(g_)
         ug = QGroupBox("사용량 창")
         ugl = QVBoxLayout(ug)
-        self.ua_cb = QCheckBox("80%·95% 넘으면 펫이 말풍선으로 알려 주기")
+        self.ua_cb = QCheckBox("다 쓰기 전과 풀렸을 때 펫이 알려 주기")
         self.ua_cb.setChecked(self.app.cfg.get("usage_alert", True))
         ugl.addWidget(self.ua_cb)
         ub = QPushButton("사용량 창 띄우기")

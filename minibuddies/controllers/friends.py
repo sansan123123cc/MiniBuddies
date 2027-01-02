@@ -67,6 +67,8 @@ class FriendsController:
             self.games_minute()
         if getattr(self, "attend_minute", None):
             self.attend_minute()
+        if getattr(self, "night_minute", None):
+            self.night_minute()
         if not getattr(self, "game_on", False):
             here = {b.char for b in self.buddies if b.state not in ("balloon", "dig")}
             if here:

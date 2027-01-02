@@ -3,8 +3,9 @@
 
 - 펫 메뉴 'Claude 사용량 보기'로 켬 (따로 도는 작은 프로그램)
 - 숫자는 공식 통로가 없어서, 위젯 안의 작은 브라우저(Edge WebView2)로 claude.ai 에 한 번 로그인해 두고
-  사용량 화면을 5분마다 열어 글자만 읽음. 로그인은 이 위젯 전용 저장소(%APPDATA%\\DesktopPet\\claude_usage)에만 남음
-- 읽은 숫자는 usage.json 에 저장 → 펫이 80%·95% 넘으면 말풍선으로 알려 줌
+  사용량 화면을 10분마다(빨리 쓰고 있으면 3분마다) 열어 글자만 읽음. 로그인은 이 위젯 전용 저장소(%APPDATA%\\DesktopPet\\claude_usage)에만 남음
+- 읽은 숫자는 usage.json 에 저장 → 거의 다 썼을 때·다 썼을 때·풀렸을 때 펫이 말풍선으로 알려 줌
+- 크기 셋: 한 줄(line) · 작은 카드(card) · 다 보기(full). 못 읽으면 비우지 않고 마지막 값을 흐리게
 - Claude 계정 여러 개: 계정마다 로그인 저장소를 따로 둠. 첫 계정('main')은 예전 그대로 이 창의 저장소(web)를 쓰고,
   추가한 계정은 계정별 작은 읽기 프로그램(--acct <id>)이 자기 저장소(accounts/<id>/web)로 따로 돌며 state.json 에 숫자를 남김.
   계정마다 이름·색을 붙여 구분하고, 삭제하면 그 계정의 로그인 정보(저장소 폴더)도 같이 지움
@@ -14,7 +15,12 @@
 - ChatGPT·Gemini: 구글 로그인은 위젯 안 브라우저에서 막혀 있어서, 이 PC 의 크롬(엣지)을 위젯 전용 프로필로 따로 띄워
   로그인하고 평소엔 화면 없이 사용량 페이지 글자만 읽음 (usage_browser.py)
 """
-import os, sys, json, time, re, threading, datetime
+import copy, os, sys, json, time, re, threading, datetime
+
+try:
+    import usage_cast                      # 언제까지 쓸 수 있나 (26탄)
+except Exception:                          # 업데이트 도중이라 아직 없으면 숫자만
+    usage_cast = None
 
 USAGE_URL = "https://claude.ai/settings/usage"
 DATA = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "DesktopPet", "claude_usage")
@@ -23,7 +29,9 @@ WIN = os.path.join(DATA, "window.json")
 SHOW = os.path.join(DATA, "show.json")           # 보일 것 고르기 {claude, nai}
 NAI_TOKEN = os.path.join(DATA, "nai_token.txt")   # NovelAI '영구 API 토큰'(pst-…) — 이 PC 에만 저장
 NAI_API = ("https://image.novelai.net/user/subscription", "https://api.novelai.net/user/subscription")
-EVERY = 300                      # 몇 초마다 새로 읽을지
+EVERY = 600                      # 몇 초마다 새로 읽을지
+FAST = 180                       # 빨리 쓰고 있을 때(한 시간에 15% 넘게)
+HIST = os.path.join(DATA, "history.json")        # 읽은 값 14일 모음
 ACCTS = os.path.join(DATA, "accounts.json")      # Claude 계정 목록 [{id, name, color}]
 ACC_DIR = os.path.join(DATA, "accounts")         # 추가 계정별 폴더 (web 저장소·state.json·cmd.json)
 ALIVE = os.path.join(DATA, "alive.json")         # 위젯 본체가 살아 있다는 표시 (읽기 프로그램이 보고 스스로 꺼짐)
@@ -789,10 +797,15 @@ input.tx{flex:1;min-width:0;border:1px solid var(--ln);border-radius:6px;padding
 .row{display:flex;gap:4px;align-items:center}
 .tt{cursor:pointer;user-select:none;display:flex;align-items:center;gap:4px;min-width:0}.tt:hover{color:#a83b65}
 .tt i{font-style:normal;font-size:10px;width:10px;color:var(--sub)}.tt em{font-style:normal;font-weight:400;font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.old{opacity:.5}.wn{color:#b3261e;font-weight:600}
+body.line #p,body.card #p{overflow:hidden}body.line #p{padding:6px 11px;gap:0;cursor:pointer}body.line #h,body.card #h,body.line #set,body.card #set,body.line #f,body.card #f{display:none!important}
+#mini{display:flex;flex-direction:column;gap:8px}#mini .ln{width:max-content;max-width:374px;display:flex;align-items:center;gap:7px;white-space:nowrap;font-weight:600;pointer-events:none}#mini .ln i{width:8px;height:8px;border-radius:50%;flex:none}#mini .ln span{color:var(--sub);font-weight:400;overflow:hidden;text-overflow:ellipsis}
+#mini .mh{display:flex;align-items:center;gap:4px;color:var(--sub);font-size:11px}#mini .mh span{flex:1}#mini .r{cursor:pointer}#mini svg{display:block;width:100%;margin-top:4px}
 .sec.cl>:not(.st){display:none!important}.sec.cl .st button{display:none}
 .tip{font-size:11px;line-height:1.45;color:#6b5560;background:#fff8e6;border:1px solid #f3dfa8;border-radius:7px;padding:4px 6px}.tip b{color:#9a6a00}
 </style></head><body><div id="p" class="drg">
-<div id="h"><span class="drg">사용량</span><button onclick="pywebview.api.refresh()" title="지금 새로 읽기">↻</button><button id="gb" onclick="togSet()" title="보일 것 고르기">⚙</button><button onclick="pywebview.api.close()" title="닫기">×</button></div>
+<div id="mini" hidden></div>
+<div id="h"><span class="drg">사용량</span><button onclick="pywebview.api.refresh()" title="지금 새로 읽기">↻</button><button id="gb" onclick="togSet()" title="보일 것 고르기">⚙</button><button onclick="pywebview.api.set_size('card')" title="작게 접기">–</button><button onclick="pywebview.api.close()" title="닫기">×</button></div>
 <div id="set" hidden><div class="s">보일 것 고르기</div>
 <label><input type="checkbox" id="oc" onchange="setShow('claude',this.checked)">Claude 사용량</label>
 <label><input type="checkbox" id="on" onchange="setShow('nai',this.checked)">NovelAI 사용량</label>
@@ -802,18 +815,18 @@ input.tx{flex:1;min-width:0;border:1px solid var(--ln);border-radius:6px;padding
 <div class="s" style="margin-top:6px">창 진하기 <b id="opv">100%</b></div>
 <input type="range" id="op" min="30" max="100" step="5" value="100" style="width:100%" oninput="opSet(this.value,false)" onchange="opSet(this.value,true)">
 <label><input type="checkbox" id="oh" checked onchange="opSet(document.getElementById('op').value,true)">마우스를 올리면 잠깐 진하게</label></div>
-<div class="sec" id="sc"><div class="st"><span class="tt" onclick="tog('sc')" title="눌러서 접기/펴기"><i id="ar_sc">▾</i>Claude 사용량<em id="sm_sc"></em></span><button id="ab" onclick="addOpen()" title="Claude 계정 하나 더 추가">＋ 계정</button></div>
-<div id="add" class="row" hidden><input class="tx" id="an" maxlength="16" placeholder="이 계정 이름 (예: 회사·개인)"><button onclick="addGo()">추가</button><button class="no" onclick="addOpen(false)">취소</button></div>
+<div class="sec" id="sc"><div class="st"><span class="tt" onclick="tog('sc')" title="눌러서 접기/펴기"><i id="ar_sc">▾</i>Claude 사용량<em id="sm_sc"></em></span><button id="ab" onclick="addOpen()" title="Claude 계정 하나 더">＋ 계정</button></div>
+<div id="add" class="row" hidden><input class="tx" id="an" maxlength="16" placeholder="이 계정 이름 (예: 회사·개인)"><button onclick="addGo()">더하기</button><button class="no" onclick="addOpen(false)">취소</button></div>
 <div id="accs" class="col"><div class="s">불러오는 중…</div></div></div>
-<div class="sec" id="sn"><div class="st"><span class="tt" onclick="tog('sn')" title="눌러서 접기/펴기"><i id="ar_sn">▾</i>NovelAI 사용량<em id="sm_sn"></em></span><button onclick="naddOpen()" title="NovelAI 계정 하나 더 추가 (API 토큰으로)">＋ 계정</button></div>
+<div class="sec" id="sn"><div class="st"><span class="tt" onclick="tog('sn')" title="눌러서 접기/펴기"><i id="ar_sn">▾</i>NovelAI 사용량<em id="sm_sn"></em></span><button onclick="naddOpen()" title="NovelAI 계정 하나 더 (API 토큰으로)">＋ 계정</button></div>
 <div id="nadd" class="col" hidden><div class="row"><input class="tx" id="nan" maxlength="16" placeholder="이 계정 이름 (예: 회사·개인)"></div>
-<div class="row"><input class="tx" id="nat" type="password" placeholder="pst-… 영구 API 토큰"><button onclick="naddGo()">추가</button><button class="no" onclick="naddOpen(false)">취소</button></div>
+<div class="row"><input class="tx" id="nat" type="password" placeholder="pst-… 영구 API 토큰"><button onclick="naddGo()">더하기</button><button class="no" onclick="naddOpen(false)">취소</button></div>
 <div class="s">토큰: NovelAI → 설정(⚙) → Account → Get Persistent API Token</div></div>
 <div id="nai" class="col"></div></div>
-<div class="sec" id="sf"><div class="st"><span class="tt" onclick="tog('sf')" title="눌러서 접기/펴기"><i id="ar_sf">▾</i>Cloudflare 한도<em id="sm_sf"></em></span><button onclick="caddOpen()" title="Cloudflare 계정 추가 (분석 읽기 토큰으로)">＋ 계정</button></div>
+<div class="sec" id="sf"><div class="st"><span class="tt" onclick="tog('sf')" title="눌러서 접기/펴기"><i id="ar_sf">▾</i>Cloudflare 한도<em id="sm_sf"></em></span><button onclick="caddOpen()" title="Cloudflare 계정 더하기 (분석 읽기 토큰으로)">＋ 계정</button></div>
 <div id="cadd" class="col" hidden><div class="row"><input class="tx" id="can" maxlength="16" placeholder="이 계정 이름 (예: 챗봇·펫)"></div>
 <div class="row"><input class="tx" id="caa" placeholder="계정 ID (비워 두면 토큰으로 찾아요)"></div>
-<div class="row"><input class="tx" id="cat" type="password" placeholder="API 토큰"><button onclick="caddGo()">추가</button><button class="no" onclick="caddOpen(false)">취소</button></div>
+<div class="row"><input class="tx" id="cat" type="password" placeholder="API 토큰"><button onclick="caddGo()">더하기</button><button class="no" onclick="caddOpen(false)">취소</button></div>
 <div class="s">토큰: Cloudflare → 내 프로필 → API 토큰 → 토큰 만들기 → 사용자 지정 토큰 → 권한 <b>계정 · 계정 분석 · 읽기</b></div></div>
 <div id="cf" class="col"></div></div>
 <div class="sec" id="sx"><div class="st"><span class="tt" onclick="tog('sx')" title="눌러서 접기/펴기"><i id="ar_sx">▾</i>ChatGPT · Gemini<em id="sm_sx"></em></span></div><div id="ai" class="col"></div></div>
@@ -822,7 +835,32 @@ input.tx{flex:1;min-width:0;border:1px solid var(--ln);border-radius:6px;padding
 var D={},SH={claude:true,nai:true,gpt:false,gem:false,cf:true},UI={del:null,ren:null,ndel:null,nren:null,cdel:null,cren:null,cday:null};
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function bar(label,val,pct,c,sub){return '<div class="r"><div class="t"><b>'+esc(label)+'</b><span>'+val+'</span></div><div class="k"><i style="width:'+pct+'%'+(c?';background:'+c:'')+'"></i></div>'+(sub?'<div class="s">'+esc(sub)+'</div>':'')+'</div>'}
-function fit(){setTimeout(function(){try{pywebview.api.fit(Math.ceil(document.getElementById('p').getBoundingClientRect().height)+2)}catch(e){}},30)}
+function fit(){setTimeout(function(){try{pywebview.api.fit(Math.ceil(document.getElementById('p').getBoundingClientRect().height)+(SZ==='line'?0:2),SZ==='line'?Math.ceil(document.getElementById('mini').firstChild.getBoundingClientRect().width)+26:270)}catch(e){}},30)}
+var SZ='full',OPEN=null;
+function ago(ts){var m=Math.floor((Date.now()/1000-ts)/60);return m<60?m+'분 전':m<1440?Math.floor(m/60)+'시간 전':Math.floor(m/1440)+'일 전'}
+function isOld(a){return !!(a.ts&&(a.need_login||Date.now()/1000-a.ts>1800))}
+function oldTx(a){var d=Date.now()/1000-a.ts;return d>86400?'하루 넘게 못 읽었어요 · '+ago(a.ts)+' 값':ago(a.ts)+' 값이에요'}
+function list(){var o=[],d=D,many=(d.accounts||[]).length>1,mn=(d.nais||[]).length>1;
+  if(SH.claude)(d.accounts||[]).forEach(function(a,i){(a.rows||[]).forEach(function(r){o.push({k:'c'+a.id+r.label,n:(many?(a.name||'계정 '+(i+1))+' · ':'Claude ')+r.label,p:r.pct,fc:r.fc,h:r.h,c:a.color,old:isOld(a)?oldTx(a):'',rs:r.reset})})});
+  if(SH.nai)(d.nais||[]).forEach(function(a,i){if(a.pct!=null)o.push({k:'n'+a.id,n:mn?(a.name||'NovelAI '+(i+1)):'NovelAI V5',p:100-a.pct,v:a.pct+'% 남음',fc:a.fc,h:a.h,c:a.color,old:isOld(a)?oldTx(a):'',rs:a.next})});
+  ['gpt','gem'].forEach(function(k){var a=(d.ai||{})[k]||{};if(SH[k])(a.rows||[]).forEach(function(r){o.push({k:k+r.label,n:AIN[k]+' '+r.label,p:r.pct,fc:r.fc,h:r.h,c:AIC[k],old:isOld(a)?oldTx(a):'',rs:r.reset})})});
+  if(SH.cf)(d.cfs||[]).forEach(function(a){var m=null;(a.rows||[]).forEach(function(r){if(!m||r.pct>m.pct)m=r});if(m)o.push({k:'f'+a.id,n:'Cloudflare '+m.label,p:m.pct,c:a.color,rs:m.reset,old:''})});
+  return o}
+function warn(x){return !x.old&&((x.fc&&x.fc.warn)||x.p>=95)}
+function worst(o){return o.slice().sort(function(a,b){var w=(warn(b)?1:0)-(warn(a)?1:0);if(w)return w;if(warn(a)&&a.fc&&b.fc&&a.fc.full&&b.fc.full)return a.fc.full-b.fc.full;return b.p-a.p})[0]}
+function graph(x){var h=x.h||[],fc=x.fc||{};if(h.length<2)return '<div class="s">조금 더 읽으면 그림이 나와요</div>';
+  var now=Date.now()/1000,t0=Math.max(h[0][0],now-6*3600),W=240,H=64,end=Math.max(now+1800,Math.min(now+12*3600,fc.reset||fc.full||now+3600)),X=function(t){return (t-t0)/(end-t0)*W},Y=function(p){return H-4-Math.min(100,p)*(H-12)/100},last=h[h.length-1],pts=h.filter(function(p){return p[0]>=t0});
+  if(pts.length<2)pts=[[t0,last[1]],last];
+  var s='<svg viewBox="0 0 '+W+' '+H+'" height="'+H+'"><line x1="0" x2="'+W+'" y1="'+Y(100)+'" y2="'+Y(100)+'" stroke="#b3261e" stroke-dasharray="2 3" stroke-width="1"/><polyline fill="none" stroke="'+x.c+'" stroke-width="2" points="'+pts.map(function(p){return X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)}).join(' ')+'"/>';
+  if(fc.rate>0){var te=fc.full&&fc.full<end?fc.full:end,pe=Math.min(100,last[1]+fc.rate*(te-last[0])/3600);s+='<line x1="'+X(last[0])+'" y1="'+Y(last[1])+'" x2="'+X(te)+'" y2="'+Y(pe)+'" stroke="'+x.c+'" stroke-width="2" stroke-dasharray="3 3"/>'}
+  if(fc.reset&&fc.reset<=end)s+='<line x1="'+(X(fc.reset)-1)+'" x2="'+(X(fc.reset)-1)+'" y1="4" y2="'+H+'" stroke="#2e9d5b" stroke-width="1.5"/><text x="'+(X(fc.reset)-4)+'" y="'+(H-4)+'" text-anchor="end" font-size="9" fill="#2a7f4b">풀림</text>';
+  return s+'</svg><div class="s">이어진 줄 = 쓴 것 · 점선 = 이 속도면 · '+(fc.day?'하루에 '+Math.round((fc.rate||0)*24):'한 시간에 '+Math.round(fc.rate||0))+'%</div>'}
+function mini(){var o=list(),m=document.getElementById('mini'),h='';
+  if(SZ==='line'){var x=worst(o);h='<div class="ln" title="누르면 커져요 · 끌면 옮겨져요">'+(x?'<i style="background:'+(warn(x)?'#b3261e':x.c)+'"></i>'+(warn(x)?'⚠ ':'')+esc(x.n)+' '+(x.v||x.p+'%')+'<span>'+esc(x.old||(x.fc?x.fc.say:''))+'</span>':'<i style="background:#c9a9b8"></i>사용량 <span>읽는 중…</span>')+'</div>'}
+  else{h='<div class="mh drg"><span class="drg">사용량</span><button onclick="pywebview.api.refresh()" title="지금 새로 읽기">↻</button><button onclick="pywebview.api.set_size(\\'full\\')">더 보기</button><button onclick="pywebview.api.set_size(\\'line\\')" title="한 줄로 접기">–</button><button onclick="pywebview.api.close()" title="닫기">×</button></div>';
+    o.forEach(function(x,i){var w=warn(x);h+='<div class="r'+(x.old?' old':'')+'" onclick="OPEN=OPEN===\\''+i+'\\'?null:\\''+i+'\\';mini()" title="'+esc(x.rs||'')+'"><div class="t"><b>'+esc(x.n)+'</b><span>'+(x.v||x.p+'%')+'</span></div><div class="k"><i style="width:'+Math.min(100,x.p)+'%;background:'+(w?'#b3261e':x.c)+'"></i></div><div class="s'+(w?' wn':'')+'">'+(w?'⚠ ':'')+esc(x.old||(x.fc?x.fc.say:x.rs||''))+'</div>'+(OPEN===String(i)&&x.fc?graph(x):'')+'</div>'});
+    if(!o.length)h+='<div class="s">아직 숫자가 없어요. [더 보기]에서 로그인해 주세요</div>'}
+  m.innerHTML=h;m.className=SZ==='line'?'drg':'';fit()}
 var CL={};try{CL=JSON.parse(localStorage.getItem('cl')||'{}')||{}}catch(e){}
 function tog(id){CL[id]=!CL[id];try{localStorage.setItem('cl',JSON.stringify(CL))}catch(e){}paint()}
 function pc(rows){return (rows&&rows.length)?rows[0].pct+'%':'–'}
@@ -852,9 +890,9 @@ function cfHtml(a,i,n){
     var unk=pl==='auto'&&a.det==null&&a.rows&&a.rows.length;
     h+='<button class="ic" style="width:auto;padding:0 5px;font-size:11px" title="'+(unk?'결제 정보를 못 봐요(토큰에 결제 읽기 권한 없음) · ':pl==='auto'?'자동으로 알아냄 · ':'')+'누르면 '+(pd?'무료':'유료(Workers Paid)')+' 한도로 봐요" onclick="pywebview.api.cf_plan('+q+',\\''+nx+'\\')">'+(pd?'유료':unk?'무료?':'무료')+'</button>';
     h+='<button class="ic" title="이름 바꾸기" onclick="UI.cren=\\''+a.id+'\\';UI.cdel=null;paint()">✎</button>';
-    h+='<button class="ic" title="계정 삭제" onclick="UI.cdel=\\''+a.id+'\\';UI.cren=null;paint()">🗑</button></div>';
+    h+='<button class="ic" title="계정 지우기" onclick="UI.cdel=\\''+a.id+'\\';UI.cren=null;paint()">🗑</button></div>';
   }
-  if(UI.cdel===a.id)h+='<div class="ask"><div class="s" style="color:#a0474b">「'+esc(nm)+'」 계정을 지울까요? 저장한 토큰도 같이 지워져요.</div><div class="t"><button class="del" onclick="UI.cdel=null;pywebview.api.cf_delete('+q+')">삭제</button><button class="no" onclick="cancel()">취소</button></div></div>';
+  if(UI.cdel===a.id)h+='<div class="ask"><div class="s" style="color:#a0474b">「'+esc(nm)+'」 계정을 지울까요? 저장한 토큰도 같이 지워져요.</div><div class="t"><button class="del" onclick="UI.cdel=null;pywebview.api.cf_delete('+q+')">지우기</button><button class="no" onclick="cancel()">취소</button></div></div>';
   rows.forEach(function(r){var p=r.pct;h+='<div title="'+esc(r.reset||'')+(r.cost?' · 결제일까지 이 속도면 넘은 양 약 $'+r.cost.toFixed(2):'')+'">'+bar(r.label+(r.reset_kind==='day'?' · 오늘':r.reset_kind==='paid'?' · 이번 달':/한 달/.test(r.reset||'')?' · 이번 달':''),esc(r.val)+' <b>'+p+'%</b>'+(r.cost?' <span style="color:var(--hot)">+$'+r.cost.toFixed(2)+'</span>':''),Math.min(100,p),p>=95?'var(--hot)':p>=80?'var(--warn)':'','')+'</div>'});
   if(rows.length&&(a.paid||a.over)){
     var bd=a.bill_day||0;
@@ -902,15 +940,17 @@ function accHtml(a,i,n,dup){
     h+='<span class="tag">'+(n>1?'<span class="no2">'+(i+1)+'</span>':'')+'<u title="'+esc(nm)+'">'+esc(nm)+'</u></span>';
     if(a.need_login||!rows.length||a.cw)h+='<button onclick="pywebview.api.acc_login(\\''+a.id+'\\')" title="이 계정 로그인 창 열기/닫기">'+(a.cw?'창 닫기':'로그인')+'</button>';
     h+='<button class="ic" title="이름 바꾸기" onclick="renOpen(\\''+a.id+'\\')">✎</button>';
-    h+='<button class="ic" title="계정 삭제" onclick="delOpen(\\''+a.id+'\\')">🗑</button></div>';
+    h+='<button class="ic" title="계정 지우기" onclick="delOpen(\\''+a.id+'\\')">🗑</button></div>';
   }
   if(a.email||a.who_name)h+='<div class="em" title="'+esc(a.email)+'">'+esc(a.email||a.who_name)+'</div>';
   if(dup)h+='<div class="warn">⚠ 위의 다른 칸과 같은 계정이에요 — 다른 계정으로 로그인해 주세요</div>';
   if(a.cw)h+='<div class="tip">💡 위젯 창에선 <b>Google로 계속</b>이 안 돼요(구글 창이 평소 브라우저로 열려서 끊김). 이메일 칸에 <b>구글 주소를 그대로</b> 넣고 <b>이메일로 계속</b> → 메일로 온 <b>코드</b>를 넣어 주세요.</div>';
   if(UI.del===a.id){
-    h+='<div class="ask"><div class="s" style="color:#a0474b">「'+esc(nm)+'」 계정을 지울까요? 이 위젯에 저장된 로그인도 같이 지워져요.</div><div class="t"><button class="del" onclick="delGo(\\''+a.id+'\\')">삭제</button><button class="no" onclick="cancel()">취소</button></div></div>';
+    h+='<div class="ask"><div class="s" style="color:#a0474b">「'+esc(nm)+'」 계정을 지울까요? 이 위젯에 저장된 로그인도 같이 지워져요.</div><div class="t"><button class="del" onclick="delGo(\\''+a.id+'\\')">지우기</button><button class="no" onclick="cancel()">취소</button></div></div>';
   }
-  rows.forEach(function(r){h+=bar(r.label,r.pct+'%',r.pct,r.pct>=95?'var(--hot)':r.pct>=80?'var(--warn)':'',r.reset)});
+  if(isOld(a)&&rows.length)h+='<div class="s wn">'+oldTx(a)+'</div><div class="col old">';
+  rows.forEach(function(r){h+=bar(r.label,r.pct+'%',r.pct,r.fc&&r.fc.warn?'var(--hot)':'',(r.fc?(r.fc.warn?'⚠ ':'')+r.fc.say+(r.reset?' · ':''):'')+r.reset)});
+  if(isOld(a)&&rows.length)h+='</div>';
   if(!rows.length)h+='<div class="s">'+esc(a.status||'아직 숫자가 없어요')+'</div>';
   else if(a.status)h+='<div class="s">'+esc(a.status)+'</div>';
   if(a.time)h+='<div class="s" style="text-align:right;margin-top:-3px">갱신 '+esc(a.time)+'</div>';
@@ -919,20 +959,22 @@ function accHtml(a,i,n,dup){
 function naiHtml(a,i,n){
   var nm=a.name||(n>1?'계정 '+(i+1):'NovelAI'),h='<div class="acc" style="--c:'+a.color+'"><div class="ah">',q="\\'"+a.id+"\\'";
   h+='<button class="dot" title="색 바꾸기" onclick="pywebview.api.nai_color('+q+')"></button>';
-  var need=a.need_login||a.pct==null;
+  var need=a.pct==null,ask=need||a.need_login;
   if(UI.nren===a.id){
     h+='<input class="tx" id="nrn" maxlength="16" value="'+esc(a.name)+'" placeholder="계정 '+(i+1)+'" onkeydown="if(event.key===\\'Enter\\')nrenGo('+q+');if(event.key===\\'Escape\\')cancel()"><button onclick="nrenGo('+q+')">저장</button><button class="no" onclick="cancel()">취소</button></div>';
   }else{
     h+='<span class="tag">'+(n>1?'<span class="no2">'+(i+1)+'</span>':'')+'<u title="'+esc(nm)+'">'+esc(nm)+'</u></span>';
-    if(a.id==='main'&&(need||a.shown))h+='<button onclick="pywebview.api.nai_login()" title="이메일 계정 로그인 창 열기/닫기">'+(a.shown?'창 닫기':'로그인')+'</button>';
+    if(a.id==='main'&&(ask||a.shown))h+='<button onclick="pywebview.api.nai_login()" title="이메일 계정 로그인 창 열기/닫기">'+(a.shown?'창 닫기':'로그인')+'</button>';
     h+='<button class="ic" title="이름 바꾸기" onclick="nrenOpen('+q+')">✎</button>';
-    h+='<button class="ic" title="계정 삭제" onclick="ndelOpen('+q+')">🗑</button></div>';
+    h+='<button class="ic" title="계정 지우기" onclick="ndelOpen('+q+')">🗑</button></div>';
   }
-  if(UI.ndel===a.id)h+='<div class="ask"><div class="s" style="color:#a0474b">「'+esc(nm)+'」 계정을 지울까요? 이 위젯에 저장한 토큰'+(a.id==='main'?'·로그인':'')+'도 같이 지워져요.</div><div class="t"><button class="del" onclick="ndelGo('+q+')">삭제</button><button class="no" onclick="cancel()">취소</button></div></div>';
-  if(need){
-    h+='<div class="s">'+esc(a.status||(a.id==='main'?'API 토큰을 넣거나 로그인하면 V5 남은 양·Anlas가 보여요':'이 계정의 API 토큰(pst-…)을 넣어 주세요'))+'</div>';
+  if(UI.ndel===a.id)h+='<div class="ask"><div class="s" style="color:#a0474b">「'+esc(nm)+'」 계정을 지울까요? 이 위젯에 저장한 토큰'+(a.id==='main'?'·로그인':'')+'도 같이 지워져요.</div><div class="t"><button class="del" onclick="ndelGo('+q+')">지우기</button><button class="no" onclick="cancel()">취소</button></div></div>';
+  if(!need&&isOld(a))h+='<div class="s wn">'+oldTx(a)+(a.status?' · '+esc(a.status):'')+'</div>';
+  if(ask){
+    if(need)h+='<div class="s">'+esc(a.status||(a.id==='main'?'API 토큰을 넣거나 로그인하면 V5 남은 양·Anlas가 보여요':'이 계정의 API 토큰(pst-…)을 넣어 주세요'))+'</div>';
     h+='<div class="row"><input id="nt_'+a.id+'" class="tx" type="password" placeholder="pst-… 토큰 붙여넣기" onkeydown="if(event.key===\\'Enter\\')saveTok('+q+')"><button onclick="saveTok('+q+')">저장</button></div>';
-  }else{
+  }
+  if(!need){
     var p=a.pct,c=p<=5?'var(--hot)':p<=20?'var(--warn)':'';
     h+=bar('V5 남은 양',p+'%'+(a.imgs!=null?' · 약 '+Number(a.imgs).toLocaleString()+'장':''),p,c,a.next);
     if(a.extra)h+='<div class="t"><b>추가 구매</b><span>+'+a.extra+'%'+(a.extra_imgs!=null?' · 약 '+Number(a.extra_imgs).toLocaleString()+'장':'')+'</span></div>';
@@ -967,6 +1009,9 @@ function saveTok(id){var i=document.getElementById('nt_'+id);var v=(i&&i.value||
 function paint(){
   var d=D,accs=d.accounts||[];
   if(d.show)takeShow(d.show);
+  SZ=d.size||'full';document.body.className=SZ==='full'?'':SZ;var mm=document.getElementById('mini');mm.hidden=SZ==='full';
+  ['sc','sn','sf','sx'].forEach(function(i){document.getElementById(i).style.display=SZ==='full'?'':'none'});
+  if(SZ!=='full'){mini();return}
   document.getElementById('oc').checked=SH.claude;document.getElementById('on').checked=SH.nai;
   document.getElementById('og').checked=SH.gpt;document.getElementById('om').checked=SH.gem;document.getElementById('of').checked=SH.cf;
   document.getElementById('sf').hidden=!SH.cf;
@@ -1005,6 +1050,9 @@ class Widget:
         sh = load_json(SHOW) or {}
         self.show = {"claude": sh.get("claude", True) is not False, "nai": sh.get("nai", True) is not False,
                      "gpt": sh.get("gpt") is True, "gem": sh.get("gem") is True, "cf": sh.get("cf", True) is not False}
+        self.size = sh.get("size") if sh.get("size") in ("line", "card", "full") else ("card" if self.data else "line")     # 쓰던 사람은 작은 카드, 처음이면 한 줄
+        self.hist = load_json(HIST) or {}
+        self._src = {}
         self.opacity = int(sh.get("opacity", 100) or 100)          # 창 진하기 % (30~100)
         self.hover_full = sh.get("hover_full", True) is not False  # 마우스 올리면 잠깐 진하게
         self.kick = threading.Event()
@@ -1070,7 +1118,15 @@ class Widget:
     # ── 창 ─────────────────────────────
     def make_ui(self):
         pos = load_json(WIN)
-        self.ui = self.wv.create_window("사용량", html=UI_HTML, js_api=Api(self), width=270, height=self.height(),
+        if pos.get("x") is None:                      # 처음: 오른쪽 아래 (작업 표시줄 위)
+            try:
+                import ctypes, ctypes.wintypes as wt
+                r = wt.RECT()
+                if ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0):
+                    pos = {"x": r.right - 290, "y": r.bottom - self.height() - 24}
+            except Exception:
+                pass
+        self.ui = self.wv.create_window("사용량", html=UI_HTML, js_api=Api(self), width=270, height=self.height(), min_size=(120, 28),
                                         x=pos.get("x"), y=pos.get("y"), frameless=True, easy_drag=False,
                                         on_top=True, resizable=False, background_color="#FFF7FA")
         self.ui.events.loaded += lambda: (self.push(), self.apply_opacity())
@@ -1106,7 +1162,7 @@ class Widget:
             return
         self._dragging = True
         try:
-            last = (r.left, r.top)
+            last = first = (r.left, r.top)
             while u.GetAsyncKeyState(0x01) & 0x8000:          # VK_LBUTTON 누르고 있는 동안
                 u.GetCursorPos(ctypes.byref(c))
                 pos = (c.x - dx, c.y - dy)
@@ -1114,8 +1170,27 @@ class Widget:
                     u.SetWindowPos(h, 0, pos[0], pos[1], 0, 0, 0x0001 | 0x0004 | 0x0010)   # NOSIZE|NOZORDER|NOACTIVATE
                     last = pos
                 time.sleep(0.008)
+            if last == first and self.size == "line":             # 안 끌고 누르기만 함 → 크게
+                self.set_size("card")
         finally:
             self._dragging = False
+
+    def keep_in(self):
+        """커지면서 화면 밖으로 나간 만큼 안으로 (작업 표시줄에 안 가리게)"""
+        try:
+            import ctypes, ctypes.wintypes as wt
+
+            class MI(ctypes.Structure):
+                _fields_ = [("cb", wt.DWORD), ("mon", wt.RECT), ("work", wt.RECT), ("fl", wt.DWORD)]
+            u = ctypes.windll.user32; h = self.hwnd(); r = wt.RECT(); m = MI(); m.cb = ctypes.sizeof(MI)
+            u.MonitorFromWindow.restype = ctypes.c_void_p; u.MonitorFromWindow.argtypes = [ctypes.c_void_p, wt.DWORD]; u.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+            if not h or not u.GetWindowRect(h, ctypes.byref(r)) or not u.GetMonitorInfoW(u.MonitorFromWindow(h, 2), ctypes.byref(m)):
+                return
+            k = m.work; x = max(k.left + 4, min(r.left, k.right - (r.right - r.left) - 4)); y = max(k.top + 4, min(r.top, k.bottom - (r.bottom - r.top) - 4))
+            if (x, y) != (r.left, r.top):
+                u.SetWindowPos(h, 0, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010)
+        except Exception:
+            pass
 
     def hwnd(self):
         """사용량 창의 윈도우 핸들 (윈도우에서만)"""
@@ -1255,6 +1330,11 @@ class Widget:
         with self.lock:
             if aid not in self.nst:
                 return
+            old = self.nst.get(aid) or {}
+            if n.get("pct") is not None and not n.get("status"):
+                n["ts"] = time.time()
+            elif old.get("pct") is not None and time.time() - float(old.get("ts") or 0) < 7 * 86400:       # 못 읽음: 마지막 값을 남김
+                n = dict(old, need_login=bool(n.get("need_login")), status=n.get("status") or "")
             self.nst[aid] = n
         self.save()
         self.push()
@@ -1289,9 +1369,8 @@ class Widget:
                 s["time"] = datetime.datetime.now().strftime("%H:%M")
             if need_login is not None:
                 s["need_login"] = need_login
-                if need_login:
+                if need_login and time.time() - float(s.get("ts") or 0) > 7 * 86400:      # 로그인이 풀려도 마지막 값은 남김 (언제 값인지 같이 보여 줌)
                     s["rows"] = []
-                    s["email"] = s["who_name"] = ""
             if status is not None:
                 s["status"] = status
             if who:
@@ -1303,6 +1382,7 @@ class Widget:
     def save(self):
         """usage.json: 펫이 읽는 rows(계정이 여럿이면 '이름 · 항목'으로 합침) + 계정별 상태 + NovelAI"""
         with self.lock:
+            self.cast()
             rows, ts = [], 0
             many = len(self.accounts) > 1
             for i, a in enumerate(self.accounts):
@@ -1335,7 +1415,48 @@ class Widget:
             self.data = out
             save_json(OUT, out)
 
+    def cast(self):
+        """줄마다 '언제까지'를 붙이고 읽은 값을 모음"""
+        if usage_cast is None:
+            return
+        now = time.time(); n0 = sum(len(v) for v in self.hist.values()); self.fast = False
+        try:
+            for a in self.accounts:
+                s = self.st.get(a["id"]) or {}
+                if s.get("rows") and s.get("ts"):
+                    usage_cast.attach(self.hist, s["rows"], "Claude|" + a["id"], float(s["ts"]), now)
+                    self.fast = self.fast or any(r["fc"]["rate"] > 15 for r in s["rows"] if now - float(s["ts"]) < 1800)
+            for k, s in self.ai.items():
+                if s.get("rows") and s.get("ts"):
+                    usage_cast.attach(self.hist, s["rows"], k, float(s["ts"]), now)
+            for a in self.naccs:
+                n = self.nst.get(a["id"]) or {}
+                if n.get("pct") is not None and n.get("ts"):
+                    r = usage_cast.attach(self.hist, [{"label": "V5", "pct": 100 - int(n["pct"])}], "NovelAI|" + a["id"], float(n["ts"]), now)[0]
+                    n["fc"], n["h"] = r["fc"], r["h"]
+        except Exception as e:
+            self.data["cast_err"] = "%s %s" % (type(e).__name__, e)
+        if sum(len(v) for v in self.hist.values()) != n0:
+            save_json(HIST, self.hist)
+
+    def every(self):
+        return FAST if getattr(self, "fast", False) else EVERY
+
+    def set_size(self, k):
+        if k not in ("line", "card", "full"):
+            return
+        self.size = k
+        sh = load_json(SHOW) or {}
+        sh["size"] = k
+        save_json(SHOW, sh)
+        self._h = None
+        self.push()
+
     def height(self):
+        if self.size == "line":
+            return 36
+        if self.size == "card":
+            return 220
         n = sum(max(1, len((self.st.get(a["id"]) or {}).get("rows") or [])) for a in self.accounts) or 1
         extra = 0
         if self.show.get("nai"):
@@ -1377,7 +1498,7 @@ class Widget:
                         c["tok"] = bool(cf_token(a["id"]))
                         cfs.append(c)
                     payload = {"accounts": accs, "nais": nais, "ai": ai, "cfs": cfs, "show": self.show, "browser": bn,
-                               "opacity": self.opacity, "hover_full": self.hover_full}
+                               "opacity": self.opacity, "hover_full": self.hover_full, "size": self.size}
                 ok = self.ui.evaluate_js("(typeof render==='function'&&document.body&&document.body.children.length>0)?render(%s)||1:0"
                                          % json.dumps(payload, ensure_ascii=False))
                 if ok in (0, None, False):      # 창이 하얗게 비었으면 (렌더 프로그램이 죽었다 살아난 경우 등) 화면을 다시 불러옴
@@ -1445,7 +1566,8 @@ class Widget:
                 cur = self.st.setdefault(aid, blank_state())
                 keep = {k: s.get(k) for k in ("rows", "status", "time", "need_login", "email", "who_name", "ts", "shown")
                         if k in s}
-                if any(cur.get(k) != v for k, v in keep.items()):
+                if self._src.get(aid) != keep:
+                    self._src[aid] = copy.deepcopy(keep)
                     cur.update(keep)
                     changed = True
         if changed:
@@ -1596,8 +1718,6 @@ class Widget:
                          time=datetime.datetime.now().strftime("%H:%M"))
             if need_login is not None:
                 s["need_login"] = need_login
-                if need_login:
-                    s["rows"] = []
             if status is not None:
                 s["status"] = status
         self.save()
@@ -1817,7 +1937,7 @@ class Widget:
                 self.kick.wait(3)
                 self.kick.clear()
                 continue
-            if time.time() - last >= EVERY or self.kick.is_set():
+            if time.time() - last >= self.every() or self.kick.is_set():
                 self.kick.clear()
                 last = time.time()
                 if self.show["claude"] and m:
@@ -1882,7 +2002,10 @@ class Api:
         self._w.show_nw(not self._w.nw_shown)
         self._w.kick.set()
 
-    def fit(self, h):
+    def set_size(self, k):
+        self._w.set_size(str(k))
+
+    def fit(self, h, w=270):
         """화면 내용 높이에 맞춰 창 크기 조절 (켠 항목·줄 수에 따라 달라짐)"""
         try:
             cap = 1000
@@ -1893,10 +2016,11 @@ class Api:
                     cap = min(cap, r.bottom - r.top - 16)
             except Exception:
                 pass
-            h = max(60, min(cap, int(h)))
-            if getattr(self._w, "_h", None) != h:
-                self._w._h = h
-                self._w.ui.resize(270, h)
+            h = max(28, min(cap, int(h))); w = max(120, min(400, int(w or 270)))
+            if getattr(self._w, "_h", None) != (w, h):
+                self._w._h = (w, h)
+                self._w.ui.resize(w, h)
+                self._w.keep_in()
         except Exception:
             pass
 
@@ -1929,7 +2053,7 @@ class Api:
                 w.ai_first.add(k)
                 w.ai_now = True
         w.show = new
-        save_json(SHOW, dict(w.show, opacity=w.opacity, hover_full=w.hover_full))
+        save_json(SHOW, dict(w.show, opacity=w.opacity, hover_full=w.hover_full, size=w.size))
         w.ai_kick.set()
         w.cf_kick.set()
         if not w.show["claude"]:
@@ -2033,7 +2157,7 @@ class Reader:
         if need_login is not None:
             s["need_login"] = need_login
             if need_login:
-                s.update(rows=[], email="", who_name="")
+                s.update(rows=s.get("rows") or [] if time.time() - float(s.get("ts") or 0) < 7 * 86400 else [])
         if status is not None:
             s["status"] = status
         if who:

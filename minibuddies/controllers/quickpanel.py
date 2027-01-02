@@ -31,7 +31,7 @@ QFrame#box{background:white;border:1px solid #f3c6d8;border-radius:12px;}
 QProgressBar{background:#fbe3ee;border:none;border-radius:3px;max-height:6px;}
 QProgressBar::chunk{background:#e86a9b;border-radius:3px;}
 """
-DOT = {"claude": "#e86a9b", "remind": "#f0a040", "brief": "#9b8ad6", "update": "#5fb3a8", "diary": "#e0a050", "attend": "#d65f9c"}
+DOT = {"claude": "#e86a9b", "remind": "#f0a040", "brief": "#9b8ad6", "update": "#5fb3a8", "diary": "#e0a050", "attend": "#d65f9c", "usage": "#5b8def"}
 
 
 class QuickPanel(QWidget):
@@ -192,6 +192,11 @@ class QuickPanel(QWidget):
         at = a.attend_row() if hasattr(a, "attend_row") else None
         if at:
             rows.append((*at, lambda: (self.close(), a.attend_start())))
+        wr = a.watch_row() if hasattr(a, "watch_row") else None
+        if wr:
+            rows.append((*wr, lambda: (self.close(), a.open_watch())))
+        if getattr(a, "night", None):
+            rows.append(("🌙", "잘 자 준비 중", "끝나면 " + {"off": "컴퓨터를 꺼요", "sleep": "절전해요", "keep": "그냥 둬요"}[a.night["how"]], "그만두기", lambda: (self.close(), a.night_cancel())))
         if getattr(a, "upd_ready", None):
             rows.append(("⬆", "업데이트 받아 둠", "자리 비우면 켤게요 · 그때까진 그대로", "지금 켜기", lambda: (self.close(), a.upd_install("빠른 패널"))))
         key = [r[:4] for r in rows]

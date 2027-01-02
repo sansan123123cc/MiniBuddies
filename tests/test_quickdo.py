@@ -53,7 +53,7 @@ def top(q, app=None):
     ("크게", "size"), ("좀 작아져봐", "size"), ("옷 갈아입어", "outfit"), ("랑 불러줘", "call"), ("리제 보내", "leave"),
     ("배경 바꿔줘", "wall"), ("배경화면 다른거로 바꿔줘", "wall"), ("배경 멈춰", "wall_stop"), ("배경 꺼", "wall_off"),
     ("집중 25분 시작", "focus"), ("집중", "focus"), ("브리핑 보여 줘", "brief"), ("오늘 소식 있어?", "brief"), ("브리핑 다시 찾아줘", "brief_get"),
-    ("출석하자", "attend"), ("출석", "attend"), ("오늘 출첵 가자", "attend"), ("숨어", "hide"), ("게임모드", "hide"), ("터치 꺼", "touch"), ("단축키 설정 열어", "settings"), ("업데이트 있어?", "update"),
+    ("자러 갈게", "night"), ("나 이제 잔다", "night"), ("잘 자", "night"), ("이거 끝나면 알려 줘", "watch"), ("다 되면 말해 줘", "watch"), ("출석하자", "attend"), ("출석", "attend"), ("오늘 출첵 가자", "attend"), ("숨어", "hide"), ("게임모드", "hide"), ("터치 꺼", "touch"), ("단축키 설정 열어", "settings"), ("업데이트 있어?", "update"),
     ("PM 9:41에 알려줘", "remind"), ("10분 뒤에 빨래 꺼내라고 알려줘", "remind"), ("30분 타이머", "remind"),
 ])
 def test_commands(q, want):

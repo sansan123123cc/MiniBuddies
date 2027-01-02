@@ -91,6 +91,8 @@ class PetInput:
         self.fx, self.fy = float(p.x()), float(p.y())
         self.trail = (self.trail + [e.globalPos()])[-5:]
         self.move(p)
+        if getattr(self.app, "watch_drag", None):
+            self.app.watch_drag(self, e.globalPos())     # 놓을 수 있는 창에 노란 테두리 (18탄)
 
     def mouseReleaseEvent(self, e):
         self.user_t = time.monotonic()
@@ -110,6 +112,8 @@ class PetInput:
             return
         if getattr(self.app, "gest_count", None):
             self.app.gest_count("drag")
+        if getattr(self.app, "watch_drop", None):
+            self.app.watch_drop(self, e.globalPos())
         self.zone_ok = time.monotonic() + 600         # 손으로 놓은 자리는 못 가는 곳이어도 10분은 그대로
         if self.stay_art():                           # LD: 놓으면 던져지거나 떨어지지 않고 바닥에 바로 섬
             self.ld_settle()

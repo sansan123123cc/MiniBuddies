@@ -170,7 +170,7 @@ class UsageController:
             kill_tree(p)
 
     def usage_tick(self):
-        """1분마다: 위젯을 사용자가 닫았는지 확인 + 80%·95% 넘으면 말풍선으로 알림 (같은 초기화 시각엔 한 번씩만)"""
+        """1분마다: 위젯을 사용자가 닫았는지 + 거의 다 썼을 때·다 썼을 때·풀렸을 때 말하기 (26탄)"""
         p = getattr(self, "usage_proc", None)
         if p is not None and p.poll() is not None:
             self.usage_proc = None
@@ -180,33 +180,73 @@ class UsageController:
         if not self.cfg.get("usage_widget") or not self.cfg.get("usage_alert", True):
             return
         try:
-            d = json.load(open(self.USAGE_JSON, encoding="utf-8"))
+            with open(self.USAGE_JSON, encoding="utf-8") as f:
+                d = json.load(f)
         except Exception:
             return
-        if time.time() - float(d.get("ts", 0) or 0) > 900:
+        if self.idle_seconds() > 600:                       # 자리에 없으면 돌아온 뒤에
             return
-        warned = self.__dict__.setdefault("usage_warned", set())
+        m = self.usage_next(d)
+        if m:
+            kind, text, btn = m
+            b = self.brief_pet()
+            if b is None:
+                return
+            self.ask_log(f"usage: {kind}")
+            self.save_cfg()
+            self.force_say(b, text, None if btn or kind in ("cf", "free") else 12, raw=True, log="usage")
+            if btn and b.bubble is not None and not self.game_busy():
+                self.say_buttons(b, btn)
+
+    def usage_rows(self, d):
+        """펫이 말할 만한 줄: [(열쇠, 이름, %, 줄)] — 30분 안에 읽은 것만 (NovelAI 는 쓴 쪽으로 뒤집음)"""
+        now = time.time(); out = []
+        fresh = {("Claude", r.get("label")) for s in (d.get("accounts") or {}).values() if now - float(s.get("ts") or 0) < 1800 and not s.get("need_login") for r in s.get("rows") or []}
         for r in d.get("rows") or []:
-            pct = int(r.get("pct", 0) or 0)
-            lv = 95 if pct >= 95 else 80 if pct >= 80 else 0
-            key = f"{r.get('label')}|{r.get('reset')}|{lv}"
-            if not lv or key in warned:
-                continue
             svc = r.get("svc") or "Claude"
-            if svc == "Cloudflare":                    # 클라우드플레어: 하루/한 달마다 다시 알림, 말풍선은 눌러야 닫힘
-                per = time.strftime("%Y-%m-%d" if r.get("reset_kind") == "day" else "%Y-%m", time.gmtime())
-                key = f"cf|{r.get('label')}|{lv}|{per}"
-                if key in warned:
-                    continue
-                warned.add(key)
-                kind = "막혀서 챗봇·펫 연결이 멈춰" if r.get("reset_kind") == "day" else "그만큼 요금이 나가"
-                self.usage_note(f"[알림] Cloudflare {r.get('label')} {pct}% ({r.get('val', '')})\n"
-                                f"무료 한도 넘으면 {kind}! 확인해 줘 — 누르면 닫혀", None)
-                break
-            warned.add(key)
-            when = f" ({r.get('reset')})" if r.get("reset") else ""
-            if lv == 95:
-                self.usage_note(f"{svc} {r.get('label')} 사용량 {pct}%… 거의 다 썼어!{when}", 8)
-            else:
-                self.usage_note(f"{svc} {r.get('label')} 사용량이 {pct}% 넘었어~ 조금 아껴 쓰자{when}", 8)
-            break
+            if svc == "Claude" and not any(r.get("label", "").endswith(l) for _s, l in fresh):
+                continue
+            if svc != "Claude" and now - float(d.get("ts") or 0) > 1800:
+                continue
+            out.append((f"{svc}|{r.get('label')}", f"{svc} {r.get('label')}", int(r.get("pct") or 0), r))
+        for k, n in (d.get("nai_accts") or {}).items():
+            if n.get("pct") is not None and now - float(n.get("ts") or 0) < 1800 and not n.get("need_login"):
+                out.append((f"NovelAI|{k}", "NovelAI V5", 100 - int(n["pct"]), {"fc": n.get("fc") or {}, "svc": "NovelAI"}))
+        return out
+
+    def usage_next(self, d, now=None):
+        """이번에 할 말 하나: (종류, 글, 단추) 또는 None. 기록은 cfg.usage_said"""
+        import usage_cast
+        from minibuddies.controllers.gameside import tone
+        now = now or time.time(); said = self.cfg.setdefault("usage_said", {}); day = time.strftime("%Y-%m-%d", time.localtime(now))
+        for k in [k for k, v in said.items() if now - float(v.get("t") or 0) > 9 * 86400]:
+            said.pop(k)
+        b = self.brief_pet(); c = b.char if b else ""
+        T = lambda a, p: tone(c, a, p)
+        for key, name, pct, r in self.usage_rows(d):
+            st = said.setdefault(key, {"t": now}); fc = r.get("fc") or {}; reset = fc.get("reset")
+            if r.get("svc") == "Cloudflare":                                  # 클라우드플레어는 예전처럼 80·95 (넘으면 돈이나 멈춤)
+                lv = 95 if pct >= 95 else 80 if pct >= 80 else 0
+                per = time.strftime("%Y-%m-%d" if r.get("reset_kind") == "day" else "%Y-%m", time.gmtime(now))
+                if lv and st.get("cf") != f"{per}|{lv}" and not (lv == 80 and st.get("cf") == f"{per}|95"):
+                    st.update(cf=f"{per}|{lv}", t=now)
+                    what = "막혀서 챗봇·펫 연결이 멈춰" if r.get("reset_kind") == "day" else "그만큼 요금이 나가"
+                    return "cf", f"{name} {pct}% ({r.get('val', '')}). 한도를 넘으면 {what}" + T("!", "요!"), None
+                continue
+            if st.get("blocked") and pct < 90:                                 # 막혔다가 풀림 — 막혔던 때만 말함
+                st.pop("blocked"); st["t"] = now
+                return "free", T(f"{name} 풀렸어! 이어서 하자", f"{name} 풀렸어요! 이어서 해요"), None
+            if pct >= 100:
+                if not st.get("blocked"):
+                    st.update(blocked=True, t=now)
+                    when = usage_cast.clock(reset, now) if reset and reset > now else ""
+                    return "out", T(f"{name} 다 썼어!" + (f" {when}에 풀려. 그때 말해 줄게" if when else " 풀리면 말해 줄게"),
+                                    f"{name} 다 썼어요!" + (f" {when}에 풀려요. 그때 말해 줄게요" if when else " 풀리면 말해 줄게요")), None
+                continue
+            full = fc.get("full")
+            if fc.get("warn") and full and full - now < 2 * 3600 and pct >= 50 and st.get("near") != day:
+                st.update(near=day, t=now)
+                when = usage_cast.clock(full, now); tail = usage_cast.clock(reset, now) if reset else ""
+                return "near", T(f"{name}, 이 속도면 {when}에 다 써" + (f". 풀리는 건 {tail}!" if tail else "!"),
+                                 f"{name}, 이 속도면 {when}에 다 써요" + (f". 풀리는 건 {tail}예요!" if tail else "!")), None
+        return None

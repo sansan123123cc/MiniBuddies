@@ -173,7 +173,7 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         except Exception as error:
             from minibuddies.runtime import _crash_write
             _crash_write(f"[환경설정 위젯] {error}\n")
-        tabs.addTab(self._stack([("알림 시각", self.tab_alarm()), ("매일 하는 게임", self.tab_games()), ("출석 한 바퀴", self.tab_attend()), ("노래 목록", self.tab_music())]), "알림·노래")
+        tabs.addTab(self._stack([("알림 시각", self.tab_alarm()), ("매일 하는 게임", self.tab_games()), ("출석 한 바퀴", self.tab_attend()), ("잘 자", self.tab_night()), ("노래 목록", self.tab_music())]), "알림·노래")
         self.tabs = tabs
         tabs.addTab(etc_w, "AI 대화")
         tabs.addTab(self._stack([("단축키", self.tab_hotkeys())]), "단축키")

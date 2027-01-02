@@ -132,6 +132,7 @@ CARDS = {
     "알림 시각": ("⏰", None, _alarm, [], (), False),
     "매일 하는 게임": ("🎮", None, _games, [], (), False),
     "출석 한 바퀴": ("📅", None, _attend, [], (), False),
+    "잘 자": ("🌙", None, lambda s: ("새벽 2시에 물어봐요 · " if s.night_ask.isChecked() else "부를 때만 · ") + "끝나면 " + s.night_how.currentText(), [], (), False),
     "노래 목록": ("🎵", None, _music, [("music_player", "hidden"), ("music_min", 60)], (), False),
     "친구에게 물어보기": ("💬", None, _ask,
                    [("gemini_key", ""), ("ask_ctl", True), ("ask_web", False), ("ask_screen", "auto"), ("ask_room", "one"),
@@ -142,12 +143,12 @@ CARDS = {
                 [("ai_chat_max", 5), ("ai_chat_gap", 40)], (), False),
     "관심사 브리핑": ("📰", "관심사 브리핑", _brief, [], (), False),
     "시작": ("🚀", None, lambda s: "윈도우 켤 때 같이 켜져요" if s.au.isChecked() else "직접 켜야 해요", [], (), False),
-    "사용량 창": ("📊", "사용량 창", lambda s: "80%·95% 넘으면 알려 줘요" if s.ua_cb.isChecked() else "알림 꺼짐", [], (), False),
+    "사용량 창": ("📊", "사용량 창", lambda s: "다 쓰기 전 · 풀렸을 때 알려 줘요" if s.ua_cb.isChecked() else "알림 꺼짐", [], (), False),
     "Claude 연결": ("🔌", None, lambda s: "켜짐 · Claude가 펫을 움직일 수 있어요" if s.mcp_on.isChecked() else "꺼져 있어요", [], (), False),
 }
 TABS = ("움직임·놀이", "알림·노래", "AI 대화", "연결·도구")
 # 화면엔 없지만 설정 찾기에서 통할 말
-FIND = {"수다스러운 정도": "조용히 가끔 보통 수다쟁이 말수 말 많이 혼잣말 시끄러", "알림 시각": "알람 시간 인사", "노래 목록": "음악 유튜브", "출석 한 바퀴": "출석체크 크랙 바베챗 챗플 출첵",
+FIND = {"수다스러운 정도": "조용히 가끔 보통 수다쟁이 말수 말 많이 혼잣말 시끄러", "알림 시각": "알람 시간 인사", "노래 목록": "음악 유튜브", "잘 자": "밤 마무리 끄기 절전 종료 예약 자러 갈게", "출석 한 바퀴": "출석체크 크랙 바베챗 챗플 출첵",
         "관심사 브리핑": "뉴스 소식", "시작": "자동 실행 부팅 시작 프로그램", "자리 비움 마중": "인사 다녀왔어", "다니는 곳": "금지 구역 못 가는 곳 집 글 쓸 때 비키기 자리 모니터 대기 위치",
         "Claude가 내 컴퓨터에서": "작업 권한 파일 명령"}
 

@@ -20,7 +20,7 @@ D, R0, IDLE = 76, 132, 3.0                  # 단추 지름 · 가운데에서 �
 ITEMS = {                                   # 자리에 넣을 수 있는 것: (그림, 이름)
     "ask": ("💬", "물어보기"), "outfit": ("👗", "옷"), "music": ("🎵", "노래"), "focus": ("⏱️", "집중"), "hide": ("🙈", "숨기"),
     "wall": ("🌄", "배경"), "widget": ("🧩", "위젯"), "inbox": ("🔔", "알림함"), "brief": ("📰", "브리핑"), "diary": ("📔", "일기"),
-    "settings": ("⚙️", "설정"), "more": ("⋯", "더 보기"),
+    "night": ("🌙", "잘 자"), "watch": ("👀", "지켜봐"), "attend": ("📅", "출석"), "settings": ("⚙️", "설정"), "more": ("⋯", "더 보기"),
 }
 DEFAULT = ["ask", "outfit", "music", "focus", "hide", "more"]
 
@@ -232,7 +232,7 @@ class More(QWidget):
                 ("👋 친구 부르기", both and (self.sub("멤버 부르기", menu=both) or self.sub("부르기", menu=both))), ("🏠 외출한 친구", both and self.sub("외출한", menu=both))]
         desk = [("🌄 배경", self.sub("배경화면")), ("🧩 위젯", self.sub("위젯")), ("◐ 투명도", self.sub("펫 투명도")), ("👆 클릭 통과", lambda: a.set_passthru(True))]
         app = [(f"🔔 알림함 ({n})", a.open_inbox), ("📰 브리핑", tool and self.sub("관심사 브리핑", menu=tool)), ("⏰ 예약 알림", tool and self.sub("예약 알림", menu=tool)),
-               ("📅 출석", a.attend_start if a.attend_sites() else None), ("📊 사용량", a.open_usage), ("🎵 노래", self.sub("노래 틀기")), ("⏱️ 집중", self.sub("집중 모드")),
+               ("📅 출석", a.attend_start if a.attend_sites() else None), ("👀 창 지켜봐", lambda: a.watch_front(b)), ("🌙 잘 자", lambda: a.night_open(b)), ("📊 사용량", a.open_usage), ("🎵 노래", self.sub("노래 틀기")), ("⏱️ 집중", self.sub("집중 모드")),
                ("⚙️ 설정", a.open_settings), ("🔁 다시 시작", a.restart_with_update), ("⏻ 종료", a.qapp.quit)]
         return (("이 친구", pet), ("다 같이", team), ("바탕화면", desk), ("비서와 앱", app))
 
@@ -309,7 +309,7 @@ class RingController:
         elif k == "more":
             pos = w.mapToGlobal(w.cc); later(lambda: self.menu_more(b, pos))
         else:
-            later({"widget": lambda: self.open_settings("위젯"), "inbox": self.open_inbox, "brief": self.open_briefing, "diary": self.open_diary, "settings": self.open_settings}[k])
+            later({"widget": lambda: self.open_settings("위젯"), "inbox": self.open_inbox, "brief": self.open_briefing, "diary": self.open_diary, "night": lambda: self.night_open(b), "watch": lambda: self.watch_front(b), "attend": self.attend_start, "settings": self.open_settings}[k])
 
     def ring_outfits(self, b, w):
         ofs = list(self.outfits.get(b.char, {}))

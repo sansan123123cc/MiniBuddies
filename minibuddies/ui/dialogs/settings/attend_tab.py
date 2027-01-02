@@ -57,7 +57,21 @@ class AttendTab:
         fill()
         return w
 
+    def tab_night(self):
+        a = self.app; c = a.night_cfg(); w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(7)
+        self.night_ask = QCheckBox("새벽 2시가 넘으면 먼저 물어보기"); self.night_ask.setChecked(c["ask"]); v.addWidget(self.night_ask)
+        v.addWidget(small("하루에 한 번, 게임이 끝났을 때 물어봐요. 사흘 내리 [10분만 더]를 누르면 일주일은 안 물어봐요."))
+        r = QHBoxLayout(); r.addWidget(QLabel("다 끝나면 컴퓨터는")); self.night_how = QComboBox()
+        for k, n in (("sleep", "절전"), ("off", "끄기"), ("keep", "그냥 두기")):
+            self.night_how.addItem(n, k)
+        self.night_how.setCurrentIndex(max(0, self.night_how.findData(c["how"]))); r.addWidget(self.night_how); r.addStretch(1)
+        b = QPushButton("지금 열어 보기"); b.setAutoDefault(False); b.clicked.connect(lambda: a.night_open()); r.addWidget(b); v.addLayout(r)
+        v.addWidget(small("‘자러 갈게’라고 말해도 열려요. 받는 것이 끝나면 60초를 세고 꺼요. 그때 마우스를 만지면 그만둬요."))
+        return w
+
     def attend_apply(self):
+        if getattr(self, "night_ask", None) is not None:
+            self.app.night_cfg().update(ask=self.night_ask.isChecked(), how=self.night_how.currentData())
         if getattr(self, "att", None) is None:
             return
         c = self.app.attend_cfg(); logs = {s["id"]: s.get("log") or [] for s in c["sites"]}

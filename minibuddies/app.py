@@ -49,12 +49,14 @@ from minibuddies.controllers.quickpanel import QuickPanelController
 from minibuddies.controllers.integrations import ExternalAppsController
 from minibuddies.controllers.music import MusicController
 from minibuddies.controllers.outfits import OutfitController
+from minibuddies.controllers.night import NightController
 from minibuddies.controllers.places import PlacesController
 from minibuddies.controllers.roster import RosterController
 from minibuddies.controllers.settings_talk import SettingsTalk
 from minibuddies.controllers.sprites import SpriteCache
 from minibuddies.controllers.usage import UsageController
 from minibuddies.controllers.wallpaper import WallpaperController
+from minibuddies.controllers.watch import WatchController
 from minibuddies.controllers.widgets import WidgetController
 from minibuddies.controllers.windows import WindowController
 from minibuddies.controllers.zones import ZoneController
@@ -112,6 +114,8 @@ class App(
     RingController,
     GestureController,
     ZoneController,
+    WatchController,
+    NightController,
 ):
     def _cfg_auto_restore(self):
         """settings.json 이 깨졌을 때: 깨진 건 .bad 로 두고 가장 최근 백업을 읽음. 없으면 {}"""
@@ -336,6 +340,8 @@ class App(
         QTimer.singleShot(20000, lambda: self.cfg_backup("day"))   # 설정 하루 백업 (되돌리기용)
         QTimer.singleShot(8000, self.whatsnew_tick)
         self._safe(self.gest_start, "손짓")
+        self._safe(self.watch_start, "지켜보기")
+        self._safe(self.night_start, "밤 마무리")
         self.game_auto_start()                              # 전체화면 게임·동영상이면 알아서 게임 모드
         self.friends_start()                                # 친구 기록(같이 있던 시간 등) 1분마다
         self.diary_start()                                  # 어제 일기 못 썼으면 씀 (23시 일기는 1분마다 확인)

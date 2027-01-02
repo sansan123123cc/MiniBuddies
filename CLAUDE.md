@@ -9,6 +9,13 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2027-01-02 · 26·18·13탄: 사용량 창 다시 · 다 되면 알려 줘 · 잘 자 (3묶음)
+
+- **사용량 창(26)** `claude_usage.py` + 계산만 하는 `usage_cast.py`(펫도 같이 씀). 크기 셋(`show.json` 의 `size`: line · card · full — 쓰던 사람은 card), 읽은 값 14일 모음 `history.json`, 줄마다 `fc`{rate, full, warn, reset, say}. 세션은 최근 한 시간, 주간·NovelAI 는 하루 빠르기. 풀리는 시각보다 15분 넘게 먼저 닿을 때만 ⚠. 로그인이 풀리거나 못 읽어도 줄을 안 지우고(일주일까지) 흐리게 + '3시간 전 값'. 읽는 간격 10분(빠르면 3분). 펫 말은 셋: 이 속도면 언제까지(하루 한 번) · 다 씀 · 풀림(막혔던 때만), 기록 `cfg.usage_said`. 초기화 글은 `reset_at()` 이 읽음 — 화면 말이 바뀌면 `tests/test_usage_cast.py` 에 그 글을 더하고 고칠 것.
+- **다 되면 알려 줘(18)** `controllers/watch.py`(+`winwatch.py` 창·프로그램 보기). 방법 다섯: file(다운로드 폴더의 받는 중 표시 파일) · title(제목의 %) · idle(CPU) · area(화면 한 곳, 24x24 흑백 차이만) · exit. 그래픽 카드만 쓰는 일은 CPU 로 못 볼 수 있어 그땐 '화면 한 곳'. 켜 둔 동안만 기억하므로 지켜보는 동안엔 업데이트로 다시 안 켬(`upd_blocker`).
+- **잘 자(13)** `controllers/night.py`. 끄기는 `shutdown /s /t 0`(강제 아님 — `/t` 를 0 보다 크게 주면 `/f` 가 켜지니 주의), 절전은 `SetSuspendState`. 밤사이 기록 `cfg.night.note`. 새벽 2시 뒤 하루 한 번 먼저 물어봄.
+- 실제 윈도우에서 볼 것: 창 위에 놓기(노란 테두리), 절전·끄기, 사용량 창 세 크기와 작업 표시줄 위 자리. 테스트 `test_usage_cast`·`test_usage_window`·`test_watch_night`. PC 만 해당.
+
 ## 2027-01-02 · 24·10·25탄: 동그란 메뉴 · 펫 만지는 법 · 여기까지만 다녀 (2묶음)
 
 - **동그란 메뉴(24)** `ui/ringmenu.py`. 펫 오른쪽 클릭 = `App.menu_open` → `Ring`(여섯 자리 `cfg.ring`, 한 단계만 더) / '더 보기' `More` 는 예전 `menu(build_only=True)` 의 아래 칸을 글자 앞부분으로 찾아 씀 — **예전 메뉴(`menus.menu`)의 칸 이름을 바꾸면 `More.groups` 도 볼 것.** 새 기능은 예전 메뉴에 넣으면 '더 보기'에도 나옴(새 칸이면 groups 에 한 줄). `cfg.menu_style="list"` 면 예전 메뉴. 펫은 늘 바닥에 있어서 대개 위로 펼친 반원이 됨(`place()`).

@@ -135,7 +135,7 @@ class QuickDo:
         if len(self.z) < 1:
             return []
         out = []
-        for fn in (self.why, self.memory, self.restart, self.update, self.remind, self.focus, self.brief, self.attend, self.music, self.wall, self.game,
+        for fn in (self.why, self.memory, self.restart, self.update, self.remind, self.focus, self.brief, self.attend, self.night, self.watch, self.music, self.wall, self.game,
                    self.friend, self.outfit, self.size, self.quiet, self.stay, self.touch, self.light, self.settings):
             try:
                 x = fn()
@@ -295,6 +295,16 @@ class QuickDo:
             row = self.a.attend_row()
             sub = row[1] + " · " + row[2] if row else "오늘은 다 했어요" if self.a.attend_sites() else "환경설정 › 알림·노래에서 사이트를 더해 주세요"
             return self.act("attend", "📅", "출석하러 가기", sub, lambda: self.a.attend_start() and None, r"(?:오늘)?(?:출석체크|출석|출첵|출체)(?:을|를|좀)?(?:하자|하러가자|가자|해|시작|돌자)?", ask_ok=True)
+
+    def night(self):
+        core = r"(?:나|이제|나이제|그만)?(?:(?:자러)(?:갈게|간다|갈래|가야지|갈께)|잘게|잘래|잔다|자야지|잘자|굿나잇|굿나잍|안녕히주무세요|잘자요)"
+        if self.has(core) and not self.has(r"재워|재우|잘자라|노래"):
+            return self.act("night", "🌙", "잘 자 준비하기", "남은 것을 확인하고, 끝나면 컴퓨터를 재우거나 꺼요", lambda: QTimer.singleShot(200, lambda: self.a.night_open(self.b)), core, ask_ok=True)
+
+    def watch(self):
+        core = r"(?:이거|이것|이창|저거|지금이거|그거|받는거|다운로드)?(?:다)?(?:끝나면|되면|받으면|나오면|완료되면|뽑으면)(?:좀)?(?:알려|말해|불러|얘기해)|(?:이창|이거|저거)(?:좀)?(?:지켜|봐)"
+        if self.has(core):
+            return self.act("watch", "👀", "끝나면 알려 주기", "앞에 있는 창을 지켜봐요", lambda: QTimer.singleShot(400, lambda: self.a.watch_front(self.b)), core, ask_ok=True)
 
     # 소리·배경
     def music(self):

@@ -21,8 +21,8 @@ from minibuddies.runtime import MCP_HOME
 KEEP = 200
 UNREAD_KINDS = ("brief", "remind", "claude")      # 안 봤으면 다시 말할 것 (업데이트 소식은 뺌)
 UNREAD_HOURS = 24
-KIND = {"all": "전체", "claude": "Claude 대답", "remind": "예약 알림", "brief": "브리핑", "diary": "일기", "attend": "출석", "update": "업데이트", "game": "게임 중 놓친 것"}
-DOT = {"claude": "#e86a9b", "remind": "#f0a040", "brief": "#9b8ad6", "update": "#5fb3a8", "diary": "#e0a050", "attend": "#d65f9c"}
+KIND = {"all": "전체", "claude": "Claude 대답", "remind": "예약 알림", "brief": "브리핑", "diary": "일기", "attend": "출석", "usage": "사용량", "update": "업데이트", "game": "게임 중 놓친 것"}
+DOT = {"claude": "#e86a9b", "remind": "#f0a040", "brief": "#9b8ad6", "update": "#5fb3a8", "diary": "#e0a050", "attend": "#d65f9c", "usage": "#5b8def"}
 
 
 def inbox_path():
@@ -241,10 +241,10 @@ class InboxWindow(QDialog):
         if pm is not None and not pm.isNull():
             av.setPixmap(pm.scaledToHeight(36, Qt.SmoothTransformation))
         else:
-            av.setText({"update": "↑", "remind": "⏰", "brief": "✦", "diary": "✎", "attend": "📅"}.get(n.get("kind"), "♥"))
+            av.setText({"update": "↑", "remind": "⏰", "brief": "✦", "diary": "✎", "attend": "📅", "usage": "%"}.get(n.get("kind"), "♥"))
         h.addWidget(av, 0, Qt.AlignTop)
         col = QVBoxLayout(); col.setSpacing(4)
-        name = n.get("name") or {"update": "업데이트", "remind": "예약 알림", "brief": "브리핑", "attend": "출석"}.get(n.get("kind"), "꼬마 친구들")
+        name = n.get("name") or {"update": "업데이트", "remind": "예약 알림", "brief": "브리핑", "attend": "출석", "usage": "사용량"}.get(n.get("kind"), "꼬마 친구들")
         tags = f"<span style='color:#a83b65;background:#fbe3ee;'>&nbsp;{KIND.get(n.get('kind'), '')}&nbsp;</span>"
         if n.get("game"):
             tags += " <span style='color:#a83b65;background:#fbe3ee;'>&nbsp;게임 중&nbsp;</span>"

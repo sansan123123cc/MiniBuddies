@@ -260,6 +260,8 @@ class AppMenus:
         tl.addAction("친구 도감", lambda: self.open_dex(who.char))
         if self.attend_sites():
             tl.addAction("출석 한 바퀴", self.attend_start)
+        tl.addAction("앞에 있는 창 지켜봐 (끝나면 알려 줘)", lambda: QTimer.singleShot(300, lambda: self.watch_front(who)))
+        tl.addAction("잘 자 (밤 마무리)", lambda: self.night_open(who))
         tl.addAction("펫 일기", self.open_diary)
         tl.addAction("사용량 보기 (Claude·NovelAI…)", self.open_usage)
         bm = tl.addMenu("관심사 브리핑")
