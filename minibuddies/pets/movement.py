@@ -8,7 +8,7 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QCursor
 from PyQt5.QtWidgets import QApplication
 from minibuddies.catalog import AVOID_STATES, F, FLEE_DEFAULT, FLEE_LINES, GRAVITY, SIT_HIP
-from minibuddies.desktop import CURSOR, screen_for
+from minibuddies.desktop import CURSOR, SPOTS, screen_for
 from minibuddies.features.rest import _rest_on
 from minibuddies.pets import rig, rig_contacts
 
@@ -91,6 +91,7 @@ class PetMovement:
             self.sq += self.sqv
             if abs(self.sq) < 0.003 and abs(self.sqv) < 0.003:
                 self.sq = self.sqv = 0.0
+        was = self.fx
         self.cool = max(0, self.cool - 1)
         self.edge_cool = max(0, self.edge_cool - 1)
         self.anim += 1
@@ -210,6 +211,8 @@ class PetMovement:
             else:
                 self.ground_step(st, scr)
 
+        if self.app.cfg.get("zones") or getattr(self.app, "type_rect", None) is not None:
+            self.app.zone_step(self, was)                # 못 가는 곳 · 글 쓰는 창 (25탄)
         # 화면 벽
         if self.state not in ("wallclimb", "wallslide"):
             hit = 0
@@ -419,7 +422,7 @@ class PetMovement:
         g = self.goal
         o = g["who"]
         g["until"] -= 1
-        cur = o is CURSOR
+        cur = o is CURSOR or o in SPOTS
         if (not cur and (o not in self.app.buddies or o.surface != self.surface)) or g["until"] <= 0 \
                 or self.state not in ("walk", "run"):
             self.goal = None
@@ -649,6 +652,8 @@ class PetMovement:
                 return
             if QApplication.keyboardModifiers() & (Qt.ControlModifier | Qt.ShiftModifier):
                 return  # Ctrl/Shift 누른 채면 안 도망감 → 머리에 올려서 쓰담쓰담 가능
+            if getattr(self.app, "gest_learning", bool)():
+                return  # 만지는 법을 배우는 동안(처음 일주일)은 안 도망감 — 달아나면 만져 볼 수가 없음
             c = QCursor.pos(); now = time.time()
             if getattr(self.app, "_av_pos", None) != c:
                 self.app._av_pos = c; self.app._av_t = now

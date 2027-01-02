@@ -18,11 +18,23 @@ CURSOR = _CursorTarget()
 # ── 띄울 모니터 (settings.json "screen": 모니터 이름, 없으면 주 모니터) ─────────
 SCREEN = {"name": None}
 
+OFF, HOME, SPOTS = set(), {"name": None}, []    # 다 칠해서 안 쓰는 모니터 · '집에만'일 때 집이 있는 모니터 · 걸어갈 곳 (25탄)
+
+
+def _usable(sc):
+    """안 쓰기로 한 모니터면 쓰는 모니터로"""
+    if HOME["name"]:
+        return next((s for s in QApplication.screens() if s.name() == HOME["name"]), sc)
+    if sc is not None and sc.name() in OFF:
+        return next((s for s in QApplication.screens() if s.name() not in OFF), sc)
+    return sc
+
+
 def target_screen():
     for sc in QApplication.screens():
         if SCREEN["name"] and sc.name() == SCREEN["name"]:
-            return sc
-    return QApplication.primaryScreen()       # 저장한 모니터가 빠져 있으면 주 모니터로
+            return _usable(sc)
+    return _usable(QApplication.primaryScreen())       # 저장한 모니터가 빠져 있으면 주 모니터로
 
 CHAR_SCREEN = {}                              # 캐릭터별 모니터 (settings.json "char_screen")
 
@@ -31,7 +43,7 @@ def screen_for(char):
     if want:
         for sc in QApplication.screens():
             if sc.name() == want:
-                return sc
+                return _usable(sc)
     return target_screen()
 
 # ── 창 목록 (윈도우 전용) ─────────────────────────────

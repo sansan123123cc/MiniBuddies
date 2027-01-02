@@ -4,6 +4,8 @@ cfg["pet_pos"] = {캐릭터: 화면 왼쪽부터 비율(0~1)}. 켜고 처음 등
 설정 remember_pos(기본 켬).
 """
 
+import time
+
 from PyQt5.QtCore import QTimer
 
 
@@ -32,6 +34,11 @@ class PlacesController:
     def places_take(self, char):
         """켜고 처음 등장하는 캐릭터면 (x, 'stand'), 아니면 None"""
         rel = (getattr(self, "pos_restore", None) or {}).pop(char, None)
+        h = self.cfg.get("home") or {}
+        if h and time.perf_counter() - self.boot_t0 < 30:                 # 집을 정해 뒀으면 켤 때 집에서 (25탄)
+            from minibuddies.desktop import screen_for
+            if screen_for(char).name() == h.get("mon"):
+                rel = max(0.02, min(.98, float(h.get("x", .9)) + len(self.buddies) * (-.05 if float(h.get("x", .9)) > .5 else .05)))
         if rel is None:
             return None
         try:

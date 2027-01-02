@@ -133,10 +133,17 @@ def _pt_start(self):
 
 def _pt_apply(self):
     """모든 펫 창에 지금 설정(클릭 통과 · 투명도)을 맞춤 — 새로 나온 아이도 자동으로"""
-    on = bool(self.cfg.get("passthru", False))
-    a = PET_ALPHA["a"]
+    alt = bool(getattr(self, "alt_through", False))            # Alt 를 누르고 있는 동안
+    on0 = bool(self.cfg.get("passthru", False)) or alt
+    a0 = min(PET_ALPHA["a"], .3) if alt else PET_ALPHA["a"]
+    dim, fade = getattr(self, "ring_dim", None), getattr(self, "zone_fade", None)
     for b in list(getattr(self, "buddies", [])):
         try:
+            on, a = on0, a0
+            if fade is not None and fade(b):                   # 글 쓰는 곳을 가려서 비치는 중 (25탄)
+                on, a = True, min(a, .28)
+            elif dim is not None and dim(b):                   # 메뉴를 연 친구와 겹친 친구
+                a = a * .35
             if not b.isVisible():
                 continue
             if getattr(b, "_pt_on", None) != on or getattr(b, "_pt_wid", None) != int(b.winId()):
@@ -150,8 +157,8 @@ def _pt_apply(self):
             pass
     try:   # 말풍선도 펫과 같은 투명도로
         for w in QApplication.topLevelWidgets():
-            if isinstance(w, Bubble) and abs(w.windowOpacity() - a) > 0.01:
-                w.setWindowOpacity(a)
+            if isinstance(w, Bubble) and abs(w.windowOpacity() - a0) > 0.01:
+                w.setWindowOpacity(a0)
     except Exception:
         pass
 

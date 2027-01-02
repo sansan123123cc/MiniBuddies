@@ -140,14 +140,24 @@ def _today():
 class NameCardController:
     def name_card_how(self):
         """click(한 번 누르면) | hover(올려 두면) | off"""
-        if not self.cfg.get("name_card", True):
-            return "off"
-        return "hover" if self.cfg.get("name_card_how") == "hover" else "click"
+        return "hover" if self.gest("pat") == "card" else "click" if self.gest("tap") == "card" else "off"
+
+    def gest(self, k):
+        """손짓 k 의 결과. 아직 안 정했으면 예전 설정(name_card · ask_dbl)대로"""
+        g = self.cfg.get("gest") or {}
+        if k in g:
+            return g[k]
+        card = (self.cfg.get("name_card_how") or "click") if self.cfg.get("name_card", True) else "off"
+        return {"tap": "card" if card == "click" else "none", "dbl": "ask" if self.cfg.get("ask_dbl", True) else "none", "pat": "card" if card == "hover" else "pat", "wheel": "none"}[k]
 
     def name_card_set(self, how):
         self.cfg["name_card"] = how != "off"
         if how != "off":
             self.cfg["name_card_how"] = how
+        g = self.cfg.get("gest") or {}
+        if g:                                            # '펫을 만지면'에서 정한 것도 같이
+            g["tap"] = "card" if how == "click" else ("none" if g.get("tap") == "card" else g.get("tap", "none"))
+            g["pat"] = "card" if how == "hover" else "pat"
 
     def name_card_hide(self):
         nc = getattr(self, "name_card", None)
@@ -156,7 +166,7 @@ class NameCardController:
 
     def name_card_click(self, b):
         """한 번 누름: 열기, 이미 떠 있으면 닫기"""
-        if self.name_card_how() != "click":
+        if self.gest("tap") != "card":
             return
         nc = getattr(self, "name_card", None)
         if nc is not None and nc.isVisible() and nc.b is b:

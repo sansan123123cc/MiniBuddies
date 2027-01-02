@@ -34,6 +34,8 @@ from minibuddies.ui.dialogs.settings.quiet_tab import QuietTab
 from minibuddies.ui.theme import level_of
 from minibuddies.ui.dialogs.settings.attend_tab import AttendTab
 from minibuddies.ui.dialogs.settings.cards import CardsMixin
+from minibuddies.ui.dialogs.settings.touch_tab import TouchTab
+from minibuddies.ui.dialogs.settings.zone_tab import ZoneTab
 from minibuddies.ui.dialogs.settings.diet import DietMixin
 from minibuddies.ui.dialogs.settings.find import PATH as FOUND_PATH, FoundDelegate, search as settings_search
 from minibuddies.ui.dialogs.settings.wall import WallpaperTab
@@ -136,7 +138,7 @@ class SideTabs(QTabWidget):
         self.nav.takeItem(index)
 
 
-class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitTab, AttendTab, CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
+class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitTab, AttendTab, TouchTab, ZoneTab, CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
     """환경설정 창 — 고른 값은 [확인]/[적용]을 눌러야 반영되고 settings.json 에 저장됨"""
 
     def __init__(self, app):
@@ -156,9 +158,10 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         tabs.addTab(self.tab_chars(), "친구")
         if app.outfits:
             tabs.addTab(self._stack([("의상", self.tab_outfit())]), "의상")
-        tabs.addTab(self._stack([("모니터 · 창 · 말풍선", self.tab_screen())]), "화면")
+        tabs.addTab(self._stack([("모니터 · 창 · 말풍선", self.tab_screen()), ("펫을 만지면", self.tab_touch())]), "화면")
         tabs.addTab(self._stack([("수다스러운 정도 · 방해 금지", self.tab_quiet()),
                                  ("혼자 노는 방식 · 같이 놀기", self.tab_play()),
+                                 ("다니는 곳", self.tab_zone()),
                                  ("주변 반응 · 모드", self.tab_more())]), "움직임·놀이")
         try:
             tabs.addTab(self.tab_wall(), "배경화면")
@@ -479,9 +482,8 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         if getattr(self, "game_auto", None) is not None:
             cfg["game_auto"] = self.game_auto.isChecked()
             cfg["remember_pos"] = self.remember_pos.isChecked()
-            app.name_card_set(self.name_card.currentData())
         self.quiet_apply()
-        self.sit_apply(); self.attend_apply()                                     # 브리핑 찾는 때·게임할 때·매일 하는 게임·업데이트 (6탄)
+        self.sit_apply(); self.attend_apply(); self.touch_apply(); self.zone_apply()                                     # 브리핑 찾는 때·게임할 때·매일 하는 게임·업데이트 (6탄)
         if getattr(self, "hk_draft", None) is not None:
             self.hk_apply()                                  # 단축키 저장 + 다시 등록
         if self.ontop.isChecked() != app.on_top:
@@ -489,7 +491,6 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         cfg["alarms"] = {k: te.time().toString("HH:mm") for k, (on, te) in self.al.items()
                          if te.time().toString("HH:mm") != ALARMS[k]}
         cfg["alarms_off"] = sorted(k for k, (on, te) in self.al.items() if not on.isChecked())
-        cfg["ask_dbl"] = self.ask_dbl.isChecked()
         cfg["ask_where"] = self.ask_where.currentData()
         cfg["ask_mode"] = self.ask_mode.currentData()
         cfg["ask_engine"] = self.ask_engine.currentData() or "claude"

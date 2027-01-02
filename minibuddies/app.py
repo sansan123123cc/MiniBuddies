@@ -35,6 +35,7 @@ from minibuddies.controllers.focus import FocusController
 from minibuddies.controllers.friends import FriendsController
 from minibuddies.controllers.namecard import NameCardController
 from minibuddies.controllers.gamemode import GameModeController
+from minibuddies.controllers.gestures import GestureController
 from minibuddies.controllers.groups import GroupController
 from minibuddies.controllers.hotkeys import HotkeyController
 from minibuddies.controllers.palette import PaletteController
@@ -56,12 +57,14 @@ from minibuddies.controllers.usage import UsageController
 from minibuddies.controllers.wallpaper import WallpaperController
 from minibuddies.controllers.widgets import WidgetController
 from minibuddies.controllers.windows import WindowController
+from minibuddies.controllers.zones import ZoneController
 from minibuddies.desktop import CHAR_SCREEN, SCREEN
 from minibuddies.features import install_builtin
 from minibuddies.pets import Buddy
 from minibuddies.plugins import PluginLibrary
 from minibuddies.runtime import BASE, CHARS_DIR, ENTRY_SCRIPT, _crash_write
 from minibuddies.ui.menus import AppMenus
+from minibuddies.ui.ringmenu import RingController
 from minibuddies.ui.theme import ThemeController
 from minibuddies.whatsnew import WhatsNewController
 from minibuddies.catalog.additional_outfits import apply_char_alias
@@ -106,6 +109,9 @@ class App(
     QuickDoController,
     AttendController,
     ThemeController,
+    RingController,
+    GestureController,
+    ZoneController,
 ):
     def _cfg_auto_restore(self):
         """settings.json 이 깨졌을 때: 깨진 건 .bad 로 두고 가장 최근 백업을 읽음. 없으면 {}"""
@@ -276,6 +282,7 @@ class App(
         self.hit_cool = {}
         if getattr(self, "new_friends", None):
             QTimer.singleShot(9000, self.announce_new_friends)
+        self._safe(self.zones_start, "다니는 곳")
         self.scan()
         self.places_start()                           # 지난번 자리 (켜고 처음 등장할 때만)
         n0 = len(self.live_team()) if (self.one_each and self.team) else min(START_COUNT, self.cap())
@@ -328,6 +335,7 @@ class App(
         QTimer.singleShot(60000, self.update_tick)
         QTimer.singleShot(20000, lambda: self.cfg_backup("day"))   # 설정 하루 백업 (되돌리기용)
         QTimer.singleShot(8000, self.whatsnew_tick)
+        self._safe(self.gest_start, "손짓")
         self.game_auto_start()                              # 전체화면 게임·동영상이면 알아서 게임 모드
         self.friends_start()                                # 친구 기록(같이 있던 시간 등) 1분마다
         self.diary_start()                                  # 어제 일기 못 썼으면 씀 (23시 일기는 1분마다 확인)

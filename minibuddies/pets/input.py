@@ -17,6 +17,8 @@ class PetInput:
                 or getattr(self, "goal", None) is not None or abs(self.vx) > 0.5 or QApplication.mouseButtons():
             self.pat = 0; return                         # 도망·쫓기·이동 중엔 쓰담 안 됨 (지나가다 커서에 닿아도 X)
         c = QCursor.pos()
+        if getattr(self.app, "alt_through", False) or ((self.app.cfg.get("gest") or {}).get("pat") == "none"):
+            self.pat = 0; return                         # Alt 로 지나가는 중이거나 올려 두기를 꺼 둠
         if self.geometry().contains(c):
             self.pat += 1
             if self.pat >= 45:
@@ -26,6 +28,8 @@ class PetInput:
                 self.set("happy", 150)
                 rig.touch(self, "pat", c)
                 self.app.touch(self, "pat")
+                if getattr(self.app, "gest_count", None):
+                    self.app.gest_count("pat")
             elif self.pat > 45 and self.state == "happy":
                 self.t = max(self.t, 30)          # 계속 쓰다듬으면 계속 행복
             if self.pat == 90 and getattr(self.app, "name_card_maybe", None):   # 1.5초 올려 두면 이름표 카드 (그렇게 고른 사람만)
@@ -99,10 +103,14 @@ class PetInput:
             tok = object(); self._click = tok
             QTimer.singleShot(QApplication.doubleClickInterval() + 40,
                               lambda: self._single_click() if getattr(self, "_click", None) is tok else None)
-            if getattr(self.app, "name_card_click", None):    # 이름표 카드는 반응보다 먼저 (따닥의 첫 번째면 안 뜨게 조금만 기다림)
+            tap = getattr(self.app, "gest_tap", None) or getattr(self.app, "name_card_click", None)
+            if tap:    # 이름표 카드는 반응보다 먼저 (따닥의 첫 번째면 안 뜨게 조금만 기다림)
                 QTimer.singleShot(min(220, QApplication.doubleClickInterval()),
-                                  lambda: self.app.name_card_click(self) if getattr(self, "_click", None) is tok else None)
+                                  lambda: tap(self) if getattr(self, "_click", None) is tok else None)
             return
+        if getattr(self.app, "gest_count", None):
+            self.app.gest_count("drag")
+        self.zone_ok = time.monotonic() + 600         # 손으로 놓은 자리는 못 가는 곳이어도 10분은 그대로
         if self.stay_art():                           # LD: 놓으면 던져지거나 떨어지지 않고 바닥에 바로 섬
             self.ld_settle()
             return
@@ -158,8 +166,19 @@ class PetInput:
         if self.surface is None:
             self.stand_on(self.find_floor(self.cx, self.feet()) or self.surfaces()[-1])
         self.set("cheer", 90)
-        if self.app.cfg.get("ask_dbl", True):          # 따닥 → 이 아이에게 Claude 로 물어보기
+        if getattr(self.app, "gest_run", None):        # 따닥 → 기본은 이 아이에게 물어보기
+            self.app.gest_count("dbl")
+            QTimer.singleShot(250, lambda: self.app.gest_run(self.app.gest("dbl"), self))
+        elif self.app.cfg.get("ask_dbl", True):
             QTimer.singleShot(250, lambda: self.app.ask_claude(self))
 
+    def wheelEvent(self, e):
+        if getattr(self.app, "gest_wheel", None) and e.angleDelta().y() and self.app.gest_wheel(self, e.angleDelta().y() > 0):
+            self.user_t = time.monotonic(); e.accept()
+        else:
+            e.ignore()
+
     def contextMenuEvent(self, e):
-        self.app.menu(e.globalPos(), self)
+        if getattr(self.app, "gest_count", None):
+            self.app.gest_count("ctx")
+        getattr(self.app, "menu_open", self.app.menu)(e.globalPos(), self)

@@ -274,6 +274,8 @@ class RosterController:
         st = b.state
         if getattr(b, "goal", None) is not None:
             b.goal = None
+        if self.zone_only_home():
+            return self.home_gate(b)
         if st == "persona" and getattr(b, "pvx", 0):
             b.pvx = 0
             return False
@@ -326,7 +328,7 @@ class RosterController:
 
     def quiet(self):
         """한 자리에 있기 또는 수면 모드: 돌아다니지 않음"""
-        return bool(self.cfg.get("stay", False) or self.cfg.get("sleep_mode", False))
+        return bool(self.cfg.get("stay", False) or self.cfg.get("sleep_mode", False) or self.zone_only_home())
 
     def set_sleep(self, on):
         """수면 모드: 깨울 때까지 한쪽 구석에서 쿨쿨"""

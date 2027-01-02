@@ -75,12 +75,6 @@ class AppearanceTabs:
         self.remember_pos = QCheckBox("다시 켜면 지난번 그 자리에서 시작")
         self.remember_pos.setChecked(bool(self.app.cfg.get("remember_pos", True)))
         f.addRow("", self.remember_pos)
-        self.name_card = QComboBox()
-        for lab, k in (("친구를 한 번 누르면", "click"), ("마우스를 1.5초 올려 두면", "hover"), ("안 띄우기", "off")):
-            self.name_card.addItem(lab, k)
-        self.name_card.setCurrentIndex(max(0, self.name_card.findData(self.app.name_card_how())))
-        self.name_card.setToolTip("호감도 · 지금 하는 일 · 물어보기 같은 빠른 버튼이 있는 작은 카드예요")
-        f.addRow("이름표 카드 띄우기", self.name_card)
         self.ontop = QCheckBox("항상 위에 두기")
         self.ontop.setChecked(self.app.on_top)
         f.addRow("", self.ontop)

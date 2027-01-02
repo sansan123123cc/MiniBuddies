@@ -136,10 +136,11 @@ class SettingsTest(unittest.TestCase):
 
     def test_name_card_choice_is_saved(self):
         d, a = self.d, self.app
-        self.assertEqual(d.name_card.currentData(), "click")
-        for k in ("hover", "off", "click"):
-            d.name_card.setCurrentIndex(d.name_card.findData(k)); a.name_card_set(d.name_card.currentData())
-            self.assertEqual(a.name_card_how(), k)
+        cb = d.gest_cb; self.assertEqual([cb[k].currentData() for k in ("tap", "dbl", "pat", "wheel")], ["card", "ask", "pat", "none"])
+        for tap, pat, how in (("none", "card", "hover"), ("none", "pat", "off"), ("card", "pat", "click")):
+            cb["tap"].setCurrentIndex(cb["tap"].findData(tap)); cb["pat"].setCurrentIndex(cb["pat"].findData(pat)); d.touch_apply()
+            self.assertEqual(a.name_card_how(), how)
+        a.name_card_set("hover"); self.assertEqual((a.gest("tap"), a.gest("pat")), ("none", "card")); a.name_card_set("click"); a.cfg.pop("gest")      # 말로 바꿔도 같은 것
 
 
 class CleanTest(unittest.TestCase):

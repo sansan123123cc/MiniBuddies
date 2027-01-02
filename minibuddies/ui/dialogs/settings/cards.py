@@ -84,7 +84,7 @@ def _music(self):
 
 def _ask(self):
     out = [_short(self.ask_engine.currentText()), _short(self.ask_mode.currentText())]
-    if self.ask_dbl.isChecked():
+    if self.app.gest("dbl") == "ask":
         out.append("따닥 = 물어보기")
     if self.my_name.text().strip():
         out.append(f"호칭 '{self.my_name.text().strip()}'")
@@ -104,6 +104,13 @@ def _games(self):
     return ("안 한 날 알려 줘요: " + ", ".join(on[:3])) if on else "알려 줄 게임이 없어요" if self.games_rows else "전체화면 게임을 하면 생겨요"
 
 
+def _zone(self):
+    n = sum(len(v) for v in self.zmap.zones.values())
+    way = {"side": "글 쓸 때 비켜요", "fade": "글 쓸 때 비쳐요"}.get(self.type_way.currentData(), "")
+    out = [f"못 가는 곳 {n}군데" if n else "어디든 다녀요", ("집에만 있기" if self.zone_home.isChecked() else "집 있음") if self.zmap.home else "", way]
+    return " · ".join(x for x in out if x)
+
+
 def _attend(self):
     on = [s["name"] for s in self.att if s.get("on", True)]
     return ("꺼져 있어요" if not self.att_on.isChecked() else ", ".join(on[:4]) + (f" 외 {len(on) - 4}" if len(on) > 4 else "")) if on else "출석할 사이트를 더해 주세요"
@@ -118,6 +125,7 @@ CARDS = {
     "수다스러운 정도": ("🌙", None, _quiet, [("q_how", "quiet")], (), False),
     "혼자 노는 방식": ("🎈", None, _play, [("cav", True), ("stay_cb", False), ("stay_side", "right"), ("stay_x", 80),
                                      ("nosky_cb", False), ("maxon_sp", 5)], (), False),
+    "다니는 곳": ("🚧", None, _zone, [], (), False),
     "주변 반응": ("💤", None, lambda s: _on(s, ("slp_cb", "수면 모드"), ("rst_cb", "제자리 모드"), ("cp_cb", "커서랑 놀기"), ("sy_cb", "PC 상태 반응")),
               [("cp_cb", True), ("sy_cb", True)], (), False),
     "자리 비움 마중": ("👋", None, _idle, [("idle_min", 5)], (), False),
@@ -140,7 +148,7 @@ CARDS = {
 TABS = ("움직임·놀이", "알림·노래", "AI 대화", "연결·도구")
 # 화면엔 없지만 설정 찾기에서 통할 말
 FIND = {"수다스러운 정도": "조용히 가끔 보통 수다쟁이 말수 말 많이 혼잣말 시끄러", "알림 시각": "알람 시간 인사", "노래 목록": "음악 유튜브", "출석 한 바퀴": "출석체크 크랙 바베챗 챗플 출첵",
-        "관심사 브리핑": "뉴스 소식", "시작": "자동 실행 부팅 시작 프로그램", "자리 비움 마중": "인사 다녀왔어",
+        "관심사 브리핑": "뉴스 소식", "시작": "자동 실행 부팅 시작 프로그램", "자리 비움 마중": "인사 다녀왔어", "다니는 곳": "금지 구역 못 가는 곳 집 글 쓸 때 비키기 자리 모니터 대기 위치",
         "Claude가 내 컴퓨터에서": "작업 권한 파일 명령"}
 
 

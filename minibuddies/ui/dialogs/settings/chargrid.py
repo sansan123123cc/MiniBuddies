@@ -89,6 +89,13 @@ def thumb(app, char):
     return pm
 
 
+def outfit_thumb(app, char, of):
+    """옷 한 벌의 작은 그림"""
+    from types import SimpleNamespace
+    k = f"{char}@{of}"
+    return thumb(SimpleNamespace(chars={k: (app.outfits.get(char) or {}).get(of) or {}}), k)
+
+
 _previews = {}
 
 
