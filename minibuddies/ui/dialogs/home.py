@@ -16,7 +16,7 @@ from minibuddies.controllers.assistant import briefdata as bd
 from minibuddies.controllers.gameside import tone
 from minibuddies.ui import theme as th
 
-PAGES = (("today", "🏠", "오늘", "open_home"), ("brief", "📰", "브리핑", "open_briefing"), ("inbox", "🔔", "알림", "open_inbox"), ("diary", "📔", "일기", "open_diary"), ("friends", "💗", "친구", "open_dex"), ("talk", "💬", "대화 기록", "open_claude_history"), ("new", "✨", "바뀐 것", "whatsnew_open"))
+PAGES = (("today", "🏠", "오늘", "open_home"), ("brief", "📰", "브리핑", "open_briefing"), ("mail", "✉️", "편지함", "open_mail"), ("inbox", "🔔", "알림", "open_inbox"), ("diary", "📔", "일기", "open_diary"), ("friends", "💗", "친구", "open_dex"), ("talk", "💬", "대화 기록", "open_claude_history"), ("new", "✨", "바뀐 것", "whatsnew_open"))
 NARROW = 460
 QSS = """
 QWidget#home{background:#fff7fb;} QLabel{color:#4a3a44;} QWidget#nav{background:#fdeaf2;border-right:1px solid #f3c6d8;}
@@ -100,6 +100,7 @@ class Home(QWidget):
     def dots(self):
         n = len(self.app.inbox_unread()); self.bt["inbox"].n = 0 if self.cur == "inbox" else n; c = self.app.cfg.get("brief_card") or {}; self.bt["brief"].n = 1 if c.get("st") in ("ready", "later") and self.cur != "brief" else 0
         self.bt["friends"].n = 0 if self.cur == "friends" else sum(1 for r in (self.app.cfg.get("bond") or {}).values() for x in r.get("letters") or [] if not x.get("read"))
+        self.bt["mail"].n = 0 if self.cur == "mail" else len(self.app.mail_todo())
         for b in self.bt.values():
             b.update()
 
@@ -197,6 +198,9 @@ def musts(app, now=None):
     for k, g in app.games_cfg().items():
         if g.get("daily") and app.game_today(k, now) < 3:
             out.append(("g" + k, "🎮", g.get("name") or k, "오늘 아직 안 켰어요", "", None))
+    ml = app.mail_todo()
+    if ml:
+        out.append(("mail" + ml[0]["id"], "✉️", f"메일 챙길 것 {len(ml)}개", str(ml[0].get("one") or ml[0]["subj"])[:40], "보기", app.open_mail))
     d = app.cfg.get("home_done") or {}; hid = d.get("k", []) if d.get("d") == today.isoformat() else []
     return [m for m in out if m[0] not in hid][:5]
 

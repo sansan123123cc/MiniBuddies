@@ -181,6 +181,8 @@ class CommandBridge:
             for b in self.buddies[:1]:
                 self.force_say(b, "Claude랑 연결됐어요!", 6)
             return {"ok": True, "app": self.app_name()}
+        if op == "mail":                                 # 편지함 제목 보기 (기본 꺼짐)
+            return self.mail_for_claude(d)
         if op == "settings":                             # 말로 설정 찾기·바꾸기 (정해 둔 보기·편의 설정만)
             return self.settings_cmd(d)
         if op == "status":

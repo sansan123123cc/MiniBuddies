@@ -217,6 +217,9 @@ class BriefCard(QWidget):
         q = quiet_line(rec, due, news)
         if q:
             ql = QLabel(_esc(q)); ql.setObjectName("sub"); ql.setWordWrap(True); bv.addWidget(ql)
+        ml = app.mail_todo() if hasattr(app, "mail_todo") else []
+        if ml:
+            mb = QPushButton(f"✉️ 메일 챙길 것 {len(ml)}"); mb.setObjectName("pad"); mb.setToolTip("\n".join(str(m.get("one") or m["subj"]) for m in ml[:3])); mb.clicked.connect(lambda: app.open_mail()); bv.addWidget(mb)
         ft = QHBoxLayout(); ft.setSpacing(7); v.addLayout(ft)
         total = len(rec["items"])
         r = QPushButton(f"다 읽기 ({total}개)" if total else "다 읽기"); r.setObjectName("pri"); r.clicked.connect(self.read_all); ft.addWidget(r)

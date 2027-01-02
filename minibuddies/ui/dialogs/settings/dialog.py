@@ -33,6 +33,7 @@ from minibuddies.ui.dialogs.settings.hotkeys_tab import HotkeysTab
 from minibuddies.ui.dialogs.settings.quiet_tab import QuietTab
 from minibuddies.ui.theme import level_of
 from minibuddies.ui.dialogs.settings.attend_tab import AttendTab
+from minibuddies.ui.dialogs.settings.mail_tab import MailTab
 from minibuddies.ui.dialogs.settings.cards import CardsMixin
 from minibuddies.ui.dialogs.settings.touch_tab import TouchTab
 from minibuddies.ui.dialogs.settings.zone_tab import ZoneTab
@@ -150,7 +151,7 @@ def soften(page):
             x.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); x.setMinimumContentsLength(min(14, max([len(x.itemText(i)) for i in range(x.count())] or [6])))
 
 
-class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitTab, AttendTab, TouchTab, ZoneTab, CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
+class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitTab, AttendTab, MailTab, TouchTab, ZoneTab, CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
     """환경설정 창 — 고른 값은 [확인]/[적용]을 눌러야 반영되고 settings.json 에 저장됨"""
 
     def __init__(self, app):
@@ -187,6 +188,7 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
             _crash_write(f"[환경설정 위젯] {error}\n")
         tabs.addTab(self._stack([("알림 시각", self.tab_alarm()), ("매일 하는 게임", self.tab_games()), ("출석 한 바퀴", self.tab_attend()), ("잘 자", self.tab_night()), ("노래 목록", self.tab_music())]), "알림·노래")
         self.tabs = tabs
+        tabs.addTab(self._stack([("붙인 메일", self.tab_mail()), ("알림 · AI", self.tab_mail_how())]), "편지함")
         tabs.addTab(etc_w, "AI 대화")
         tabs.addTab(self._stack([("단축키", self.tab_hotkeys())]), "단축키")
         tabs.addTab(self._stack([("시작", self.au), ("", self.usage_box), ("", self.mcp_box)]), "연결·도구")

@@ -195,7 +195,7 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
         if power == "full":                              # + 명령 실행 (프로그램 켜기 등)
             tools += ["Bash", "PowerShell"]
         if mcfg:                                         # 다른 친구들에게도 시킬 수 있게
-            args += ["--mcp-config", mcfg, "--strict-mcp-config"]
+            args += ["--mcp-config", mcfg, "--strict-mcp-config", "--disallowedTools", "mcp__desktop-pet__pet_mail"]      # 인터넷·파일을 쓰는 실행에는 메일을 안 보여 줌
         if tools:
             args += ["--allowedTools", ",".join(tools)]
         if sess:

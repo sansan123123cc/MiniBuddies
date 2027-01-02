@@ -24,6 +24,7 @@ from minibuddies.catalog import (
 )
 from minibuddies.controllers.activity import ActivityController
 from minibuddies.controllers.attend import AttendController
+from minibuddies.controllers.mail import MailController
 from minibuddies.controllers.boots import BootsController
 from minibuddies.controllers.assistant import AssistantController
 from minibuddies.controllers.bridge import CommandBridge
@@ -80,6 +81,7 @@ apply_char_alias()
 
 class App(
     AppMenus,
+    MailController,
     AssistantController,
     CommandBridge,
     DistributionController,

@@ -79,7 +79,41 @@ class AssistantProviders:
         err = "" if out else (r.stderr.decode("utf-8", "replace").strip()[-300:] or f"exit {r.returncode}")
         return out, err
 
-    def run_gemini(self, prompt):
+    def bare_ready(self):
+        """도구 없는 짧은 부탁을 할 수 있나 (Claude 먼저, 없거나 한도면 Gemini 키)"""
+        import time
+        return "claude" if self.claude_cli() and (self.cfg.get("limit") or {}).get("until", 0) <= time.time() else "gemini" if self.cfg.get("gemini_key") else ""
+
+    def ask_bare(self, prompt, light=False, timeout=150):
+        """도구·연결·기억이 하나도 없는 실행 → (글, 오류). 남이 쓴 글(메일)을 읽힐 때는 꼭 이걸로: 속더라도 할 수 있는 일이 없음. 뒤에서(스레드) 부를 것"""
+        import subprocess
+        from minibuddies.runtime import MCP_HOME
+        if self.bare_ready() == "gemini":
+            return self.run_gemini(prompt, web=False)
+        exe = self.claude_cli()
+        if not exe:
+            return "", "claude 없음"
+        work = os.path.join(MCP_HOME, "bare"); os.makedirs(work, exist_ok=True)
+        args = [exe, "-p", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--no-session-persistence"] + (["--model", "haiku"] if light else [])
+        for _try in range(2):
+            try:
+                r = subprocess.run(args, input=prompt.encode("utf-8"), capture_output=True, timeout=timeout, cwd=work, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except subprocess.TimeoutExpired:
+                return "", "시간 초과"
+            except Exception as e:
+                return "", str(e)[:200]
+            e = r.stderr.decode("utf-8", "replace").strip()
+            if "unknown option" in e and "--no-session-persistence" in e and "--no-session-persistence" in args:      # 예전 Claude Code. --tools 를 모르면 그냥 안 함(도구가 켜진 채로는 안 읽힘)
+                args.remove("--no-session-persistence"); continue
+            break
+        try:
+            j = json.loads(r.stdout.decode("utf-8", "replace") or "{}")
+        except ValueError:
+            j = {}
+        out = str(j.get("result") or "").strip()
+        return ("", out[:300] or e[-300:] or f"exit {r.returncode}") if j.get("is_error") or not out else (out, "")
+
+    def run_gemini(self, prompt, web=None):
         """Gemini API(구글 AI 스튜디오 키)로 대답 받기 → (대답, 오류). 무료 키는 검색이 안 되면 검색 없이 다시"""
         import urllib.request, urllib.error
         key = (self.cfg.get("gemini_key") or "").strip()
@@ -88,9 +122,9 @@ class AssistantProviders:
         models = [m for m in [self.cfg.get("gemini_model"), "gemini-3.5-flash", "gemini-3-flash-preview", "gemini-2.5-flash"] if m]
         err = ""
         for m in models:
-            for web in ([True, False] if self.cfg.get("ask_web") else [False]):
+            for web_on in ([True, False] if (self.cfg.get("ask_web") if web is None else web) else [False]):
                 body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}]}
-                if web:
+                if web_on:
                     body["tools"] = [{"google_search": {}}]
                 req = urllib.request.Request(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",

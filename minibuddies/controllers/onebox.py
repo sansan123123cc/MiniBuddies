@@ -322,6 +322,9 @@ def suggest(app, box=None, now=None):
     left = app.attend_sites(left_only=True) if (app.cfg.get("attend") or {}).get("sites") else []
     if left:
         add("📅", f"출석 {len(left)}곳 하러 가기", "오늘 아직 안 했어요", app.attend_start)
+    ml = app.mail_todo()
+    if ml:
+        add("✉️", f"메일 챙길 것 {len(ml)}개 보기", str(ml[0].get("one") or ml[0]["subj"])[:40], app.open_mail)
     un = app.inbox_unread()
     if un:
         add("🔔", f"못 본 알림 {len(un)}개 보기", str(un[-1].get("text", ""))[:40], app.open_inbox)

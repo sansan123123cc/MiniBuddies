@@ -9,6 +9,16 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2027-01-02 · 27탄 1단계: 편지함 (읽기만)
+
+- 기획안 https://claude.ai/artifact/X5MjRi51MUZgNKSTQSmQZ7. 계산·통신은 `minibuddies/mail/`(secret·letter·imap·store·brain, Qt 안 씀), 앱 쪽 `controllers/mail.py`, 화면 `ui/dialogs/mailbox.py`(꼬마 집 쪽)·`mailadd.py`(세 걸음)·`settings/mail_tab.py`. **계정을 안 붙이면 아무 일도 안 함.**
+- 네이버·지메일 IMAP 을 앱 비밀번호로. 늘 `EXAMINE` + `BODY.PEEK` 라 안 읽음 표시가 그대로. 비밀번호는 윈도우 DPAPI 로 `%APPDATA%\DesktopPet\mail\key_*.bin`(설정·백업·진단 묶음에 없음), 제목과 한 줄만 `box.json` 에 30일. 본문은 볼 때만 가져옴. 주소가 든 `cfg.mail` 은 진단 묶음에서 뺌(`care.HABITS`).
+- 갈래는 `letter.sort` 규칙. 헷갈리면 챙길 것, 내가 메일을 보낸 적 있는 사람은 광고로 안 봄, 사람이 갈래를 바꾸면 그 주소는 앞으로도 그 갈래(`store.rules`).
+- **메일 글을 AI 에게 줄 땐 꼭 `ask_bare`**(`--tools ""` + 연결 없음). 메일은 아무나 쓸 수 있어서, 속더라도 할 수 있는 일이 없어야 함. 인터넷·파일을 쓰는 물어보기(`ask_hidden`)에는 `pet_mail` 도구도 막아 둠(`--disallowedTools`). 돌아온 글은 `brain.lines_read/ask_read` 가 모양을 보고 한 줄·기한만 받음. 인증번호 메일(`code`)은 어디로도 안 보냄.
+- **만들지 말 것**: 보내기 · 영영 지우기 · 링크 누르기 · 첨부 열기 · 전달. 2단계(치우기·읽음)는 일주일 써 보고.
+- Claude 앱에서 보기: `pet_mcp.py` 의 `pet_mail`(기본 꺼짐, 누가·제목·한 줄만).
+- 시험은 가짜 서버(`tests/fakeimap.py`)로만 했음. **진짜 네이버·지메일 계정, 윈도우 DPAPI, 진짜 Claude 한 줄은 아직 못 봄.** 네이버는 IMAP 을 꺼 둔 것과 비밀번호가 틀린 것을 구분해 주지 않을 수 있어서 둘 다 알려 줌. PC 만 해당.
+
 ## 2027-01-02 · 사용량 창 크기 · 옷장 전원 · 좁은 설정 창 · 진짜 화면에 칠하기 (사용자 지적 넷)
 
 - 사용량 창이 손톱만 하게 줄어든 채 안 커지던 것: `#p{max-height:100vh}` 가 지금 창 높이를 재고 있어서 한번 작아지면 계속 작음 → 바깥 `#w` 가 구르고 `fit()` 은 `#w.scrollHeight`. 가장자리 8곳 끌기(`Widget.grip`, 계산은 `grip_box`), 크기마다 따로 기억 `show.json` 의 `dims`, 글자 `zoom` 90~200(⚙ 가−/가＋, Ctrl+휠), 가장자리 두 번 누르기 = 저절로. 옆만 끌면 높이는 계속 내용에 맞춤.

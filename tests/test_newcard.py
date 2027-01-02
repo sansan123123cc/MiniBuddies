@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from appkit import Kit, wait
+from PyQt5.QtWidgets import QPushButton
 
 from minibuddies import whatsnew as wn
 from minibuddies.controllers.settings_talk import SETTINGS
@@ -50,7 +51,7 @@ class NewCardTest(unittest.TestCase):
         n = bs["namecard"]; a.big_set(n, True); self.assertEqual(a.name_card_how(), "hover"); a.big_set(n, False); self.assertEqual(a.name_card_how(), "click")
 
     def test_card_flow(self):
-        a = self.app; bs = wn.bigs_of(NOTES); w = a.whatsnew_open(bs, ["고친 것"]); self.assertEqual(len(w.bt), min(4, len(bs))); w.stage.act() if bs[0]["stage"]["t"] in ("press", "monitors") else w.stage.step(1); self.assertIn(bs[0]["id"], w.seen)
+        a = self.app; bs = wn.bigs_of(NOTES); w = a.whatsnew_open(bs, ["고친 것"]); self.assertEqual(len(w.bt), min(4, len(bs))); w.stage.act() if bs[0]["stage"]["t"] in ("press", "monitors") else w.stage.step(1) if bs[0]["stage"]["t"] == "steps" else next(x for x in w.stage.findChildren(QPushButton)).click(); self.assertIn(bs[0]["id"], w.seen)
         for i in range(len(w.bt)):
             w.pick(i); w.grab()
         w.pick(0); w.choose(bs[0], False); self.assertNotEqual(w.cur, 0); w.view("old"); w.view("text"); w.close(); wait(20)

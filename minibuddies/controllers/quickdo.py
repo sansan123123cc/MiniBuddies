@@ -135,7 +135,7 @@ class QuickDo:
         if len(self.z) < 1:
             return []
         out = []
-        for fn in (self.why, self.memory, self.restart, self.update, self.remind, self.focus, self.brief, self.attend, self.night, self.watch, self.music, self.wall, self.game,
+        for fn in (self.why, self.memory, self.restart, self.update, self.remind, self.focus, self.brief, self.mail, self.attend, self.night, self.watch, self.music, self.wall, self.game,
                    self.friend, self.outfit, self.size, self.quiet, self.stay, self.touch, self.light, self.settings):
             try:
                 x = fn()
@@ -289,6 +289,11 @@ class QuickDo:
         if self.has(core) and not self.has(r"숨바꼭질|끝|꺼|끄"):
             hk = self.a.hotkey_label("game")
             return self.act("hide", "🎮", "전부 숨기 (게임 모드)", (f"{hk} 를 누르면 돌아와요" if hk else "트레이 아이콘을 누르면 돌아와요"), lambda: QTimer.singleShot(300, lambda: self.a.game_mode(True)), core)
+
+    def mail(self):
+        if self.a.mail_match(self.z):
+            on = bool(self.a.mail_accts())
+            return self.act("mail", "✉️", "메일에서 찾아보기" if on else "편지함에 메일 붙이기", "편지함의 메일만 보고 대답해요" if on else "네이버와 지메일을 한곳에서 봐요", lambda: self.a.mail_ask(self.b, self.t), limit=28, ask_ok=True)
 
     def attend(self):
         if self.has(r"출석|출첵|출체"):

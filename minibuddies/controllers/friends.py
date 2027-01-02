@@ -68,6 +68,8 @@ class FriendsController:
             self.games_minute()
         if getattr(self, "attend_minute", None):
             self.attend_minute()
+        if getattr(self, "mail_minute", None):
+            self.mail_minute()
         if getattr(self, "night_minute", None):
             self.night_minute()
         if getattr(self, "outfit_minute", None):

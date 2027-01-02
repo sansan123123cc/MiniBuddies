@@ -20,7 +20,7 @@ from PyQt5.QtWidgets import QWidget
 
 CHAT_NAMES = ["조용히", "가끔", "보통", "수다쟁이"]
 USER_RECENT = 4.0          # 사용자가 이 펫을 건드리고 이만큼(초) 안에 하는 말은 단계와 상관없이
-MEET_KEEP = ("remind", "brief", "update")
+MEET_KEEP = ("remind", "brief", "update", "mail")
 _CAP = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore"
 
 
