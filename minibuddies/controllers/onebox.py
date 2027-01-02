@@ -50,7 +50,7 @@ class DoRow(QFrame):
     def __init__(self, r, on, fn):
         super().__init__(); self.setObjectName("do"); self.fn, self.r = fn, r; self.setCursor(Qt.PointingHandCursor)
         h = QHBoxLayout(self); h.setContentsMargins(10, 4, 9, 4); h.setSpacing(9); i = QLabel(r["ic"]); i.setObjectName("ic"); i.setFixedWidth(th.px(22)); h.addWidget(i)
-        t = QVBoxLayout(); t.setSpacing(0); h.addLayout(t, 1); self.nm = QLabel(r["name"]); self.nm.setObjectName("nm"); t.addWidget(self.nm); s = r.get("sub") or ""; self.sb = QLabel(s if len(s) <= 52 else s[:51] + "…"); self.sb.setVisible(bool(s)); t.addWidget(self.sb)
+        t = QVBoxLayout(); t.setSpacing(0); h.addLayout(t, 1); self.nm = QLabel(r["name"]); self.nm.setObjectName("nm"); t.addWidget(self.nm); s = r.get("sub") or ""; self.sb = QLabel(s if len(s) <= 52 else s[:51] + "…"); t.addWidget(self.sb); self.sb.setVisible(bool(s))
         if r.get("open"):
             o = QPushButton("설정 열기"); o.setObjectName("link"); o.setFocusPolicy(Qt.NoFocus); o.clicked.connect(r["open"]); h.addWidget(o)
         self.k = QLabel("Enter"); self.k.setObjectName("key"); h.addWidget(self.k, 0, Qt.AlignVCenter); self.light(on)
@@ -83,33 +83,51 @@ class _Edit(QPlainTextEdit):
         super().keyPressEvent(e)
 
     def inputMethodEvent(self, e):
-        super().inputMethodEvent(e)
-        self.box.look(e.preeditString())              # 한글은 마지막 글자가 아직 안 들어와 있음 ('껐다켜'의 '켜')
+        """한글을 조합하는 중: 여기서 창 크기·자리·줄을 바꾸면 윈도우가 조합을 끊어서 자모로 쪼개짐 → 적어만 두고 look_soon 이 나중에"""
+        self.box.ime = True
+        try:
+            super().inputMethodEvent(e)
+        finally:
+            self.box.ime = False
+        self.box.pre = e.preeditString(); self.box.look_soon()              # 한글은 마지막 글자가 아직 안 들어와 있음 ('껐다켜'의 '켜')
 
 
 class OneBox(Items, QWidget):
     def __init__(self, app, b, center=False):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
-        self.app, self.b, self.center = app, b, center; self.items = None; self.window_only = False; self.sel = 0; self.armed = None; self._key = None; self.rows = []
-        self.setAttribute(Qt.WA_TranslucentBackground); self.setAttribute(Qt.WA_DeleteOnClose); self.setStyleSheet(QSS); self.setFixedWidth(th.px(600 if center else 470)); self.room = 8 if center else 5
+        self.app, self.b, self.center = app, b, center; self.items = None; self.window_only = False; self.sel = 0; self.armed = None; self._key = None; self.rows = []; self.ime = False; self.pre = ""; self.soon = QTimer(self, singleShot=True, timeout=self.look)
+        self.setAttribute(Qt.WA_TranslucentBackground); self.setAttribute(Qt.WA_DeleteOnClose); self.setStyleSheet(QSS); self.setFixedWidth(th.px(600 if center else 470)); self.room = 8 if center else 5; self.most = 6 if center else 4
         v = QVBoxLayout(self); v.setContentsMargins(16, 12, 16, 12 if center else 22); v.setSpacing(7); hd = QHBoxLayout(); lab = app.nick(b.char) if b is not None else ""
         h = QLabel("무엇이든 쓰세요" if center or not lab else f"{lab}에게"); h.setObjectName("hd"); hd.addWidget(h); hd.addStretch(1); self.hidden = app.ask_will_hide(); eng = app.ask_engine()
         m = QLabel("시키기 · 찾기 · 물어보기" + (" ·" if self.hidden and eng == "claude" and b is not None else "")); m.setObjectName("mode"); hd.addWidget(m)
         if self.hidden and eng == "claude" and b is not None:
             lk = QPushButton("Claude 창으로 묻기"); lk.setObjectName("link"); lk.setCursor(Qt.PointingHandCursor); lk.clicked.connect(lambda: (setattr(self, "window_only", True), self.send())); hd.addWidget(lk)
         v.addLayout(hd); self.ed = _Edit(self); self.ed.setFixedHeight(th.px(44 if center else 56)); self.ed.setPlaceholderText("예: 노래 꺼 줘 · 비 오는 배경 · ㅈㅈ(초성) · 궁금한 것"); self.ed.setPlainText((app.cfg.get("ask_drafts") or {}).get(self.who(), "")); v.addWidget(self.ed)
-        self.ttl = QLabel(); self.ttl.setObjectName("tip"); v.addWidget(self.ttl); self.dos = QVBoxLayout(); self.dos.setSpacing(5); v.addLayout(self.dos)
-        ft = QHBoxLayout(); hk = app.hotkey_label("palette"); tip = QLabel("↑↓ 고르기 · Enter 하기 · Esc 닫기" + (f" · 어디서든 {hk}" if hk else "")); tip.setObjectName("tip"); ft.addWidget(tip, 1); cl = QPushButton("닫기"); cl.clicked.connect(self.close); ft.addWidget(cl); v.addLayout(ft)
-        self.ed.textChanged.connect(self.keep); self.ed.textChanged.connect(self.look); self.follow = QTimer(self, timeout=self.place)
+        self.ttl = QLabel(); self.ttl.setObjectName("tip"); v.addWidget(self.ttl); v.setAlignment(self.ttl, Qt.AlignTop); self.ttl.setMinimumHeight(self.ttl.fontMetrics().height() + 2)
+        self.area = QWidget(); self.dos = QVBoxLayout(self.area); self.dos.setContentsMargins(0, 0, 0, 0); self.dos.setSpacing(5); self.dos.setAlignment(Qt.AlignTop); v.addWidget(self.area)
+        self.more = QLabel("이렇게도 말해 보세요\n노래 꺼 줘 · 10분 뒤에 알려 줘 · 배경 바꿔 줘", self.area); self.more.setObjectName("tip"); self.more.setAlignment(Qt.AlignCenter); self.more.setWordWrap(True)
+        ft = QHBoxLayout(); hk = app.hotkey_label("palette"); tip = QLabel("↑↓ 고르기 · Enter 하기 · Esc 닫기" + (f" · 어디서든 {hk}" if hk else "")); tip.setObjectName("tip"); ft.addWidget(tip, 1); cl = QPushButton("닫기"); cl.clicked.connect(self.close); ft.addWidget(cl); v.addLayout(ft); v.addStretch(1)
+        self.ed.textChanged.connect(self.keep); self.ed.textChanged.connect(self.typed); self.follow = QTimer(self, timeout=self.place)
         if not center:
             self.follow.start(120)
-        c = self.ed.textCursor(); c.movePosition(c.End); self.ed.setTextCursor(c); self.look(); self.place()
+        c = self.ed.textCursor(); c.movePosition(c.End); self.ed.setTextCursor(c); self.look(); self.fix(); self.place()
 
     def who(self):
         return self.b.char if self.b is not None else "_"
 
-    def q(self, pre=""):
-        return (self.ed.toPlainText() + (pre if isinstance(pre, str) else "")).strip()
+    def q(self):
+        """쓴 글 + 아직 조합 중인 글자"""
+        t, n = self.ed.toPlainText(), self.ed.textCursor().position(); return (t[:n] + self.pre + t[n:]).strip()
+
+    def typed(self):
+        self.look_soon() if self.ime else self.look()
+
+    def look_soon(self):
+        self.soon.start(70)
+
+    def fix(self):
+        """창 크기를 못 박음. 줄 수가 바뀔 때마다 창이 커졌다 작아지면 쓰는 칸이 위아래로 튐"""
+        r = DoRow({"ic": "💬", "name": "가", "sub": "가", "kind": "ask"}, True, lambda: None); h = r.sizeHint().height(); r.deleteLater(); self.area.setFixedHeight(self.most * (h + 5) - 5); self.layout().activate(); self.setFixedHeight(self.layout().sizeHint().height())
 
     # ── 줄 만들기 ──
     def ask_row(self, q):
@@ -186,20 +204,27 @@ class OneBox(Items, QWidget):
     def again(self, t):
         self.ed.setPlainText(t); c = self.ed.textCursor(); c.movePosition(c.End); self.ed.setTextCursor(c); self.ed.setFocus()
 
-    def look(self, pre=""):
+    def look(self):
         """쓴 글에 맞춰 줄을 다시"""
-        q = self.q(pre); ttl, rows = self.make(q); key = (q, [(r["name"], r.get("sub")) for r in rows])
+        self.soon.stop(); q = self.q(); ttl, rows = self.make(q)
+        while len(rows) > self.most:                                # 물어보기 줄은 꼭 남김
+            del rows[-2 if rows[-1]["kind"] == "ask" else -1]
+        key = (q, [(r["name"], r.get("sub")) for r in rows])
         if key == self._key:
             return
-        self._key = key; self.rows = rows; self.sel = 0; self.armed = None; self.ttl.setText(ttl); self.ttl.setVisible(bool(ttl))
+        self._key = key; self.rows = rows; self.sel = 0; self.armed = None; self.ttl.setText(ttl or "이렇게 할 수 있어요")
         while self.dos.count():
             w = self.dos.takeAt(0).widget()
-            if w:
-                w.hide(); w.setParent(None); w.deleteLater()
+            if w is self.more:
+                w.hide()
+            elif w:
+                w.hide(); w.deleteLater()
         self.ws = []
         for n, r in enumerate(rows):
             w = DoRow(r, n == 0 and bool(q), lambda n=n: self.pick(n)); self.dos.addWidget(w); self.ws.append(w)
-        self.layout().activate(); self.adjustSize(); self.place()
+        if len(rows) < self.most:
+            self.dos.addWidget(self.more); self.more.show()
+        self.update()
 
     def move_sel(self, d):
         if not self.rows:
@@ -246,7 +271,7 @@ class OneBox(Items, QWidget):
         QTimer.singleShot(0, run)
 
     def done(self):
-        self.ed.blockSignals(True); self.ed.clear(); self.app.cfg.setdefault("ask_drafts", {}).pop(self.who(), None); self.follow.stop(); self.hide(); self.app._asking = False
+        self.soon.stop(); self.pre = ""; self.ed.blockSignals(True); self.ed.clear(); self.app.cfg.setdefault("ask_drafts", {}).pop(self.who(), None); self.follow.stop(); self.hide(); self.app._asking = False
 
     def send(self):
         q = self.q()
@@ -276,8 +301,10 @@ class OneBox(Items, QWidget):
         b = self.b
         if b not in self.app.buddies:
             self.close(); return
+        if self.pre:                                                # 글자를 조합하는 중에는 창을 안 옮김
+            return
         sc = b.scr(); x = max(sc.left() + 4, min(int(b.cx - self.width() / 2), sc.right() - self.width() - 4)); y = max(sc.top() + 4, int(b.fy + b.S * 0.12 - self.height()))
-        if self.pos() != QPoint(x, y):
+        if (self.pos() - QPoint(x, y)).manhattanLength() > 3:          # 펫이 숨 쉬며 조금씩 흔들리는 건 안 따라감
             self.move(x, y)
 
     def showEvent(self, e):

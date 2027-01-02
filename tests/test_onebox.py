@@ -4,8 +4,21 @@ import time
 import unittest
 
 from appkit import Kit, wait
+from PyQt5.QtCore import QEvent, QObject
 
 from minibuddies.controllers import onebox as ob
+
+
+
+class Spy(QObject):
+    """뜨는 창 적기. 부모가 없는 글자·단추에 setVisible(True) 를 먼저 하면 아주 작은 창이 떴다가 사라지며 앞 창을 뺏음"""
+    def __init__(self):
+        super().__init__(); self.got = []
+
+    def eventFilter(self, o, e):
+        if e.type() == QEvent.Show and o.isWidgetType() and o.isWindow() and type(o).__module__.startswith("PyQt5"):
+            self.got.append(type(o).__name__)
+        return False
 
 
 class OneBoxTest(unittest.TestCase):
@@ -69,6 +82,23 @@ class OneBoxTest(unittest.TestCase):
 
     def test_same_box_from_both_ways(self):
         a = self.app; a.open_palette(); p = a.palette; self.assertIsInstance(p, ob.OneBox); self.assertTrue(p.center); a.open_palette(); self.assertIsNone(a.palette); a.ask_open_box(a.buddies[0]); self.assertFalse(a.ask_box.center); a.ask_box.close()
+
+    def test_korean_typing_never_moves_the_window(self):
+        """조합 중인 한글: 창 크기·자리·줄을 안 건드리고, 멈추면 조합 중인 글자까지 봄"""
+        from PyQt5.QtGui import QInputMethodEvent
+        from PyQt5.QtWidgets import QApplication
+        a = self.app; b = a.buddies[0]
+        for center in (True, False):
+            a.cfg["ask_drafts"] = {}; w = ob.OneBox(a, b, center=center); w.show(); wait(80); spy = Spy(); QApplication.instance().installEventFilter(spy); g = w.geometry(); calls = []; w.follow.stop(); real = w.make; w.make = lambda q: calls.append(q) or real(q)
+
+            def key(pre, commit=""):
+                n = len(calls); e = QInputMethodEvent(pre, []); e.setCommitString(commit); QApplication.sendEvent(w.ed, e); self.assertEqual(len(calls), n); self.assertEqual(w.size(), g.size()); b.fx += 40; w.place(); self.assertTrue(not pre or w.pos() == g.topLeft())
+            for x in (("ㄲ",), ("꺼",), ("ㄷ", "꺼"), ("다",), ("ㅋ", "다"), ("켜",)):
+                key(*x)
+            wait(150); self.assertEqual(calls, ["꺼다켜"]); self.assertEqual(w.q(), "꺼다켜"); key("", "켜"); wait(150); self.assertEqual(w.ed.toPlainText(), "꺼다켜"); self.assertEqual(w.q(), "꺼다켜")
+            for t in ("", "글자", "노래 꺼 줘", "아무말대잔치", "ㄷㄹㅅ", "배경 " * 40):
+                w.ed.setPlainText(t); wait(10); self.assertEqual(w.height(), g.height(), t); self.assertLessEqual(len(w.rows), w.most); self.assertTrue(all(r.geometry().bottom() <= w.area.height() for r in w.ws), t)
+            self.assertEqual(w.rows[-1]["kind"], "ask"); QApplication.instance().removeEventFilter(spy); self.assertEqual(spy.got, []); w.close(); wait(10)          # 글을 쓰는 동안 다른 창이 하나도 안 떠야 함 (뜨면 한글 조합이 끊김)
 
     def test_works_with_nobody_on_screen(self):
         w = ob.OneBox(self.app, None, center=True); w.ed.setPlainText("이게 뭐야?"); w.enter(); self.assertEqual(self.sent, []); w.close()

@@ -8,6 +8,7 @@
   커서 자리를 안 알려 주는 프로그램(크롬 등)은 모름 → Alt 로 지나가기(10탄)
 """
 
+import os
 import random
 import sys
 import time
@@ -40,7 +41,9 @@ def caret():
         if not u.GetGUIThreadInfo(0, ctypes.byref(g)) or not g.hwndCaret:
             return None
         u.GetAncestor.restype = wintypes.HWND; u.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
-        root = u.GetAncestor(g.hwndCaret, 2) or g.hwndCaret
+        root = u.GetAncestor(g.hwndCaret, 2) or g.hwndCaret; pid = wintypes.DWORD(); u.GetWindowThreadProcessId(wintypes.HWND(root), ctypes.byref(pid))
+        if pid.value == os.getpid():                                       # 펫 자신의 칸(물어보기·답장)에 쓰는 중: 비키면 칸도 따라 움직이고, 펫 창을 건드려서 한글이 자모로 쪼개졌음
+            return None
         r = wintypes.RECT(); u.GetWindowRect(root, ctypes.byref(r))
         return int(root), (g.rcCaret.left, g.rcCaret.top), QRect(r.left, r.top, r.right - r.left, r.bottom - r.top)
     except Exception:
