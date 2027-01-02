@@ -9,6 +9,15 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2027-01-02 · 20·17탄: 처음 5분 · 의견 · 폰에서 오늘 쓴 돈 (6묶음, 열일곱 개 끝)
+
+- **처음 켜기(20)** `ui/firstrun.py`(예전 `picker.first_run_pick` 대신, `CharPicker` 는 '모두 보기'·친구 받기에 그대로). 깔린 친구가 하나도 없을 때만. 네 걸음, 고르면 `STARTER` 그림만 먼저 `_update_tmp` 에 받아 `Walker` 가 걸어 다니고 나머지는 `upd_apply`. 인터넷이 없으면 `first/arisa`(설치 파일에 들어감, 있는 그림을 복사한 것). 고른 값은 settings.json 에 바로(`first` {day, auto}).
+- **하루에 하나(20)** `controllers/daily.py` `DAYS`. `cfg.first` 가 있는 사람만. 써 봤는지는 설정에 남은 흔적으로 봄.
+- **의견(20)** `controllers/feedback.py` + `devkit/market_worker.js` `/feedback`. **워커를 아직 배포 안 함** → `/feedback/ok` 가 없으면 앱에 단추가 안 보임. 배포하고 환경 변수 `ADMIN_KEY` 를 넣으면 켜짐, 모아 보기는 `/feedback/admin`. 받은 말을 고치면 `whatsnew.json` 그 판에 `"fb": [의견 번호]`.
+- **폰에서 오늘 쓴 돈(17 ①)** 안드로이드 `PayBook.kt`(계산만, 안드로이드 것 안 씀)·`PayListener.kt`·`PayStore.kt`·`PayActivity.kt`. 기본 꺼짐, 폰 안에만(`noBackupFilesDir`), 인터넷으로 안 보냄, 원문 안 남김. 시험 `android/tools/pay_test.kt`(글은 지어낸 것). **폰과 PC 잇기(②)·PC 에서 보기(③)는 안 만듦** — 기획안대로 폰에서 일주일 써 보고 알림 글 모양을 모은 뒤.
+- 테스트 `test_firstrun`·`test_feedback`(워커를 node 로 돌림).
+- **시험이 내 저장소를 지웠던 일**: `test_firstrun` 이 가짜 설치 폴더를 치운 뒤에도 뒤에서 받던 일이 남아 진짜 폴더에서 `upd_swap`(새 목록에 없는 파일 지우기)이 돌았음. 시험은 받기가 끝난 뒤 되돌리게 고쳤고, 앱에도 같은 일이 생길 수 있어 `upd_sane()` 을 넣음 — 목록에 본체가 없거나 본체 파일이 절반 넘게 줄었으면 받지도 지우지도 않음. **큰 정리로 본체 파일을 절반 넘게 줄여 올릴 땐 이걸 볼 것.**
+
 ## 2027-01-02 · 8·9·15탄: 한 칸 · 꼬마 집 · 위젯 꾸미기 (5묶음)
 
 - **한 칸(8)** `controllers/onebox.py`(`OneBox`) — 물어보기 칸과 명령 팔레트를 합침. 따닥 = 펫 위, Win+Alt+Space = 가운데, 내용은 같음. 찾을 것 모으기는 `palette.Items.collect`, `askbox.py` 에는 말풍선 단추 줄(ActionBar)만 남음. 맨 윗줄 규칙은 `OneBox.make`, 빈 칸 추천은 `suggest()`. 켜고 끄는 설정은 Enter 로 바로(`flip`), 지우기·종료처럼 `DANGER` 에 걸리는 이름은 두 번 눌러야 함. 최근 것 `cfg.one_recent`.

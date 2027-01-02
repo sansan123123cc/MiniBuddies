@@ -265,6 +265,8 @@ class AppMenus:
         tl.addAction("앞에 있는 창 지켜봐 (끝나면 알려 줘)", lambda: QTimer.singleShot(300, lambda: self.watch_front(who)))
         tl.addAction("잘 자 (밤 마무리)", lambda: self.night_open(who))
         tl.addAction("펫 일기", self.open_diary)
+        if self.cfg.get("fb_ok"):                                      # 서버에 의견 칸이 있을 때만
+            tl.addAction("펫에게 말하기 (의견 보내기)", self.open_feedback)
         tl.addAction("사용량 보기 (Claude·NovelAI…)", self.open_usage)
         bm = tl.addMenu("관심사 브리핑")
         bm.addAction("지금 브리핑 받기", lambda: self.start_briefing(force=True))

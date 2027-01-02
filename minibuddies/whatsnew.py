@@ -157,5 +157,6 @@ class WhatsNewController:
         notes = new_since(load_notes(), seen, now); text = bubble_text(notes); bigs = bigs_of(notes); self.new_marks_add(bigs); self.save_cfg()
         if text and self.buddies:
             self.inbox_add("update", ([x for x in self.buddies if x.surface] or self.buddies)[0], text)
+        self.feedback_thanks(notes)
         if bigs:                                     # 큰 변화가 있을 때만 띄움. 고친 것뿐이면 알림함에만
             self.whatsnew_open(bigs, [l for n in notes for l in n["lines"]])

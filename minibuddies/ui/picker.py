@@ -2,20 +2,16 @@
 
 import json
 import os
-import sys
 import threading
-import time
 from pathlib import Path
 from PyQt5.QtCore import QTimer, Qt
 from PyQt5.QtGui import QPixmap
 from PyQt5.QtWidgets import (
-    QApplication,
     QDialog,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
-    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -23,13 +19,10 @@ from PyQt5.QtWidgets import (
 from minibuddies.catalog import FRANCHISE, SQUADS, SQUAD_NAME
 from minibuddies.updates import (
     upd_all_chars,
-    upd_apply,
-    upd_fetch_manifest,
     upd_get,
     upd_installed,
     upd_load,
     upd_path,
-    upd_save_cfg,
 )
 
 
@@ -209,40 +202,3 @@ class CharPicker(QDialog):
         madd, mrem = self.market_changes() if hasattr(self, "mbtn") else ([], [])
         self.sum.setText("고른 친구 %d명 · 새로 받기 %d명 · 지우기 %d명" % (len(ch), len(add) + len(madd), len(rem) + len(mrem)))
         self.ok.setEnabled(bool(ch))
-
-
-def first_run_pick():
-    """가벼운 설치(캐릭터 없음)로 처음 켰을 때: 고르기 창 → 고른 캐릭터만 받고 시작"""
-    if not os.path.exists(upd_path("update.json")) or upd_installed():
-        return
-    from PyQt5.QtWidgets import QProgressDialog
-    qa = QApplication.instance() or QApplication(sys.argv)
-    remote = upd_fetch_manifest()
-    if not remote or not remote.get("files"):
-        QMessageBox.warning(None, "꼬마 친구들", "친구 목록을 못 받았어요. 인터넷 연결을 확인하고 다시 켜 주세요.")
-        sys.exit(0)
-    dlg = CharPicker(remote["files"], set(), first=True)
-    if not dlg.exec_():
-        sys.exit(0)
-    uc = upd_load("update.json"); uc["chars"] = sorted(dlg.chosen()); uc["chars_known"] = upd_all_chars(remote["files"])
-    madd, _mrem = dlg.market_changes()
-    if madd:                                       # 창작마당 캐릭터는 펫이 켜진 뒤에 받아서 설치
-        uc["market_add"] = sorted({*uc.get("market_add", []), *(p["id"] for p in madd)})
-    upd_save_cfg(uc)
-    pd = QProgressDialog("고른 친구 받는 중…", None, 0, 100); pd.setWindowTitle("꼬마 친구들"); pd.setMinimumDuration(0)
-    st = {"done": 0, "all": 1, "err": None, "end": False}
-
-    def work():
-        try:
-            upd_apply(remote, progress=lambda d, a: st.update(done=d, all=max(1, a)))
-        except Exception as e:
-            st["err"] = str(e)
-        st["end"] = True
-    threading.Thread(target=work, daemon=True).start()
-    while not st["end"]:
-        pd.setValue(int(st["done"] * 100 / st["all"])); pd.setLabelText("고른 친구 받는 중… %d / %d" % (st["done"], st["all"]))
-        qa.processEvents(); time.sleep(0.05)
-    pd.close()
-    if st["err"]:
-        QMessageBox.warning(None, "꼬마 친구들", "받다가 멈췄어요: %s\n다시 켜면 받던 데서 이어 받아요." % st["err"])
-        sys.exit(0)

@@ -14,6 +14,8 @@ class BondTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.kit = Kit(active=["arisa", "fern"], max_on=2, size=120, affinity={"arisa": 130, "fern": 640}); cls.app = cls.kit.app; wait(50)
+        if not hasattr(cls.app, "widget_wins"):
+            cls.app.widgets_boot(); cls.app.widgets_boot = lambda: None
 
     @classmethod
     def tearDownClass(cls):

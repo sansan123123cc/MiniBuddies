@@ -81,6 +81,8 @@ class FriendsController:
                 d["chars"][c] = d["chars"].get(c, 0) + 1
         if getattr(self, "bond_minute", None):
             self.bond_minute()
+        if getattr(self, "daily_minute", None):
+            self.daily_minute()
         self.save_cfg()
         if getattr(self, "diary_tick", None):
             self.diary_tick()

@@ -57,6 +57,8 @@ from minibuddies.controllers.usage import UsageController
 from minibuddies.controllers.wallpaper import WallpaperController
 from minibuddies.ui.dialogs.home import HomeController
 from minibuddies.controllers.widgetsets import WidgetSets
+from minibuddies.controllers.daily import DailyController
+from minibuddies.controllers.feedback import FeedbackController
 from minibuddies.controllers.bond import BondController
 from minibuddies.controllers.wardrobe import WardrobeController
 from minibuddies.controllers.watch import WatchController
@@ -122,6 +124,8 @@ class App(
     BondController,
     HomeController,
     WidgetSets,
+    DailyController,
+    FeedbackController,
 ):
     def _cfg_auto_restore(self):
         """settings.json 이 깨졌을 때: 깨진 건 .bad 로 두고 가장 최근 백업을 읽음. 없으면 {}"""
@@ -344,6 +348,8 @@ class App(
         self._safe(self.upd_ready_start, "받아 둔 업데이트")
         QTimer.singleShot(60000, self.update_tick)
         QTimer.singleShot(20000, lambda: self.cfg_backup("day"))   # 설정 하루 백업 (되돌리기용)
+        QTimer.singleShot(50000, lambda: self._safe(self.feedback_check, "의견"))
+        QTimer.singleShot(4000, lambda: self._safe(self.first_boot, "처음 안내"))
         QTimer.singleShot(3000, lambda: self._safe(self.home_again, "꼬마 집"))
         QTimer.singleShot(8000, self.whatsnew_tick)
         self._safe(self.gest_start, "손짓")

@@ -263,6 +263,10 @@ class IntegrationTabs:
         bw = QPushButton("바뀐 것 보기"); bw.setProperty("find", "업데이트 소식 새로운 것 예전처럼 되돌리기")
         bw.clicked.connect(self.show_whatsnew)
         f.addRow("", bw)
+        if self.app.cfg.get("fb_ok"):
+            bf = QPushButton("펫에게 말하기 (의견 보내기)"); bf.setProperty("find", "의견 건의 불편 오류 문의 제안"); bf.clicked.connect(lambda: self.app.open_feedback()); f.addRow("", bf)
+        bg = QPushButton("처음 안내 다시 보기"); bg.setProperty("find", "튜토리얼 사용법 도움말 만지는 법 하루에 하나씩"); bg.clicked.connect(lambda: (self.apply(), self.close(), self.app.guide_again()))
+        f.addRow("", bg)
         bc = QPushButton("친구 받기·지우기…")
         bc.clicked.connect(self.app.open_char_picker)
         f.addRow("", bc)

@@ -6,9 +6,9 @@ from minibuddies.runtime import install_crash_handlers
 def main():
     install_crash_handlers()
     from minibuddies.app import App
-    from minibuddies.ui.picker import first_run_pick
+    from minibuddies.ui.firstrun import first_run
 
-    first_run_pick()
+    first_run()
     App().run()
 
 

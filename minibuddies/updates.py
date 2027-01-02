@@ -236,6 +236,8 @@ def upd_fetch(remote, progress=None):
     from concurrent.futures import ThreadPoolExecutor
     token = upd_load("update.json").get("token")
     files = remote.get("files", {})
+    if not upd_sane(files):
+        raise RuntimeError("받은 목록이 온전하지 않아요 — 다음에 다시 확인할게요")
     sel = upd_selected(files)
     need = []
     for rel, sha in files.items():
@@ -312,8 +314,17 @@ def _upd_replace(src, dst):
                 raise
             time.sleep(wait)
 
+def upd_sane(files):
+    """온전한 목록인지: 본체가 빠졌거나 지금보다 확 줄었으면 반쯤 받은 것 → 그대로 믿으면 깔린 파일을 다 지우게 됨"""
+    code = lambda fs: sum(1 for f in fs if not f.startswith("chars/"))
+    old = code(upd_load("manifest.json").get("files", {}))
+    return old < 20 or "buddies.py" in files and "minibuddies/app.py" in files and code(files) >= old * .5
+
+
 def upd_swap(remote, need):
     """받아 둔 파일로 한꺼번에 바꿈 (바꾼 뒤엔 꼭 다시 켤 것)"""
+    if not upd_sane(remote.get("files", {})):
+        raise RuntimeError("받은 목록이 온전하지 않아요 — 다음에 다시 확인할게요")
     upd_ready_clear()                                  # 표식부터 지움: 바꾸다 멈춰도 켤 때마다 되풀이하지 않게
     files = remote.get("files", {})
     sel = upd_selected(files)

@@ -14,6 +14,8 @@ const RIG_SECTIONS = new Set(["bones", "clips", "behaviors", "controls"]);
 const SECTION_FILES = new Set([...RIG_SECTIONS].map((k) => "rig/" + k + ".json"));
 const PART_FILE = /^rig\/parts\/[a-f0-9]{24}\.png$/;
 const MAX_PARTS = 128;
+const FB_DAILY = 5, FB_DAYS = 90, FB_PIC_DAYS = 30, FB_PIC = 400 * 1024;      // 의견: 하루 한 사람 5번, 90일(그림 30일) 보관
+const FB_ID = /^[0-9]{13}-[a-f0-9]{8}$/;
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-owner-key, x-author, x-admin-key", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 
 const json = (d, s = 200, extra = {}) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json; charset=utf-8", ...CORS, ...extra } });
@@ -280,6 +282,61 @@ async function admin(action, id, req, env) {
   return json({ ok: true });
 }
 
+// ── 의견 (기획안 20탄 ③): fb/<시각>-<번호>.json · fbpic/<같은 이름>.png · fbrl/<날짜>.json ──
+// 누구인지는 앱이 만든 임의의 번호를 한 번 더 섞어 앞 8자리만 남김 (하루 횟수 제한용). IP·이름은 안 적음
+async function feedback(req, env) {
+  const key = req.headers.get("x-owner-key") || "";
+  if (key.length < 16 || key.length > 128) return err("펫을 업데이트해 주세요.");
+  if ((+req.headers.get("content-length") || 0) > FB_PIC * 2) return err("그림이 너무 커요.", 413);
+  let b;
+  try { b = await req.json(); } catch (x) { return err("내용을 읽지 못했어요."); }
+  const face = ["good", "soso", "bad"].includes(b.face) ? b.face : null;
+  const text = cleanText(b.text, 300).trim();
+  if (!face && !text) return err("표정을 고르거나 한 줄 적어 주세요.");
+  const who = (await sha("mb-fb:" + key)).slice(0, 8), rlKey = `fbrl/${kstDay()}.json`, rl = await readJson(env, rlKey, {});
+  if ((rl[who] || 0) >= FB_DAILY) return err(`오늘은 더 보낼 수 없어요. (하루 ${FB_DAILY}번)`, 429);
+  const id = `${Date.now()}-${crypto.randomUUID().replace(/-/g, "").slice(0, 8)}`;
+  let pic = false;
+  if (typeof b.pic === "string" && b.pic.length < FB_PIC * 1.4) {
+    const raw = Uint8Array.from(atob(b.pic), (c) => c.charCodeAt(0));
+    if (raw.length <= FB_PIC && raw[0] === 0x89 && raw[1] === 0x50 && raw[2] === 0x4e && raw[3] === 0x47) { await env.PACKS.put(`fbpic/${id}.png`, raw, { httpMetadata: { contentType: "image/png" } }); pic = true; }
+  }
+  await env.PACKS.put(`fb/${id}.json`, JSON.stringify({ id, face, text, ver: cleanText(b.ver, 24), os: cleanText(b.os, 40), who, pic }));
+  rl[who] = (rl[who] || 0) + 1;
+  await env.PACKS.put(rlKey, JSON.stringify(rl));
+  return json({ ok: true, id });
+}
+
+const isAdmin = (req, env) => !!env.ADMIN_KEY && req.headers.get("x-admin-key") === env.ADMIN_KEY;
+
+async function feedbackList(env) {
+  const out = [], now = Date.now();
+  for (const [pre, days] of [["fb/", FB_DAYS], ["fbpic/", FB_PIC_DAYS]]) {
+    let cursor;
+    do {
+      const l = await env.PACKS.list({ prefix: pre, cursor });
+      for (const o of l.objects) {
+        const t = +o.key.slice(pre.length, pre.length + 13);
+        if (now - t > days * 86400e3) await env.PACKS.delete(o.key);         // 오래된 것은 볼 때 같이 지움
+        else if (pre === "fb/") out.push(o.key);
+      }
+      cursor = l.truncated ? l.cursor : null;
+    } while (cursor);
+  }
+  const items = (await Promise.all(out.slice(-400).map((k) => readJson(env, k, null)))).filter(Boolean).sort((a, b) => (a.id < b.id ? 1 : -1));
+  for (const x of items) if (x.pic && now - +x.id.slice(0, 13) > FB_PIC_DAYS * 86400e3) x.pic = false;
+  return json({ ok: true, items });
+}
+
+// 만드는 사람이 보는 화면: 열쇠(ADMIN_KEY)를 넣으면 목록. 두 낱말 넘게 겹치는 글끼리 묶어서 몇 명인지
+const FB_PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>받은 의견</title><style>body{font:15px/1.6 'Malgun Gothic',sans-serif;background:#fff7fb;color:#4a3a44;max-width:860px;margin:30px auto;padding:0 16px}.c{background:#fff;border:1px solid #f3c6d8;border-radius:12px;padding:12px 16px;margin:10px 0}button,input{font:inherit;padding:6px 12px;border-radius:9px;border:1px solid #f3c6d8}small{color:#7d6573}img{max-height:150px;display:block;margin-top:6px}b.n{color:#cf3f76}</style><h2>받은 의견</h2><p><input id=k type=password placeholder="관리자 열쇠"> <button onclick=go()>보기</button> <span id=s></span></p><div id=l></div><script>
+const F={good:'😊',soso:'😐',bad:'😣'},$=i=>document.getElementById(i),H=()=>({'x-admin-key':$('k').value});const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const W=t=>new Set((t||'').replace(/[^가-힣a-z0-9 ]/gi,' ').split(/\\s+/).filter(w=>w.length>1).map(w=>w.slice(0,3)));
+async function go(){const r=await(await fetch('/feedback/list',{headers:H()})).json();$('l').innerHTML='';if(!r.ok){$('s').textContent=r.error;return}const c={};r.items.forEach(x=>c[x.face]=(c[x.face]||0)+1);$('s').textContent=Object.entries(c).map(([k,v])=>(F[k]||'글만')+' '+v).join('  ');
+const g=[];for(const x of r.items){const w=W(x.text);const m=w.size>1&&g.find(q=>[...w].filter(y=>q.w.has(y)).length>1);if(m)m.i.push(x);else g.push({w,i:[x]})}g.sort((a,b)=>new Set(b.i.map(x=>x.who)).size-new Set(a.i.map(x=>x.who)).size);
+for(const q of g){const d=el('div',null,'c'),n=new Set(q.i.map(x=>x.who)).size;if(n>1)d.append(el('b',n+'명이 비슷한 말을 했어요','n'));for(const x of q.i){const p=el('div');p.append(el('span',(F[x.face]||'')+' '+(x.text||'(글 없음)')+' '));p.append(el('small',new Date(+x.id.slice(0,13)).toLocaleString('ko')+' · '+x.ver+' · '+x.os+' · '+x.id+' '));const b=el('button','지우기');b.onclick=async()=>{await fetch('/feedback/delete/'+x.id,{method:'POST',headers:H()});go()};p.append(b);if(x.pic){const i=el('button','그림');i.onclick=async()=>{const m=el('img');m.src=URL.createObjectURL(await(await fetch('/feedback/pic/'+x.id,{headers:H()})).blob());i.replaceWith(m)};p.append(i)}d.append(p)}$('l').append(d)}}
+</script>`;
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -318,6 +375,22 @@ export default {
         if (!p || p.hidden) return err("없거나 내려간 팩이에요.", 404);
         ctx.waitUntil(bump(env, parts[1], 0));
         return json({ ok: true });
+      }
+      if (parts[0] === "feedback") {
+        if (req.method === "GET" && parts[1] === "ok") return json({ ok: true, feedback: true });
+        if (req.method === "GET" && parts[1] === "admin") return new Response(FB_PAGE, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY" } });
+        if (req.method === "POST" && parts.length === 1) return await feedback(req, env);
+        if (!isAdmin(req, env)) return err("관리자 열쇠가 맞지 않아요.", 403);
+        if (req.method === "GET" && parts[1] === "list") return await feedbackList(env);
+        if (req.method === "GET" && parts[1] === "pic" && FB_ID.test(parts[2] || "")) {
+          const o = await env.PACKS.get(`fbpic/${parts[2]}.png`);
+          return o ? new Response(o.body, { headers: { "content-type": "image/png", "cache-control": "no-store" } }) : err("그림이 없어요.", 404);
+        }
+        if (req.method === "POST" && parts[1] === "delete" && FB_ID.test(parts[2] || "")) {
+          await env.PACKS.delete(`fb/${parts[2]}.json`); await env.PACKS.delete(`fbpic/${parts[2]}.png`);
+          return json({ ok: true });
+        }
+        return err("없는 주소예요.", 404);
       }
       if (req.method === "POST" && parts[0] === "upload") return await upload(req, env);
       if (req.method === "POST" && parts[0] === "remove" && ID.test(parts[1] || "")) return await remove(parts[1], req, env);
