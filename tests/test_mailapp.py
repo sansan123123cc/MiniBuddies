@@ -86,6 +86,14 @@ class MailAppTest(unittest.TestCase):
         self.until(lambda: any(w.body.values())); m = w.cur; self.assertIn("화요일까지", w.body[m["id"]][0]); a.mail_done(m); self.assertEqual(w.lst.count(), 0); w.pile("ad"); x = w.cur; a.mail_move(x, "read"); self.assertEqual(a.mails.rules, {"ad@s.example": "read"}); self.assertEqual(w.pb["ad"].n.text(), "0")
         w.off = {a.mail_accts()[0]["id"]}; w.pile("money"); self.assertEqual(w.lst.count(), 1); a.home_win.resize(380, 680); wait(50); w.to_list(); self.assertTrue(w.left.isVisible() and not w.paper.isVisible()); w.open(w.items()[0]); self.assertTrue(w.paper.isVisible() and not w.left.isVisible()); w.only([m["id"]]); self.assertEqual(w.lst.count(), 1); wait(100); a.home_win.close()
 
+    def test_add_window_closes(self):
+        from PyQt5.QtCore import Qt
+        from PyQt5.QtTest import QTest
+        a = self.app
+        for i, how in ((0, "x"), (2, "x"), (1, "esc"), (3, "x")):                   # 안 붙이고 닫아도 바로 닫히고, 붙었다고 안 함
+            a.mail_add("naver"); w = a.mail_add_win; w.step(i); said = []; w.say = lambda t, ok=False: said.append(t); w.close() if how == "x" else QTest.keyClick(w, Qt.Key_Escape); self.assertFalse(w.isVisible(), (i, how)); self.assertEqual(said, []); wait(30)
+        self.assertEqual(a.mail_accts(), [])
+
     def test_add_window(self):
         a = self.app; a.mail_add("gmail"); w = a.mail_add_win; w.step(2); w.addr.setText("w@g.example"); w.pw.setText("no"); w.join(); self.until(lambda: w.go.isEnabled()); self.assertTrue(w.msg.isVisible()); w.pw.setText("apppassword"); w.join(); self.until(lambda: a.mail_accts()); self.assertEqual(w.pw.text(), ""); w.close(); self.until(lambda: not a.mail_busy); wait(50)
 

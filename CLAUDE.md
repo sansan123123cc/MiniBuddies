@@ -9,6 +9,10 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2027-01-03 · 메일 붙이기 창이 안 닫히던 것
+
+- 닫기(X·Esc)를 누르면 "붙었어요!"가 뜨고 창이 그대로 남음. `MailAdd.done(err)` 가 `QDialog.done(결과)` 를 덮어써서, 닫을 때 Qt 가 `done(0)` 을 부르면 '오류 없음 = 붙었음'으로 읽었음(실제로는 아무것도 안 붙음) → `joined` 로 이름 바꿈. **QDialog 를 이은 클래스에서 `done`·`accept`·`reject`·`open`·`close` 를 다른 뜻으로 쓰지 말 것.** 창을 만들면 X 와 Esc 로 진짜 닫히는지 시험에 넣을 것(`test_add_window_closes`).
+
 ## 2027-01-02 · 27탄 1단계: 편지함 (읽기만)
 
 - 기획안 https://claude.ai/artifact/X5MjRi51MUZgNKSTQSmQZ7. 계산·통신은 `minibuddies/mail/`(secret·letter·imap·store·brain, Qt 안 씀), 앱 쪽 `controllers/mail.py`, 화면 `ui/dialogs/mailbox.py`(꼬마 집 쪽)·`mailadd.py`(세 걸음)·`settings/mail_tab.py`. **계정을 안 붙이면 아무 일도 안 함.**

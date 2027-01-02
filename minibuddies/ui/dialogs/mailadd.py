@@ -67,9 +67,9 @@ class MailAdd(QDialog):
     def join(self):
         if not self.addr.text().strip() or not self.pw.text().strip():
             self.say("메일 주소와 앱 비밀번호를 둘 다 넣어 주세요."); return
-        self.go.setEnabled(False); self.go.setText("붙이는 중…"); self.say(""); self.app.mail_try(self.kind, self.addr.text(), self.pw.text(), self.done, self.again)
+        self.go.setEnabled(False); self.go.setText("붙이는 중…"); self.say(""); self.app.mail_try(self.kind, self.addr.text(), self.pw.text(), self.joined, self.again)
 
-    def done(self, err):
+    def joined(self, err):                       # done 으로 지으면 안 됨: 창을 닫을 때 Qt 가 부르는 이름이라, 닫기만 해도 "붙었어요"가 뜨고 안 닫혔음
         try:
             self.go.setEnabled(True); self.go.setText("붙이기")
             if err:

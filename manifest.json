@@ -1,10 +1,10 @@
 {
-"build": 29981683,
-"version": "27.01.02.2343",
+"build": 29981707,
+"version": "27.01.03.0007",
 "repo": "sansan123123cc/MiniBuddies",
 "branch": "main",
 "files": {
-"CLAUDE.md": "74556fc57ed8049d5ed4430ff53f156a969194dc14f69fd4d31262d72fdd112b",
+"CLAUDE.md": "2f663fad357dff804ed75921a0b0a5ba105a17f34543385d65f1e445dc8e5c5b",
 "CREDITS_MMD.txt": "138f72c972d5bc38ec2e057fb3929a4451a7be9217cbc2fb2cfeb4178f3ed3b2",
 "Claude_연결_가이드.txt": "d701392c55115c0f64ac92f2b35a687b0c3f91321b53ebd97f4412dbc1c46e17",
 "GitHub_업데이트_가이드.txt": "6bcb0cc0fe5e7e70177ca0d62a45014fa9b8c8204e7b515f496f69356aad102d",
@@ -25076,7 +25076,7 @@
 "minibuddies/ui/dialogs/briefing.py": "ba9527b0eedb27d9d06854931fa0c162f06efde9da25d090fd2533e41c938519",
 "minibuddies/ui/dialogs/history.py": "12eb8a2315949eac631f82851a070969bc9a8ee340011075890e6a8fa8106102",
 "minibuddies/ui/dialogs/home.py": "ec504c9870be766b7d046e2b516ba3bd2f437c5a5ac5825c62cccc7f880db516",
-"minibuddies/ui/dialogs/mailadd.py": "5e10e865eb155d8eb77d61a48b8ce1f55c75ee7fba4326c147b8d477d4922d98",
+"minibuddies/ui/dialogs/mailadd.py": "049ecc7c70e9a160043c454904ca167d926c840db71e9727a6a637a6505460da",
 "minibuddies/ui/dialogs/mailbox.py": "47e4d524dc3c35b4aaf2a4199a2b96377cf32b9924d38ff24ee8188d4a029353",
 "minibuddies/ui/dialogs/memcard.py": "7c08e5a0e2299cd1f6efa663ff5384cd3479b5fb90452dcbb151f38297ecd2b8",
 "minibuddies/ui/dialogs/newcard.py": "e0a0740f084baae1f6f54dcddba9cff9ac25247542f8eea73ea1748f82fa526f",
@@ -25186,7 +25186,7 @@
 "tests/test_ld_stay.py": "ce381be6e6306fe10f33f541823211b249fea72c6ebfb5c58e74a553d805a3b2",
 "tests/test_light.py": "ad030d691f57789c84491bebab1723e5d00c0860b8b3c15a1fbe67b69c74adfb",
 "tests/test_mail.py": "d0204efc787a6690a82de2c7a88c114447514a82e23f3e6bbdaaeb83d978b7ff",
-"tests/test_mailapp.py": "8b9bbf34f78b7c6f235f02b344d5b761c12a73aef21b325d312bc430d666928a",
+"tests/test_mailapp.py": "dbb3c2fad23567987fc42905124b9e5b960e6b968f18f24c14b618e4fa4495bb",
 "tests/test_market.py": "6940f7d92a06fa4083ae6828057257407e2dea7076b21c8d1147ecfcc88a8371",
 "tests/test_menu.py": "f200a2cc9d790105124bb5dc1248d002f862a183e9b52e964271c6c17c1584fb",
 "tests/test_mmd_group.py": "d9dedd60a97124bcc668f520320c377ecba8035fcb490d3968064b7d0253adbc",
@@ -25262,6 +25262,6 @@
 "vendor/pixelbanana/pixelbanana/lab/tools/gemini_pixel.py": "3250fa3e28d2ebd2c9016b5d892baec449fc5dcb74d6287f13d8835a98e0a405",
 "vendor/pixelbanana/pixelbanana/lab/tools/tile512.py": "76d2eec471ee1e0dc01c03008e608deaa972c6b49be5aa34a5fb2c3e9c7ce0b8",
 "wallpaper_host.py": "5b310a713b307a4ba885a531d1c1307c651543dda3bdfdebf9701c3e04e25a26",
-"whatsnew.json": "caba13726e29024b3cc3b1df804c8c0b127a770072e0e1a14dfa250e37574fcc"
+"whatsnew.json": "4883c2b95ad3822ee898157a44f506a09538940611a79c94bd4431e20927cee1"
 }
 }
