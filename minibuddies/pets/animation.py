@@ -53,6 +53,9 @@ class PetAnimation:
             text = voice_filter(f"{self.char}@{self.app.outfit.get(self.char)}", text)
         if self.bubble:
             self.bubble.close()
+        hg = getattr(self.app, "hangul", None)
+        if hg is not None:
+            hg.mark("말풍선 뜸")
         self.bubble = Bubble(text, sticky, on_close=self.bubble_closed if sticky else None)
         self.bubble_t = ticks
         self.place_bubble()

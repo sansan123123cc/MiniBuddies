@@ -96,10 +96,20 @@ class OneBoxTest(unittest.TestCase):
                 n = len(calls); e = QInputMethodEvent(pre, []); e.setCommitString(commit); QApplication.sendEvent(w.ed, e); self.assertEqual(len(calls), n); self.assertEqual(w.size(), g.size()); b.fx += 40; w.place(); self.assertTrue(not pre or w.pos() == g.topLeft())
             for x in (("ㄲ",), ("꺼",), ("ㄷ", "꺼"), ("다",), ("ㅋ", "다"), ("켜",)):
                 key(*x)
-            wait(150); self.assertEqual(calls, ["꺼다켜"]); self.assertEqual(w.q(), "꺼다켜"); key("", "켜"); wait(150); self.assertEqual(w.ed.toPlainText(), "꺼다켜"); self.assertEqual(w.q(), "꺼다켜")
+            wait(120); self.assertEqual(calls, []); wait(280); self.assertEqual(calls, ["꺼다켜"]); self.assertEqual(w.q(), "꺼다켜"); key("", "켜"); wait(150); self.assertEqual(w.ed.toPlainText(), "꺼다켜"); self.assertEqual(w.q(), "꺼다켜")
             for t in ("", "글자", "노래 꺼 줘", "아무말대잔치", "ㄷㄹㅅ", "배경 " * 40):
                 w.ed.setPlainText(t); wait(10); self.assertEqual(w.height(), g.height(), t); self.assertLessEqual(len(w.rows), w.most); self.assertTrue(all(r.geometry().bottom() <= w.area.height() for r in w.ws), t)
             self.assertIn("ask", [r["kind"] for r in w.rows]); QApplication.instance().removeEventFilter(spy); self.assertEqual(spy.got, []); w.close(); wait(10)          # 글을 쓰는 동안 다른 창이 하나도 안 떠야 함 (뜨면 한글 조합이 끊김)
+
+    def test_broken_hangul_is_joined_again(self):
+        """윈도우 입력기가 글쇠마다 끊겨서 ㅇㅛㅈㅡㅁ 으로 들어와도 요즘 으로 (app.hangul)"""
+        from PyQt5.QtGui import QInputMethodEvent
+        from PyQt5.QtWidgets import QApplication
+        w = self.w; w.show(); w._was_active = False; w.isActiveWindow = lambda: True; self.app.hangul.moved(None, w.ed)
+        for c in "ㅇㅛㅈㅡㅁ":
+            for pre, done in ((c, ""), ("", c)):
+                e = QInputMethodEvent(pre, []); e.setCommitString(done); QApplication.sendEvent(w.ed, e); wait(90)
+        self.assertEqual(w.ed.toPlainText(), "요즘"); self.assertEqual(w.q(), "요즘")
 
     def test_works_with_nobody_on_screen(self):
         w = ob.OneBox(self.app, None, center=True); w.ed.setPlainText("이게 뭐야?"); w.enter(); self.assertEqual(self.sent, []); w.close()

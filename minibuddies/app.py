@@ -165,6 +165,8 @@ class App(
         except Exception:
             pass
         self.qapp.setQuitOnLastWindowClosed(False)
+        from minibuddies.ui.hangul import Hangul
+        self.hangul = Hangul(lambda t: self.ask_log(t))         # 한글이 자모로 쪼개져 들어오면 다시 붙임
         self.qapp.aboutToQuit.connect(lambda: self.hotkeys_unregister())   # 맨 먼저: 다시 켜질 때 새 펫이 단축키를 바로 잡게
         self.qapp.aboutToQuit.connect(lambda: self.close_player())
         self.qapp.aboutToQuit.connect(lambda: self.usage_stop())          # 펫을 끄면 Claude 사용량 위젯도 같이 끔

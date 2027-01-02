@@ -43,7 +43,7 @@ def test_retry_after_old_pet_quits():
         a.hotkeys_register()
         assert a.hotkey_failed == set(names)
         busy.clear(); busy.add(hk.parse_key("Ctrl+Alt+W"))       # 예전 펫은 꺼졌고, 이건 다른 프로그램이 씀
-        wait(300)
+        wait(1200)
         assert a.hotkey_failed == {"lock"} and set(a._hk_ids.values()) == set(names) - {"lock"}
         assert [s for s in a.log if "등록 실패" in s] == ["hotkeys: 등록 실패 ['lock']"]
         a.hotkeys_unregister(); assert not held

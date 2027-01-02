@@ -17,7 +17,7 @@ from PyQt5.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QPlainTex
 from minibuddies.controllers.askbox import QSS
 from minibuddies.controllers.palette import Items, cho, match
 from minibuddies.errand.prompt import jobish
-from minibuddies.ui import theme as th
+from minibuddies.ui import hangul, theme as th
 
 ASK = re.compile(r"[?？]\s*$|왜\b|왜 |어떻게|어떡|뭐야|뭔데|뭐가|무슨|누구|얼마|언제|어디|알려\s*줘|설명|추천|정리해|번역|요약|써\s*줘|(?:까|나요|니|냐|는지)[?？]?\s*$")
 DANGER = re.compile(r"지우기|삭제|종료|모두 보내|전부 보내|초기화|끄기$")
@@ -118,13 +118,13 @@ class OneBox(Items, QWidget):
 
     def q(self):
         """쓴 글 + 아직 조합 중인 글자"""
-        t, n = self.ed.toPlainText(), self.ed.textCursor().position(); return (t[:n] + self.pre + t[n:]).strip()
+        t, n = self.ed.toPlainText(), self.ed.textCursor().position(); return hangul.fix(t[:n] + self.pre + t[n:]).strip()
 
     def typed(self):
         self.look_soon() if self.ime else self.look()
 
     def look_soon(self):
-        self.soon.start(70)
+        self.soon.start(260 if self.pre else 70)                    # 조합 중이면 손이 잠깐 멈췄을 때만 줄을 다시
 
     def fix(self):
         """창 크기를 못 박음. 줄 수가 바뀔 때마다 창이 커졌다 작아지면 쓰는 칸이 위아래로 튐"""
@@ -223,7 +223,7 @@ class OneBox(Items, QWidget):
         key = (q, [(r["name"], r.get("sub")) for r in rows])
         if key == self._key:
             return
-        self._key = key; self.rows = rows; self.sel = 0; self.armed = None; self.ttl.setText(ttl or "이렇게 할 수 있어요")
+        self.app.hangul.mark("줄 다시 그림"); self._key = key; self.rows = rows; self.sel = 0; self.armed = None; self.ttl.setText(ttl or "이렇게 할 수 있어요")
         while self.dos.count():
             w = self.dos.takeAt(0).widget()
             if w is self.more:
@@ -316,7 +316,7 @@ class OneBox(Items, QWidget):
             return
         sc = b.scr(); x = max(sc.left() + 4, min(int(b.cx - self.width() / 2), sc.right() - self.width() - 4)); y = max(sc.top() + 4, int(b.fy + b.S * 0.12 - self.height()))
         if (self.pos() - QPoint(x, y)).manhattanLength() > 3:          # 펫이 숨 쉬며 조금씩 흔들리는 건 안 따라감
-            self.move(x, y)
+            self.app.hangul.mark("칸 옮김"); self.move(x, y)
 
     def showEvent(self, e):
         super().showEvent(e); QTimer.singleShot(0, lambda: self._alive(lambda: (self.activateWindow(), self.ed.setFocus())))

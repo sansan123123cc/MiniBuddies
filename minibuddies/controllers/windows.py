@@ -127,6 +127,11 @@ class WindowController:
         # 켜져 있으면 매번 다시 맨 위로: 메신저처럼 스스로 '맨 위'인 창이 활성화되면 먼저 뜬 펫 창이 그 뒤로 밀리기 때문
         if native_dialog_open():
             return
+        hg = getattr(self, "hangul", None)
+        if hg is not None and not force:
+            if hg.typing():                              # 우리 칸에 글을 쓰는 중: 창 순서를 안 건드림 (한글 조합이 끊길 수 있음)
+                return
+            hg.mark("창 순서")
         if QApplication.activePopupWidget() is not None and not force:
             return                                       # 우클릭 메뉴·드롭다운이 열려 있는 동안엔 창 순서를 건드리지 않음 (드롭다운이 닫히거나 가려짐)
         if QApplication.activeModalWidget() is not None:

@@ -78,6 +78,9 @@ class GameSideController:
 
     def game_side_sweep(self):
         """게임 모니터에 있는 펫·위젯 숨기기 — 그 사이 새로 나온 것도 (2초마다)"""
+        hg = getattr(self, "hangul", None)
+        if hg is not None:
+            hg.mark("게임 모니터 쓸기")
         gs = self.game_side
         if not gs:
             return
