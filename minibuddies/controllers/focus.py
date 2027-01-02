@@ -72,6 +72,8 @@ class FocusController:
         self.cfg["focus_today"] = t
         if getattr(self, "dstat", None):                     # 일기용 오늘 기록
             d = self.dstat(); d["focus_n"] = d.get("focus_n", 0) + 1; d["focus_min"] = d.get("focus_min", 0) + int(mins)
+        if getattr(self, "affinity_attend", None):
+            self.affinity_attend()
         self.save_cfg()
 
     def focus_today(self):

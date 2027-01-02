@@ -46,11 +46,11 @@ class CharacterTabs(CharGrid):
 
     # 의상: 캐릭터별 옷 고르기 + 알아서 갈아입기
     def tab_outfit(self):
+        from minibuddies.ui.dialogs.settings.wardrobe import Wardrobe
         w = QWidget(); f = QFormLayout(w)
-        # 캐릭터별 옷 고르기는 우클릭 메뉴 '옷 갈아입기'로 (여기엔 켜고 끄는 것만)
-        on = QLabel("옷은 친구를 우클릭 → '옷 갈아입기'에서 골라요. 한 친구만 그대로 두려면 거기서 '이 모습 고정'을 켜요."); on.setWordWrap(True); on.setStyleSheet("color:#9a8592;")
-        f.addRow("", on)
-        self.oauto = QCheckBox("가끔(12~25분마다) 알아서 옷 갈아입기")
+        self.ward = Wardrobe(self.app, self); self.ward.setMinimumHeight(560)
+        f.addRow(self.ward)
+        self.oauto = QCheckBox("알아서 옷 갈아입기 (친구마다 횟수는 위에서)")
         self.oauto.setChecked(self.app.cfg.get("outfit_auto", True))
         f.addRow("", self.oauto)
         self.doro_mo = None

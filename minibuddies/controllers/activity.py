@@ -60,8 +60,13 @@ class ActivityController:
         if ln > lo and b in self.buddies:                # 단계 올라감: 하트 + 축하 대사
             up = self.touch_lines(c)["up"]
             line = up[min(ln - 1, len(up) - 1)]
-            QTimer.singleShot(1800, lambda: (b in self.buddies) and (b.set("happy", 150) or True) and
-                              self.force_say(b, f"{line}  ♥ {AFF_NAME[ln]}", 7))
+            self.bond_level(c)
+
+            def tell():
+                if b in self.buddies:
+                    b.set("happy", 150); self.force_say(b, f"{line}  ♥ {AFF_NAME[ln]}", None)
+                    self.say_buttons(b, [("무엇이 생겼는지 보기", lambda: self.open_dex(c)), ("좋아!", lambda: None)], life_ms=30000)
+            QTimer.singleShot(1800, tell)
             self.save_cfg(); self._aff_dirty = False
 
     def touch(self, b, kind):
@@ -78,14 +83,11 @@ class ActivityController:
                 b._pokes = []
                 b.vx = 0; b.set("pout", 120)
                 b.say(random.choice(L["annoy"]), 110)
-                self.add_aff(b, -1)
                 return
-            if now - getattr(b, "_poke_aff", 0) > 30:
-                b._poke_aff = now; self.add_aff(b, 1)
             b.say(random.choice(L["poke"][lv]), 100)
         else:
             if now - getattr(b, "_pat_aff", 0) > 20:
-                b._pat_aff = now; self.add_aff(b, 3)
+                b._pat_aff = now; self.aff_gain(b, "pat")
             b.say(random.choice(L["pat"][lv]), 120)
 
     def aff_text(self, c):
@@ -159,9 +161,7 @@ class ActivityController:
                 b.vx = 0; b.set("surprise", 30)
                 def arrive(me, o, first=first):
                     me.set("cheer" if first else "wave", 100)
-                    me.say(random.choice(self.welcome_lines(me.char, long_)), 140)
-                    if first:
-                        self.add_aff(me, 2)
+                    me.say((f"{self.my_call(me.char)}, " if first and self.my_call(me.char) and self.has(me.char, "greet") and random.random() < .5 else "") + random.choice(self.welcome_lines(me.char, long_)), 140)
                 QTimer.singleShot(500, lambda: b in self.buddies and (arrive(b, None) if _rest_on(self)  # 제자리 모드면 그 자리에서 반기기
                                                                        else b.go_to(CURSOR, "chase", ticks=420, arrive=arrive)))
             QTimer.singleShot(i * 600, go)
@@ -265,7 +265,7 @@ class ActivityController:
                     others = [b for b in live if b is not me]
                     for k, o in enumerate(others[:3]):
                         QTimer.singleShot(5000 + k * 1800, lambda o=o, me=me: self.say_line(
-                            o, random.choice(BIRTHDAY_FRIEND).format(n=self.chars[me.char]["label"]), 6))
+                            o, random.choice(BIRTHDAY_FRIEND).format(n=self.nick(me.char)), 6))
         elif hol and live and random.random() < 0.08:
             self.say_line(random.choice(live), hol[2], 5)
         # 2.5) 관심사 브리핑 (하루 한 번)

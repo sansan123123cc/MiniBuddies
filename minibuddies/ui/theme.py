@@ -64,6 +64,11 @@ def _make(h, l, s, a=255):
     return QColor(int(r * 255), int(g * 255), int(b * 255), a)
 
 
+def _plum(h, s):
+    """분홍은 어둡게 하면 벽돌색이 돼서 자두색 쪽으로"""
+    return .86 if s <= .08 or h > .86 or h < .04 else h
+
+
 def bg(c):
     """바탕색 (밝은 것만 어둡게, 진한 강조색은 그대로)"""
     c = QColor(c)
@@ -75,7 +80,7 @@ def bg(c):
     h, l, s = _hls(c)
     if l < .68:
         return c
-    return _make(h if s > .08 else .86, .17 + (1 - l) * .5, min(.28, s * .4 + .1), c.alpha())
+    return _make(_plum(h, s), .17 + (1 - l) * .5, min(.24, s * .3 + .1), c.alpha())
 
 
 def fg(c):
@@ -101,7 +106,7 @@ def line(c):
     if not state["dark"]:
         return c
     h, l, s = _hls(c)
-    return c if l < .62 else _make(h if s > .08 else .86, .30 + (1 - l) * .4, .18, c.alpha())
+    return c if l < .62 else _make(_plum(h, s), .30 + (1 - l) * .4, .18, c.alpha())
 
 
 COLOR = re.compile(r"#[0-9a-fA-F]{8}\b|#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|rgba?\([^)]*\)|(?<![\w-])(?:white|black|gray|grey)(?![\w-])")

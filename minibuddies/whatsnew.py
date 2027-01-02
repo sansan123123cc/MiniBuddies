@@ -1,7 +1,9 @@
 """업데이트 뒤 '바뀐 것' 안내 — whatsnew.json 을 읽어 처음 켜질 때 말풍선으로, 환경설정에선 전체 목록으로."""
 
+import datetime
 import json
 import os
+import time
 
 from PyQt5.QtCore import QTimer
 
@@ -50,7 +52,63 @@ def full_text(notes):
     return "\n\n".join(out) or "아직 적힌 내용이 없어요."
 
 
+def bigs_of(notes, days=None, today=None):
+    """눌러 볼 큰 변화들, 중요한 것(w)부터. 항목: id·title·line·stage + old(예전 설정 값)·was(예전엔 어땠나) 또는 why, tab·mark('새로' 표시 자리), go"""
+    lo = ((today or datetime.date.today()) - datetime.timedelta(days=days)).strftime("%y.%m.%d") if days else ""
+    out = [dict(b, ver=n["ver"]) for n in notes if str(n["ver"]) >= lo for b in n.get("big") or [] if b.get("id") and b.get("stage")]
+    return sorted(out, key=lambda b: (-b.get("w", 1), b["id"]))
+
+
 class WhatsNewController:
+    # ── 눌러 보기 (기획안 23탄) ──
+    def big_is_old(self, b):
+        """지금 예전 방식으로 쓰고 있나"""
+        if b["id"] == "namecard":
+            return self.name_card_how() != "click"
+        return bool(b.get("old")) and all(self.cfg.get(k) == v for k, v in b["old"].items())
+
+    def big_set(self, b, old):
+        """old=True 면 예전 방식으로, False 면 새 방식으로 (예전으로 바꾸기 전에 쓰던 값)"""
+        keep = self.cfg.setdefault("big_back", {})
+        if b["id"] == "namecard":
+            self.name_card_set("hover" if old else "click")
+        elif old:
+            keep[b["id"]] = {k: self.cfg.get(k) for k in b["old"]}; self.cfg.update(b["old"])
+        else:
+            for k, v in (keep.pop(b["id"], None) or {k: None for k in b["old"]}).items():
+                self.cfg.pop(k, None) if v is None or v == b["old"][k] else self.cfg.__setitem__(k, v)
+        self.save_cfg(); self.theme_tick(); self.ask_log(f"whatsnew: {b['id']} {'old' if old else 'new'}")
+
+    def big_go(self, b):
+        _lab, tab, card = (list(b["go"]) + [None])[:3]
+        self.open_settings(tab)
+        d = getattr(self, "settings_dlg", None)
+        if card and d is not None:
+            d.settings_goto(tab, card)
+
+    def whatsnew_open(self, bigs=None, lines=(), parent=None, everything=False):
+        from minibuddies.ui.dialogs.newcard import NewCard
+        w = NewCard(self, bigs_of(load_notes(), 30) if bigs is None else bigs, list(lines), parent, everything)
+        self.new_card = w; w.place() if parent is None else None; w.show(); w.raise_()
+        return w
+
+    # '새로' 표시: 일주일 동안, 그 칸에 들어가 보면 사라짐
+    def new_marks(self):
+        now = time.time(); m = {k: v for k, v in (self.cfg.get("new_marks") or {}).items() if v.get("till", 0) > now}
+        return m
+
+    def new_marks_add(self, bigs):
+        m = self.new_marks()
+        for b in bigs:
+            if b.get("tab"):
+                m[b["id"]] = {"tab": b["tab"], "mark": b.get("mark", ""), "till": time.time() + 7 * 86400}
+        self.cfg["new_marks"] = m
+
+    def new_marks_seen(self, tabs):
+        m = {k: v for k, v in self.new_marks().items() if v["tab"] not in tabs}
+        if m != (self.cfg.get("new_marks") or {}):
+            self.cfg["new_marks"] = m; self.save_cfg()
+
     def tour_start(self, i=0):
         """처음 깐 사람 안내: 말풍선 3번 (한 명이 차례로)"""
         if i >= len(TOUR) or not self.buddies or getattr(self, "game_on", False):
@@ -73,7 +131,9 @@ class WhatsNewController:
         seen = self.cfg.get("seen_version")
         if seen == now:
             return
-        if self.idle_seconds() > 90 or getattr(self, "brief_card_open", lambda: False)():      # 자리 비운 사이에 업데이트됨 → 돌아오면 (브리핑 카드가 떠 있으면 그다음에)
+        if self.game_busy() or getattr(self, "quiet_now", None) == "meet":
+            self._new_hold = time.time() + 600                     # 게임·회의가 끝나고 10분은 조용히
+        if time.time() < getattr(self, "_new_hold", 0) or self.idle_seconds() > 90 or getattr(self, "brief_card_open", lambda: False)():      # 자리 비운 사이에 업데이트됨 → 돌아오면 (브리핑 카드가 떠 있으면 그다음에)
             QTimer.singleShot(20000, self.whatsnew_tick)
             return
         old_user = getattr(self, "used_before", False) or getattr(self, "cfg_keys_at_start", len(self.cfg)) >= 6   # 예전에 켠 기록이 있거나 설정이 쌓였으면 원래 쓰던 사람
@@ -84,10 +144,12 @@ class WhatsNewController:
                 self.save_cfg()
                 QTimer.singleShot(4000, self.tour_start)
                 return
-        self.save_cfg()
         if not seen:
             seen = FIRST_VER                         # 이 기능이 생기기 전부터 쓰던 사람 → 그 뒤 소식만
-        text = bubble_text(new_since(load_notes(), seen, now))
+        if not self.cfg.get("new_card_once"):        # 카드가 처음인 사람: 글로만 알렸던 며칠 치도
+            self.cfg["new_card_once"] = True; seen = min(seen, (datetime.date.today() - datetime.timedelta(days=4)).strftime("%y.%m.%d"))
+        notes = new_since(load_notes(), seen, now); text = bubble_text(notes); bigs = bigs_of(notes); self.new_marks_add(bigs); self.save_cfg()
         if text and self.buddies:
-            b = ([x for x in self.buddies if x.surface] or self.buddies)[0]
-            self.force_say(b, text, 25, raw=True, log="update")
+            self.inbox_add("update", ([x for x in self.buddies if x.surface] or self.buddies)[0], text)
+        if bigs:                                     # 큰 변화가 있을 때만 띄움. 고친 것뿐이면 알림함에만
+            self.whatsnew_open(bigs, [l for n in notes for l in n["lines"]])

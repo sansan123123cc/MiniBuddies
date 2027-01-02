@@ -56,7 +56,9 @@ class NavDelegate(QStyledItemDelegate):
         f.setBold(on); p.setFont(f)
         p.drawText(QRect(r.x() + 37, r.y(), r.width() - 40, r.height()), Qt.AlignLeft | Qt.AlignVCenter, name)
         n = self.nav.counts.get(name, 0)
-        if n:
+        if name in self.nav.fresh:
+            f.setBold(True); f.setPointSizeF(th.pt(8)); p.setFont(f); w = p.fontMetrics().horizontalAdvance("새로") + 12; b = QRectF(r.right() - w - 7, r.y() + (r.height() - th.px(17)) / 2, w, th.px(17)); p.setPen(Qt.NoPen); p.setBrush(QColor("white") if on else QColor("#cf3f76")); p.drawRoundedRect(b, 8, 8); p.setPen(QColor("#cf3f76") if on else QColor("white")); p.drawText(b, Qt.AlignCenter, "새로")
+        elif n:
             f.setBold(False); f.setPointSizeF(th.pt(8.5)); p.setFont(f)
             p.setPen(th.fg(QColor(255, 255, 255, 220) if on else QColor("#856174")))
             p.drawText(QRect(r.x(), r.y(), r.width() - 9, r.height()), Qt.AlignRight | Qt.AlignVCenter, f"{n}개 바꿈")
@@ -68,7 +70,7 @@ class Nav(QListWidget):
 
     def __init__(self):
         super().__init__()
-        self.counts = {}
+        self.counts = {}; self.fresh = set()          # fresh = '새로' 표시가 붙은 칸 (기획안 23탄)
         self.setObjectName("nav"); self.setFixedWidth(th.px(WIDTH))
         self.setVerticalScrollMode(QListWidget.ScrollPerPixel)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)

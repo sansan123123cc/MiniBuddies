@@ -224,12 +224,8 @@ class IntegrationTabs:
 
     # 업데이트: GitHub 에서 새 버전 자동으로 받기
     def show_whatsnew(self):
-        from PyQt5.QtWidgets import QDialog, QPlainTextEdit, QVBoxLayout
-        from minibuddies.whatsnew import full_text, load_notes
-        d = QDialog(self); d.setWindowTitle("바뀐 것"); d.resize(*th.size(520, 420))
-        t = QPlainTextEdit(full_text(load_notes())); t.setReadOnly(True)
-        lay = QVBoxLayout(d); lay.addWidget(t)
-        d.exec_()
+        self.apply(); self.close()                                # [예전처럼]이 이 창의 옛 값으로 덮이지 않게
+        self.app.whatsnew_open()
 
     def tab_update(self):
         from PyQt5.QtWidgets import QLineEdit
@@ -264,7 +260,7 @@ class IntegrationTabs:
         bt.clicked.connect(go)
         f.addRow("", bt)
         f.addRow("", self.upd_lbl)
-        bw = QPushButton("바뀐 것 보기 (업데이트 소식)")
+        bw = QPushButton("바뀐 것 보기"); bw.setProperty("find", "업데이트 소식 새로운 것 예전처럼 되돌리기")
         bw.clicked.connect(self.show_whatsnew)
         f.addRow("", bw)
         bc = QPushButton("친구 받기·지우기…")

@@ -8,14 +8,14 @@ cfg["day_stats"][날짜] = {min: 펫이 켜져 있던 분, pats, asks, game_min,
 
 import datetime
 
-from PyQt5.QtCore import QRectF, Qt, QTimer
-from PyQt5.QtGui import QColor, QPainter, QPen
+from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtWidgets import (
     QButtonGroup, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 from minibuddies.ui import theme as th
 
 from minibuddies.catalog import AFF_LV, AFF_NAME
+from minibuddies.ui.dialogs.bondbook import Book
 
 
 def today_key(d=None):
@@ -69,6 +69,8 @@ class FriendsController:
             self.attend_minute()
         if getattr(self, "night_minute", None):
             self.night_minute()
+        if getattr(self, "outfit_minute", None):
+            self.outfit_minute()
         if not getattr(self, "game_on", False):
             here = {b.char for b in self.buddies if b.state not in ("balloon", "dig")}
             if here:
@@ -76,6 +78,8 @@ class FriendsController:
             for c in here:
                 s = self.fstat(c); s["min"] = s.get("min", 0) + 1
                 d["chars"][c] = d["chars"].get(c, 0) + 1
+        if getattr(self, "bond_minute", None):
+            self.bond_minute()
         self.save_cfg()
         if getattr(self, "diary_tick", None):
             self.diary_tick()
@@ -102,29 +106,7 @@ class FriendsController:
         self.ask_log("dex: open")
 
 
-class LevelBar(QWidget):
-    """0~1000 막대 + 단계 표시"""
-    def __init__(self):
-        super().__init__(); self.pts = 0; self.setFixedHeight(th.px(40))
-
-    def paintEvent(self, e):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
-        w = self.width() - 2; y = th.px(24)
-        p.setPen(Qt.NoPen); p.setBrush(th.bg(QColor("#fbe3ee"))); p.drawRoundedRect(QRectF(1, y, w, 9), 4.5, 4.5)
-        p.setBrush(th.bg(QColor("#e86a9b"))); p.drawRoundedRect(QRectF(1, y, max(9, w * min(1, self.pts / 1000)), 9), 4.5, 4.5)
-        p.setPen(QPen(th.line(QColor("#e3a3bf")), 1)); f = p.font(); f.setPixelSize(th.px(11)); p.setFont(f)
-        end = -99
-        for v, nm in zip(AFF_LV[1:], AFF_NAME[1:]):
-            x = 1 + w * v / 1000
-            p.drawLine(int(x), y - 6, int(x), y + 9)
-            p.setPen(th.fg(QColor("#7d6573")))
-            tw = p.fontMetrics().horizontalAdvance(nm)
-            tx = int(max(end + 5, 0, min(w - tw, x - tw / 2))); end = tx + tw
-            p.drawText(tx, y - 9, nm)
-            p.setPen(QPen(th.line(QColor("#e3a3bf")), 1))
-
-
-class DexWindow(QDialog):
+class DexWindow(Book, QDialog):
     def __init__(self, app, char=None):
         super().__init__(None, Qt.Window)
         from minibuddies.ui.dialogs.settings.dialog import settings_qss
@@ -144,9 +126,10 @@ class DexWindow(QDialog):
         self.chips = {}
         for k, lab in (("all", "전체"), ("on", "화면에 있는 친구"), ("best", "단짝 이상")):
             b = QPushButton(lab); b.setCheckable(True); b.setProperty("chip", "1"); b.setChecked(k == "all")
-            b.clicked.connect(lambda _c, k=k: (setattr(self, "flt", k), self.fill_grid()))
+            b.clicked.connect(lambda _c, k=k: (setattr(self, "flt", k), self.gscroll.show(), self.fill_grid()))
             self.grp.addButton(b); top.addWidget(b); self.chips[k] = b
-        top.addStretch(1); hint = QLabel("호감도순 · 고른 친구만 보여요"); hint.setStyleSheet("color:#7d6573;"); top.addWidget(hint)
+        b = QPushButton("추억 카드"); b.setCheckable(True); b.setProperty("chip", "1"); b.clicked.connect(lambda _c: self.show_memories()); self.grp.addButton(b); top.addWidget(b); self.chips["memo"] = b
+        top.addStretch(1); self.hint = QLabel("호감도순 · 고른 친구만 보여요"); self.hint.setStyleSheet("color:#7d6573;"); top.addWidget(self.hint)
         v.addLayout(top)
         body = QHBoxLayout(); v.addLayout(body, 1)
         self.gscroll = QScrollArea(); self.gscroll.setWidgetResizable(True); self.gscroll.setFixedWidth(th.px(452))
@@ -181,7 +164,7 @@ class DexWindow(QDialog):
             if not pm.isNull():
                 pic.setPixmap(pm.scaled(th.px(88), th.px(68), Qt.KeepAspectRatio, Qt.SmoothTransformation))
             fl.addWidget(pic)
-            nm = QLabel(a.chars[c]["label"]); nm.setAlignment(Qt.AlignCenter); nm.setStyleSheet("font-weight:bold;"); fl.addWidget(nm)
+            nm = QLabel(a.nick(c)); nm.setAlignment(Qt.AlignCenter); nm.setStyleSheet("font-weight:bold;"); fl.addWidget(nm)
             ht = QLabel(hearts(a.aff_level(self.pts(c)))); ht.setAlignment(Qt.AlignCenter); ht.setStyleSheet("color:#e86a9b;font-size:9pt;"); fl.addWidget(ht)
             f.mousePressEvent = lambda _e, c=c: self.pick(c)
             g.addWidget(f, i // 4, i % 4)
@@ -191,7 +174,12 @@ class DexWindow(QDialog):
         self.fill_detail()
 
     def pick(self, c):
+        if self.flt != "all" or self.gscroll.isHidden():
+            self.flt = "all"; self.chips["all"].setChecked(True); self.gscroll.show()
         self.sel = c; self.fill_grid()
+
+    def show_memories(self, i=-1):
+        self.chips["memo"].setChecked(True); self.gscroll.hide(); self.dscroll.setWidget(self.memories(i))
 
     def fill_detail(self):
         a, c = self.app, self.sel
@@ -205,11 +193,12 @@ class DexWindow(QDialog):
         if not pm.isNull():
             pic.setPixmap(pm.scaledToHeight(120, Qt.SmoothTransformation))
         top.addWidget(pic)
-        info = QLabel(f"<span style='font-size:16pt;font-weight:bold'>{a.chars[c]['label']}</span><br>"
+        info = QLabel(f"<span style='font-size:16pt;font-weight:bold'>{a.nick(c)}</span>" + (f" <span style='color:#7d6573'>{a.chars[c]['label']}</span>" if a.nick(c) != a.chars[c]['label'] else "") + "<br>"
                       f"<span style='color:#e86a9b'>{hearts(lv)}</span> {AFF_NAME[lv]} · {p}점"
                       + (f"<br><span style='color:#7d6573'>'{AFF_NAME[lv + 1]}'까지 ♥ {AFF_LV[lv + 1] - p}</span>" if lv + 1 < len(AFF_LV) else "<br><span style='color:#7d6573'>최고 단계예요</span>"))
         top.addWidget(info, 1, Qt.AlignBottom); v.addLayout(top)
-        bar = LevelBar(); bar.pts = p; v.addWidget(bar)
+        self.book(v, c, lv, p)
+        v.addWidget(QLabel("<b>함께한 기록</b>"))
         s = (a.cfg.get("friend_stats") or {}).get(c) or {}
         st = QHBoxLayout()
         first = s.get("first", "")

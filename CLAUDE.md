@@ -9,6 +9,13 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2027-01-02 · 14·19·23탄: 옷장 · 친해지면 생기는 것 · 바뀐 것 눌러 보기 (4묶음)
+
+- **옷장(14)** `controllers/wardrobe.py`, 환경설정 › 의상 = `settings/wardrobe.py`. 친구마다 횟수 `cfg.outfit_freq`(자주 5~10분 · 가끔 12~25분 · 안 함 = 예전 `outfit_lock`), ★만 `outfit_star`/`outfit_staronly`. 상황별 옷 `cfg.outfit_rules`{친구: {rain|night|focus|week: 옷}}, 기본 끔(`outfit_rule_on`), 상황이 끝나면 입던 옷으로 · 그동안 직접 고른 옷은 안 건드림 · 합동 장면 중엔 기다림. 이름표 카드에 옷 그림 세 장.
+- **친해지면(19)** `controllers/bond.py`(점수·단계·편지·기념일·사진·추억 카드), 친구 도감 오른쪽 = `ui/dialogs/bondbook.py`. **점수는 `aff_gain(b, "pat"|"ask"|"play"|"together")` 로만 올릴 것**(하루 몫을 셈, 최대 14, 깎지 않음). 단계마다 생기는 것 `UNLOCK`. 친구 이름을 보여 줄 땐 `app.nick(c)`(별명). 편지는 하루 한 통(`cfg.letter_day`), 추억 카드는 일기(`diary/*.json`)의 지난달 기록으로. '둘만의 장면'은 그림이 아직 없음(ChatGPT 로 만들 것).
+- **바뀐 것 눌러 보기(23)** `whatsnew.py`·`ui/dialogs/newcard.py`. **움직임이 바뀌었거나 새로 누를 게 생겼으면 `whatsnew.json` 의 그 판에 `big` 도 적을 것**(id·title·line·stage·w, 되돌릴 수 있으면 old+was, 아니면 why, `tab`/`mark` = 설정에 분홍 '새로'). 무대 틀 넷: press · steps · monitors · rows. 큰 변화가 없으면 창을 안 띄우고 알림함에만. 예전 방식은 30일 남겨 둘 것. `tests/test_newcard.py` 가 빠진 칸을 잡음.
+- 밤 색에서 연분홍이 벽돌색으로 보이던 것 → 자두색(`theme._plum`). PC 만 해당.
+
 ## 2027-01-02 · 26·18·13탄: 사용량 창 다시 · 다 되면 알려 줘 · 잘 자 (3묶음)
 
 - **사용량 창(26)** `claude_usage.py` + 계산만 하는 `usage_cast.py`(펫도 같이 씀). 크기 셋(`show.json` 의 `size`: line · card · full — 쓰던 사람은 card), 읽은 값 14일 모음 `history.json`, 줄마다 `fc`{rate, full, warn, reset, say}. 세션은 최근 한 시간, 주간·NovelAI 는 하루 빠르기. 풀리는 시각보다 15분 넘게 먼저 닿을 때만 ⚠. 로그인이 풀리거나 못 읽어도 줄을 안 지우고(일주일까지) 흐리게 + '3시간 전 값'. 읽는 간격 10분(빠르면 3분). 펫 말은 셋: 이 속도면 언제까지(하루 한 번) · 다 씀 · 풀림(막혔던 때만), 기록 `cfg.usage_said`. 초기화 글은 `reset_at()` 이 읽음 — 화면 말이 바뀌면 `tests/test_usage_cast.py` 에 그 글을 더하고 고칠 것.

@@ -93,7 +93,7 @@ class DiaryController:
         c = self.diary_writer()
         if not c:
             return
-        lv = self.aff_level(self.aff(c)); name = self.chars[c]["label"]
+        lv = self.aff_level(self.aff(c)); name = self.nick(c) if getattr(self, "nick", None) else self.chars[c]["label"]
         base = template_text(lv, st, name)
         self._diary_busy = True
 
@@ -122,7 +122,6 @@ class DiaryController:
         if not self.cfg.get("diary_claude", False) or not self.claude_cli():
             save(base, "template"); return
 
-        exe = self.claude_cli()
         prompt = (self.char_prompt(c, "") .split("그리고 대답을 마치기 전에")[0]
                   + f"\n\n너는 {name}(이)야. 오늘 사용자와 보낸 하루를 네 말투로 일기 3~5줄로 써 줘. 아래 기록에 있는 것만 쓰고 지어내지 마. "
                   f"호감도 단계는 '{['처음 만난 사이', '친구', '친한 친구', '단짝', '최애'][lv]}'야. 일기 글만 답해.\n기록: "
@@ -130,19 +129,25 @@ class DiaryController:
                                 "쓰다듬기": st.get("pats", 0), "물어보기": st.get("asks", 0), "게임 모드(분)": st.get("game_min", 0)}, ensure_ascii=False)
                   + f"\n참고(정해진 문장): {base}")
 
+        self.claude_say(prompt, lambda t: save(t or base, "claude" if t else "template"))
+
+    def claude_say(self, prompt, done):
+        """Claude 에게 짧은 글 부탁 (뒤에서). done(글 또는 "")"""
+        exe = self.claude_cli()
+
         def run():
             import subprocess
-            text, by = base, "template"
+            text = ""
             try:
                 r = subprocess.run([exe, "-p", prompt, "--output-format", "json"], capture_output=True, timeout=120,
                                    cwd=MCP_HOME, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 j = json.loads(r.stdout.decode("utf-8", "replace") or "{}")
                 out = (j.get("result") or "").strip()
                 if out and not j.get("is_error"):
-                    text, by = out[:800], "claude"
+                    text = out[:800]
             except Exception as e:
                 self.ask_log(f"diary claude error: {e}")
-            self.uiq.put(lambda: save(text, by))
+            self.uiq.put(lambda: done(text))
         threading.Thread(target=run, daemon=True).start()
 
     def diary_list(self):

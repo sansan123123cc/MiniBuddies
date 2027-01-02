@@ -272,7 +272,7 @@ class GroupController:
 
     def hs_found(self, b):
         b.hiding = False
-        self.add_aff(b, 2)
+        self.aff_gain(b, "play")
         b.say(random.choice(HIDE_LINES["found"]), 90, force=True)
         b.t = 0                                           # peek 이 끝나면서 폴짝 튀어나옴
         if not any(getattr(x, "hiding", False) for x in self.buddies):

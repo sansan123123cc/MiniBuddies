@@ -142,6 +142,8 @@ class OutfitController:
         data["persona"] = persona_of(f"{base}@{of}", data["dir"])
         self.chars[base] = data
         self.outfit[base] = of
+        if getattr(self, "outfit_note", None) and hasattr(self, "buddies"):
+            self.outfit_note(base, of)
         for b in getattr(self, "buddies", []):             # LD 의상은 그림이 커서 크기도 같이 바뀜
             if b.char == base:
                 size = int(getattr(self, "size", b.S) * b.scale * char_scale(self.cfg, base) * art_scale(self, base))
@@ -184,15 +186,3 @@ class OutfitController:
             lock.append(base)
         self.cfg["outfit_lock"] = lock
         self.save_cfg()
-
-    def auto_outfit(self):
-        if not self.outfits or not self.cfg.get("outfit_auto", True):
-            return
-        self.outfit_t += 1
-        if self.outfit_t < random.randint(12, 25):          # 12~25분마다 한 번쯤
-            return
-        self.outfit_t = 0
-        locked = set(self.cfg.get("outfit_lock", []))              # 우클릭 → '이 모습 고정' 한 캐릭터는 안 바꿈
-        for base, ofs in self.outfits.items():
-            if len(ofs) > 1 and base not in locked and any(b.char == base and b.surface for b in self.buddies):
-                self.set_outfit(base, random.choice([o for o in ofs if o != self.outfit.get(base)]))

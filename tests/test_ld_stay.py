@@ -54,7 +54,7 @@ if __name__ == "__main__":
 
 class OutfitLockTest(unittest.TestCase):
     def test_locked_character_keeps_outfit(self):
-        from minibuddies.controllers.outfits import OutfitController
+        from minibuddies.controllers.wardrobe import WardrobeController
         calls = []
         class Fake:
             pass
@@ -62,5 +62,6 @@ class OutfitLockTest(unittest.TestCase):
         f.cfg = {"outfit_auto": True, "outfit_lock": ["a"]}; f.outfit_t = 999
         f.buddies = [type("B", (), {"char": "a", "surface": 1})(), type("B", (), {"char": "b", "surface": 1})()]
         f.set_outfit = lambda base, of: calls.append(base)
-        OutfitController.auto_outfit(f)
+        f.outfit_freq = lambda c: WardrobeController.outfit_freq(f, c)
+        WardrobeController.auto_outfit(f); f._ward_next = {k: 0 for k in f._ward_next}; WardrobeController.auto_outfit(f)
         self.assertEqual(calls, ["b"])

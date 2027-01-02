@@ -13,7 +13,7 @@ import threading
 import time
 
 from PyQt5.QtCore import QRectF, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PyQt5.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 from PyQt5.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit,
     QPushButton, QVBoxLayout, QWidget,
@@ -454,7 +454,17 @@ class FriendW(DeskWidget):
         self.pic.mousePressEvent = lambda e: self.call() if e.button() == Qt.LeftButton and self.item.get("lock") else None
         self.next()
 
+    def show_img(self):
+        img = self.item.get("opts", {}).get("img")
+        pm = QPixmap(img) if img and os.path.exists(img) else None
+        if pm is None or pm.isNull():
+            return False
+        self.cur = None; self.name.hide(); self.pic.setPixmap(pm.scaled(max(40, self.width() - 24), max(40, self.height() - 24), Qt.KeepAspectRatio, Qt.SmoothTransformation)); self.pic.setToolTip("")
+        return True
+
     def next(self):
+        if self.show_img():
+            return
         team = [c for c in (self.app.team or []) if c in self.app.chars] or list(self.app.chars)[:1]
         if not team:
             return
@@ -470,6 +480,8 @@ class FriendW(DeskWidget):
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
+        if self.item.get("opts", {}).get("img"):
+            self.show_img()
         if self.cur:
             pm = big_pic(self.app, self.cur)
             if not pm.isNull():

@@ -49,6 +49,7 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
         alv = self.aff_level(self.aff(char))
         rel = ["아직 처음 만난 사이라 살짝 낯가림", "친구 사이", "친한 친구 사이라 편하게", "단짝이라 아주 다정하게", "나를 제일 좋아하는 최애 사이라 애정 듬뿍"][alv]
         return (f"너는 내 바탕화면에 사는 데스크톱 펫 {who}야." + (f" 지금 모습은 '{of}'." if of else "")
+                + (f" 나는 너를 '{self.nick(char)}'(이)라는 별명으로 불러." if self.nick(char) != lab else "")
                 + f" 나와의 사이: {AFF_NAME[alv]}({rel})."
                 + (f" 캐릭터 설명: {bio}" if bio else "")
                 + (" 평소 말버릇: " + " / ".join(lines) if lines else "") + " "
@@ -228,7 +229,7 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
                         hs.append([lab, q[:300], out[:400]]); del hs[:-6]
                         self.save_cfg()
                         self.chat_log(lab, q, out)
-                        self.add_aff(b, 4)
+                        self.aff_gain(b, "ask")
                     if b not in self.buddies:
                         return
                     b.say_lock = 0
@@ -295,7 +296,7 @@ class AssistantController(BriefingController, DesktopLink, AssistantHistory, Ass
                     return
                 if out:
                     self.chat_log(lab, q, out)
-                    self.add_aff(b, 4)
+                    self.aff_gain(b, "ask")
                     hs = self.cfg.setdefault("ask_hist", {}).setdefault(room, [])   # 입력칸 '이어서' 칩용
                     hs.append([lab, q[:300], out[:400]]); del hs[:-6]
                 if b not in self.buddies:

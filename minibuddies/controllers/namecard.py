@@ -10,7 +10,7 @@
 
 from PyQt5.QtCore import QRect, QRectF, Qt, QTimer
 from PyQt5.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen
-from PyQt5.QtWidgets import QApplication, QGridLayout, QHBoxLayout, QLabel, QMenu, QProgressBar, QPushButton, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import QApplication, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget
 from minibuddies.ui import theme as th
 
 from minibuddies.catalog import AFF_LV, AFF_NAME
@@ -53,6 +53,7 @@ class NameCard(QWidget):
         for i, (k, lab) in enumerate((("ask", "물어보기"), ("pat", "쓰다듬기"), ("outfit", "옷 갈아입기"), ("out", "잠깐 외출"))):
             b = QPushButton(lab); b.clicked.connect(lambda _c, k=k: self.act(k)); g.addWidget(b, i // 2, i % 2); self.btn[k] = b
         v.addLayout(g)
+        self.looks = QHBoxLayout(); self.looks.setSpacing(5); v.addLayout(self.looks); self._looks_key = None      # 옷 그림 세 장 (14탄)
         self.tip = QLabel(); self.tip.setAlignment(Qt.AlignCenter); self.tip.setWordWrap(True); self.tip.setStyleSheet("color:#7d6573;font-size:8.5pt;"); v.addWidget(self.tip)
         self.out = 0
         self.t = QTimer(self, timeout=self.watch); self.t.setInterval(200)
@@ -60,7 +61,7 @@ class NameCard(QWidget):
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         path = QPainterPath(); path.addRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 14, 14)
-        p.fillPath(path, th.bg(QColor(255, 240, 247, 248))); p.setPen(QPen(th.line(QColor(232, 106, 155, 100)), 1)); p.drawPath(path)
+        p.fillPath(path, th.bg(QColor(255, 240, 247, 248))); ed = self.app.edge_of(self.b.char) if self.b is not None else None; p.setPen(QPen(QColor(ed), 3) if ed else QPen(th.line(QColor(232, 106, 155, 100)), 1)); p.drawPath(path)
 
     def fill(self):
         a, b = self.app, self.b
@@ -68,7 +69,7 @@ class NameCard(QWidget):
         pts = int(a.aff(c)); lv = a.aff_level(pts)
         of = a.outfit.get(c)
         ofl = a.outfit_label(c, of) if len(a.outfits.get(c, {})) > 1 and of else ""
-        self.nm.setText(f"<b style='font-size:12pt'>{a.chars[c]['label']}</b> <span style='color:#7d6573'>{ofl}</span>")
+        self.nm.setText(f"<b style='font-size:12pt'>{a.nick(c)}</b> <span style='color:#7d6573'>{ofl}</span>")
         self.aff.setText(f"<span style='color:#e86a9b;font-size:11pt'>{'♥' * (lv + 1)}{'♡' * (len(AFF_LV) - lv - 1)}</span> <b>{AFF_NAME[lv]}</b>")
         nxt = AFF_LV[lv + 1] if lv + 1 < len(AFF_LV) else None
         self.bar.setValue(int((pts - AFF_LV[lv]) / (nxt - AFF_LV[lv]) * 1000) if nxt else 1000)
@@ -76,9 +77,26 @@ class NameCard(QWidget):
         together = f"{mins // 60}시간 {mins % 60}분" if mins >= 60 else f"{mins}분"
         self.sub.setText((f"'{AFF_NAME[lv + 1]}'까지 ♥ {nxt - pts}" if nxt else "최고 단계예요") + f" · 오늘 같이 {together}")
         self.now.setText("지금 · " + STATE_TEXT.get(b.state, "같이 노는 중"))
-        self.btn["outfit"].setEnabled(len(a.outfits.get(c, {})) > 1)
+        self.fill_looks(c)
         self.btn["out"].setEnabled(bool(b.surface) and not (a.chars.get(c) or {}).get("stay"))   # LD 는 외출 없음
         self.adjustSize()
+
+    def fill_looks(self, c):
+        a = self.app; n = len(a.outfits.get(c, {})); ofs = a.outfit_recent(c) if n > 1 else []; key = (c, tuple(ofs), a.outfit.get(c))
+        self.btn["outfit"].setVisible(n > 1); self.btn["outfit"].setText("옷장 열기" + (f" ({n}벌)" if n > 3 else ""))
+        if key == self._looks_key:
+            return
+        self._looks_key = key
+        while self.looks.count():
+            w = self.looks.takeAt(0).widget(); w.hide(); w.setParent(None); w.deleteLater()
+        if not ofs:
+            return
+        from PyQt5.QtCore import QSize
+        from PyQt5.QtGui import QIcon
+        from minibuddies.ui.dialogs.settings.chargrid import outfit_thumb
+        for o in ofs:
+            b = QPushButton(); b.setIcon(QIcon(outfit_thumb(a, c, o))); b.setIconSize(QSize(th.px(58), th.px(54))); b.setCheckable(True); b.setChecked(a.outfit.get(c) == o); b.setToolTip(a.outfit_label(c, o)); b.setCursor(Qt.PointingHandCursor)
+            b.setStyleSheet("QPushButton{background:#fff8fb;border:2px solid #f3c6d8;padding:3px;} QPushButton:checked{border-color:#cf3f76;background:#fdeaf2;}"); b.clicked.connect(lambda _c=False, o=o: a.set_outfit(c, o)); self.looks.addWidget(b, 1)
 
     def show_for(self, b):
         self.b = b; self.out = 0
@@ -123,11 +141,7 @@ class NameCard(QWidget):
         elif k == "pat":
             b.vx = 0; b.set("happy", 150); a.touch(b, "pat"); self.fill()
         elif k == "outfit":
-            m = QMenu(self)
-            for of in a.outfits.get(b.char, {}):
-                ac = m.addAction(a.outfit_label(b.char, of)); ac.setCheckable(True); ac.setChecked(a.outfit.get(b.char) == of)
-                ac.triggered.connect(lambda _c, of=of: a.set_outfit(b.char, of))
-            m.exec_(QCursor.pos())
+            self.hide(); a.open_wardrobe(b.char)
         elif k == "out":
             self.hide(); a.leave(b, travel=True)
 

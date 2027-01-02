@@ -157,7 +157,7 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         etc_w = self.tab_etc()                 # AI 대화 (여기서 만든 사용량 창·MCP·자동 실행은 '연결·도구'로)
         tabs.addTab(self.tab_chars(), "친구")
         if app.outfits:
-            tabs.addTab(self._stack([("의상", self.tab_outfit())]), "의상")
+            tabs.addTab(self._stack([("옷장", self.tab_outfit())]), "의상")
         tabs.addTab(self._stack([("모니터 · 창 · 말풍선", self.tab_screen()), ("펫을 만지면", self.tab_touch())]), "화면")
         tabs.addTab(self._stack([("수다스러운 정도 · 방해 금지", self.tab_quiet()),
                                  ("혼자 노는 방식 · 같이 놀기", self.tab_play()),
@@ -233,6 +233,8 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         lay.addLayout(self.search_bar(tabs))
         self.diet_setup(tabs)                                # 목록 묶음·바꿈 수·자세히 접기 (4탄)
         self.cards_setup(tabs)                               # 요약 카드 · 쉬운 모드 (5탄)
+        from minibuddies.ui.dialogs.newcard import mark_settings
+        mark_settings(self)                                  # 분홍 '새로' (23탄)
         self.quick_tiles()                                   # '자주 쓰는 것' › 바로 가기의 지금 상태
         tabs.currentChanged.connect(lambda index: tabs.tabText(index) == "자주 쓰는 것" and self.quick_tiles())
         body = QHBoxLayout(); body.addWidget(self.cards_switch(tabs.nav)); body.addWidget(tabs, 1)
@@ -453,7 +455,7 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         for base, cb in self.outfit_box.items():
             app.set_outfit(base, cb.currentData())
         if getattr(self, "oauto", None) is not None:
-            cfg["outfit_auto"] = self.oauto.isChecked()
+            cfg["outfit_auto"] = self.oauto.isChecked(); self.ward.apply()
         if getattr(self, "doro_mo", None) is not None and self.doro_mo.isChecked() != bool(cfg.get("doro_motion", False)):
             cfg["doro_motion"] = self.doro_mo.isChecked()
             if app.outfit.get("dorothy") == "doro":          # 지금 도로롱이면 바로 바꿔 입기

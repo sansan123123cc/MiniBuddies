@@ -40,7 +40,9 @@ class WidgetController:
                 pass
 
     def widget_open(self, item):
-        old = self.widget_wins.pop(item["id"], None) if hasattr(self, "widget_wins") else None
+        if not hasattr(self, "widget_wins"):                       # 켠 지 얼마 안 돼 아직 준비 전 → widgets_boot 가 띄움
+            return None
+        old = self.widget_wins.pop(item["id"], None)
         if old is not None:
             old.close(); old.deleteLater()
         try:

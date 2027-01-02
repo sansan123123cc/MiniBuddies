@@ -126,8 +126,6 @@ class PetInput:
             self.vx = max(-25, min(25, d.x() / n))
             self.vy = max(-25, min(25, d.y() / n))
             self.air_kind = "thrown" if abs(self.vx) + abs(self.vy) > 7 else "fall"
-            if self.air_kind == "thrown":
-                self.app.add_aff(self, -1)
             self.set("air")
         else:   # 톡! → 폴짝 + 만세
             self.hop(11)
