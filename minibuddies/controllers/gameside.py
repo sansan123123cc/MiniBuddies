@@ -115,6 +115,9 @@ class GameSideController:
                     w.hide() if name in ("name_card", "quick_panel") else w.close()
             except RuntimeError:
                 pass
+        dk = getattr(self, "er_dock", None)                          # 맡긴 일 카드 (일은 계속함)
+        if dk is not None and dk.isVisible():
+            dk.hide()
         st = getattr(self, "toast_stack", None)
         if st is not None:
             for t in list(st.items) if mons is None else []:

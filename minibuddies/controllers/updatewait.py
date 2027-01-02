@@ -69,7 +69,7 @@ class UpdateWaitController:
         if any(getattr(self, "_ask_busy", {}).values()) or getattr(self, "_brief_busy", False) or getattr(self, "market_busy", False) \
                 or getattr(self, "usage_installing", False):
             return "하던 일"
-        if getattr(self, "mail_out", None) or getattr(self, "jobs", None) or getattr(self, "night", None) or getattr(self, "attend_run", None) or getattr(self, "deco", None):      # 다시 켜면 잊어버리는 것들
+        if getattr(self, "mail_out", None) or getattr(self, "_er_runs", None) or getattr(self, "jobs", None) or getattr(self, "night", None) or getattr(self, "attend_run", None) or getattr(self, "deco", None):      # 다시 켜면 잊어버리는 것들
             return "지켜보던 일"
         if getattr(self, "music_on", None):
             return "노래"

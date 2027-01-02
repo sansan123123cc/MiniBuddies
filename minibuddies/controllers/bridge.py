@@ -21,6 +21,7 @@ from minibuddies.catalog import (
     doro_only,
     usagi_only,
 )
+from minibuddies.controllers.errands import ErrandController
 from minibuddies.runtime import BASE, MCP_HOME
 
 
@@ -174,6 +175,8 @@ class CommandBridge:
         op = d.get("op", "status")
         who = d.get("who") or d.get("character")
         lab = lambda c: self.chars[c]["label"]
+        if d.get("_door") is ErrandController.DOOR:       # 맡긴 일: 열쇠를 본 전용 문으로 들어온 것만 (이 표식은 JSON 으로 만들 수 없음)
+            return self.errand_cmd(d)
         if op == "ping":
             return {"ok": True, "app": self.app_name()}
         if op == "hello":                                # Claude 쪽 연결 서버가 켜질 때 인사

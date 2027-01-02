@@ -16,6 +16,7 @@ from PyQt5.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QPlainTex
 
 from minibuddies.controllers.askbox import QSS
 from minibuddies.controllers.palette import Items, cho, match
+from minibuddies.errand.prompt import jobish
 from minibuddies.ui import theme as th
 
 ASK = re.compile(r"[?？]\s*$|왜\b|왜 |어떻게|어떡|뭐야|뭔데|뭐가|무슨|누구|얼마|언제|어디|알려\s*줘|설명|추천|정리해|번역|요약|써\s*줘|(?:까|나요|니|냐|는지)[?？]?\s*$")
@@ -139,6 +140,14 @@ class OneBox(Items, QWidget):
             w = a.limit_when(); r.update(sub=f"지금은 한도를 다 썼어요{' · ' + w + '에 풀려요' if w else ''}", faded=True)
         return r
 
+    def job_row(self, q):
+        """끝까지 맡기기 (28탄). 맡길 만한 말이면 맨 위, 아니면 물어보기 밑에"""
+        a = self.app
+        if len(q) < 6 or not a.errand_ready():
+            return []
+        b = a._er_who(self.b); n = a.nick(b.char) if b is not None else ""
+        return [{"ic": "🧳", "name": f"{n}에게 맡기기" if n else "맡기기", "sub": "여러 걸음을 알아서 하고, 정할 때만 물어봐요", "kind": "job", "run": lambda: a.errand_new(q, self.b)}]
+
     def act_row(self, x):
         return {"ic": x["ic"], "name": x["name"], "sub": x["sub"], "kind": "act", "run": lambda: self.app.quick_run(x, self.b if self.b is not None else self.app.brief_pet()), "rec": ["말", self.q() or x["name"]]}
 
@@ -171,20 +180,22 @@ class OneBox(Items, QWidget):
             return self.empty()
         ask = self.ask_row(q)
         if len(q) > LONG or "\n" in q:
-            return "", [ask]
+            return "", [ask] + self.job_row(q)
         try:
             acts = a.quick_match(q, self.b)
         except Exception as e:
             a.ask_log(f"quick do: {type(e).__name__} {e}"); acts = []
-        sure = [self.act_row(x) for x in acts if x["sure"]][:2]; maybe = [self.act_row(x) for x in acts if not x["sure"]][:1]; fits, its = self.match_rows(q); names = {r["name"] for r in sure + maybe}; its = [r for r in its if r["name"] not in names]; n = self.room
+        sure = [self.act_row(x) for x in acts if x["sure"]][:2]; maybe = [self.act_row(x) for x in acts if not x["sure"]][:1]; fits, its = self.match_rows(q); names = {r["name"] for r in sure + maybe}; its = [r for r in its if r["name"] not in names]; n = self.room; job = self.job_row(q); first = bool(job) and jobish(q)
         if sure:
             rows = sure + its[:n - 2] + [ask]
+        elif first:
+            rows = job + [ask] + maybe + its[:n - 2]
         elif is_question(q):
-            rows = [ask] + maybe + its[:n - 2]
+            rows = [ask] + maybe + job + its[:n - 2]
         elif fits and fits[0] <= 2:
             rows = its[:n - 1] + maybe + [ask]
         else:
-            rows = [ask] + maybe + its[:n - 2]
+            rows = [ask] + maybe + job + its[:n - 2]
         return "", rows
 
     def empty(self):

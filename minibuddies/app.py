@@ -25,6 +25,7 @@ from minibuddies.catalog import (
 from minibuddies.controllers.activity import ActivityController
 from minibuddies.controllers.attend import AttendController
 from minibuddies.controllers.mail import MailController
+from minibuddies.controllers.errands import ErrandController
 from minibuddies.controllers.boots import BootsController
 from minibuddies.controllers.assistant import AssistantController
 from minibuddies.controllers.bridge import CommandBridge
@@ -82,6 +83,7 @@ apply_char_alias()
 class App(
     AppMenus,
     MailController,
+    ErrandController,
     AssistantController,
     CommandBridge,
     DistributionController,
@@ -356,6 +358,7 @@ class App(
         QTimer.singleShot(8000, self.whatsnew_tick)
         self._safe(self.gest_start, "손짓")
         self._safe(self.watch_start, "지켜보기")
+        self._safe(self.errand_start, "맡긴 일")
         self._safe(self.night_start, "밤 마무리")
         self.game_auto_start()                              # 전체화면 게임·동영상이면 알아서 게임 모드
         self.friends_start()                                # 친구 기록(같이 있던 시간 등) 1분마다

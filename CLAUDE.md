@@ -9,6 +9,17 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2027-01-03 · 28탄: 일 맡기기 (1단계 + 웨일·내 연결은 시험 중)
+
+- 기획안 https://claude.ai/artifact/LKSXYybS2mzcfYDHryMU9G. 사용자 말: "내가 쓸 용도, 최대한 해보자".
+- 계산·실행 `minibuddies/errand/`(gate·store·prompt·run, Qt 안 씀), 다리 `errand_mcp.py`(Claude Code 가 일감마다 켬), 앱 `controllers/errands.py`, 화면 `ui/errandcard.py`(JobView·Dock)·`ui/dialogs/errandpage.py`(꼬마 집)·`settings/errand_tab.py`. `watch.py` 의 `self.jobs` 와 헷갈리지 말 것(여기는 `self.errands`).
+- Claude Code 를 `stream-json` + `--permission-prompt-tool mcp__errand__gate` 로 켬. **모든 도구가 `gate.judge()` 한 곳을 지나감**: `--setting-sources=`(사용자가 '늘 허락' 해 둔 것이 새지 않게)와 `--tools`(기본 도구는 검색·쪽 열기·준 파일 읽기만)를 빼지 말 것. WebFetch 를 `--allowedTools` 에 넣으면 판단을 건너뜀.
+- 판단: 내 컴퓨터·공유기 주소 막음 · 준 파일만 읽음 · 메일을 본 일감은 인터넷 끝 · 내 파일/연결을 본 일감은 나가는 주소를 물어봄 · 결제/지우기/비밀번호 칸은 늘 사람(`hand`) · 예약·보내기·이름 모르는 단추·엔터는 매번 물음. AI 의 말(`action_summary`)은 보여 주기만 하고, 단추 이름은 화면에서 읽은 것(`ctx.refs`)으로 봄.
+- 사람 대답은 4분 기다리고(`HOLD`) 안 오면 턴을 끝냈다가 `--resume` 으로 이어 감 → 펫을 껐다 켜도 됨. 허락은 화면 단추로만(다리로는 물어보기만, 전용 문 `_Door` + 열쇠).
+- 결과의 주소는 실제로 본 것(`j["urls"]`)만 남김. 파일은 새로 만들기만(txt·md·csv, `문서\꼬마 친구들`). 일감 30일 · 기억 `%APPDATA%\DesktopPet\errands\`.
+- 시험: 진짜 Claude Code 2.1.358 을 가짜 API 서버에 붙여 걸음·묻기·3분 30초 기다리기·멈춤·이어서·거절까지 봄(`tests/test_errand.py` 는 가짜 실행). **진짜 모델이 일을 얼마나 잘하는지, 윈도우에서 도는지, 웨일(`--chrome`)·claude.ai 연결은 아직 못 봄** → 웨일과 연결은 기본 꺼짐. ask.log 의 `errand:` 줄부터 볼 것.
+- 다음: 먼저 말 걸기(기한·값 내림), 메일 화면에서 바로 맡기기. PC 만 해당.
+
 ## 2027-01-03 · 한 칸에서 한글이 자모로 쪼개지고 창이 위아래로 튀던 것
 
 - 원인: `DoRow` 가 아직 부모가 없는 `QLabel` 에 `setVisible(True)` 를 먼저 하고 나중에 칸에 넣음 → 글자를 칠 때마다 줄 수만큼 **아주 작은 창이 떴다 사라지며 앞 창을 뺏음** → 윈도우가 한글 조합을 끊음(자모). 시험에서 예전 줄로 되돌리면 그 창이 16개 잡힘.

@@ -195,6 +195,9 @@ class QuickPanel(QWidget):
         ml = a.mail_row() if hasattr(a, "mail_row") else None
         if ml:
             rows.append((*ml, lambda: (self.close(), a.open_mail())))
+        et = a.errand_turns()
+        if et:
+            rows.append(("🧳", f"맡긴 일이 기다려요 {len(et)}", et[-1]["text"].splitlines()[0][:30], "보기", lambda: (self.close(), a.errand_open(et[-1]["id"]))))
         wr = a.watch_row() if hasattr(a, "watch_row") else None
         if wr:
             rows.append((*wr, lambda: (self.close(), a.open_watch())))

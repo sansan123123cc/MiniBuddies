@@ -135,7 +135,7 @@ class QuickDo:
         if len(self.z) < 1:
             return []
         out = []
-        for fn in (self.why, self.memory, self.restart, self.update, self.remind, self.focus, self.brief, self.mail, self.attend, self.night, self.watch, self.music, self.wall, self.game,
+        for fn in (self.why, self.memory, self.restart, self.update, self.remind, self.focus, self.brief, self.errand, self.mail, self.attend, self.night, self.watch, self.music, self.wall, self.game,
                    self.friend, self.outfit, self.size, self.quiet, self.stay, self.touch, self.light, self.settings):
             try:
                 x = fn()
@@ -289,6 +289,11 @@ class QuickDo:
         if self.has(core) and not self.has(r"숨바꼭질|끝|꺼|끄"):
             hk = self.a.hotkey_label("game")
             return self.act("hide", "🎮", "전부 숨기 (게임 모드)", (f"{hk} 를 누르면 돌아와요" if hk else "트레이 아이콘을 누르면 돌아와요"), lambda: QTimer.singleShot(300, lambda: self.a.game_mode(True)), core)
+
+    def errand(self):
+        core = r"(?:맡긴|시킨)(?:일|거|것)(?:들)?(?:보여|보기|열어|어떻게됐어|어디까지했어|다했어|목록)?|일감(?:보여|보기|목록|열어)?"
+        if re.fullmatch(f"{FILL}*(?:{core}){TAIL}*[?]?", self.z):
+            return self.act("errand", "🧳", "맡긴 일 보기", "하는 중인 것과 끝난 것", self.a.open_errands, ask_ok=True)
 
     def mail(self):
         r = self.a.mail_reply_find(self.t)

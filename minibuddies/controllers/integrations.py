@@ -77,6 +77,7 @@ class ExternalAppsController:
         a_conv = m.addAction("다른 형식으로 바꿔 줘…")
         a_dir = m.addAction("폴더 정리해 줘 (종류별로 나누기)") if folder else None
         a_free = m.addAction("직접 부탁하기…")
+        a_job = m.addAction("이걸 보고 할 일 맡기기…") if self.errand_ready() else None
         if not cl or busy:                       # Claude Code 가 없거나 앞의 일을 하는 중이면 정리 메뉴는 잠금
             for x in (a_sum, a_note, a_conv, a_dir, a_free):
                 if x is not None:
@@ -89,6 +90,11 @@ class ExternalAppsController:
             return
         if act is not None and act is a_tag:
             self.open_app("nametag", (img_dirs or sorted({os.path.dirname(x) for x in imgs}))[:1], b)
+            return
+        if act is not None and act is a_job:
+            dlg = QInputDialog(); self._drop_dlg_flags(dlg); dlg.setWindowTitle("무슨 일을 맡길까요?"); dlg.setLabelText(f"{names[:50]} 을(를) 보고 할 일"); dlg.resize(*th.size(460, 120))
+            if dlg.exec_() and dlg.textValue().strip():
+                self.errand_new(dlg.textValue(), b, dirs=paths)
             return
         if act is None or act not in (a_sum, a_note, a_conv, a_dir, a_free):
             b.say("응, 알겠어~", 60)

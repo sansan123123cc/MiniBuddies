@@ -69,7 +69,7 @@ def hint_for(line):
     return ""
 
 
-HABITS = ("sits", "sit_last", "games", "brief_more", "brief_less", "mail")       # 생활 기록(언제 앉는지·무슨 게임·메일 주소)은 진단 묶음에 안 넣음
+HABITS = ("sits", "sit_last", "games", "brief_more", "brief_less", "mail", "errand_rep")       # 생활 기록(언제 앉는지·무슨 게임·메일 주소)은 진단 묶음에 안 넣음
 
 
 def redact(obj):
