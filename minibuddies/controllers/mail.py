@@ -1,9 +1,10 @@
-"""편지함 (기획안 27탄 1단계): 여러 메일 계정을 15분마다 읽기만 · 챙길 것만 말해 줌 · 말로 물으면 대답.
+"""편지함 (기획안 27탄): 여러 메일 계정을 15분마다 보기 · 챙길 것만 말해 줌 · 말로 물으면 대답 · 답장.
 
 - 설정 cfg.mail {accts [{id, kind, name, color, addr}], ai 0 안 보냄·1 제목과 앞 두 줄·2 본문까지, tell, claude}. 비밀번호는 여기 없음(mail/secret.py)
 - 계정이 없으면 아무 일도 안 함. 게임 중엔 안 봄
 - 메일 글을 AI 에게 줄 땐 꼭 ask_bare (도구 없는 실행)로. 물어보기(ask_hidden)·브리핑처럼 인터넷이나 파일을 쓰는 실행에는 절대 안 넘김
-- 2단계(치우기·읽음)·3단계(초안)는 아직 없음. 보내기·영영 지우기·링크 누르기·첨부 열기·전달은 만들지 않음
+- 보내기는 mail_send 하나뿐이고 사람이 화면의 [보내기]를 눌렀을 때만 부름. 말·AI·MCP 에서는 초안까지만. 5초 안에 그만둘 수 있음
+- 치우기·읽음(2단계)은 아직 없음. 영영 지우기·링크 누르기·첨부 열기·전달은 만들지 않음
 """
 
 import copy
@@ -16,7 +17,7 @@ import time
 from PyQt5.QtCore import QTimer
 
 from minibuddies.controllers.gameside import tone
-from minibuddies.mail import brain, imap, letter, secret
+from minibuddies.mail import brain, imap, letter, post, secret
 from minibuddies.mail.store import Store
 
 EVERY, RETRY = 900, 300
@@ -26,6 +27,8 @@ WEB = {"naver": "https://mail.naver.com/", "gmail": "https://mail.google.com/mai
 ERR = {"pw": "비밀번호가 안 맞아요", "off": "IMAP이 꺼져 있어요", "block": "관리자가 막아 둔 계정이에요", "net": "인터넷이 안 돼요", "busy": "메일 회사가 잠깐 막았어요", "key": "비밀번호를 다시 넣어야 해요"}
 ASKS = re.compile(r"(?:메일|편지함).{0,12}(?:왔|온|뭐|뭔|확인|봐|보자|보여|있|읽|챙길|정리|알려|열어|열자|요약|찾|답장|중요)|(?:왔|온|새|안읽은|중요한|챙길)(?:거)?(?:메일|편지함)|^(?:메일|편지함|메일함|이메일)$")
 NOT = re.compile(r"써|쓰|보내|작성|주소|서식|양식|영어|방법|는법|추천|계정만|지워|삭제|전달|비밀번호|왜|번역|마케팅|제목만?들|머지")
+REPLY = re.compile(r"^(?:(?P<who>.{1,20}?)\s*(?:한테|에게|께)\s*)?(?P<say>.*?)\s*(?:라고|고)?\s*(?:메일\s*)?답장\s*(?:을|좀)?\s*(?:써|해|쓰|보내|하자|초안)")
+SEND_ERR = {"pw": "비밀번호가 안 맞아서 못 보냈어요", "to": "받는 주소가 잘못됐대요. 안 보내졌어요", "no": "메일 회사가 안 받아 줬어요. 안 보내졌어요", "net": "인터넷이 안 돼서 못 보냈어요", "maybe": "보내는 도중에 끊겼어요. 보낸메일함에 있는지 먼저 봐 주세요", "gone": "그 메일을 못 찾았어요"}
 PARCEL = re.compile(r"(?:택배|배송).{0,6}(?:언제|어디|왔|와|도착|오나|오니|뭐)")
 PAID = re.compile(r"(?:정기결제|구독료?|이번달결제|이번달영수증|지난달결제).{0,8}(?:얼마|뭐|몇|보여|알려)")
 
@@ -49,7 +52,8 @@ def due_text(till, today=None):
 
 
 class MailController:
-    mail_make = None                    # 시험에서 가짜 서버로 바꿔 끼우는 곳
+    mail_make = mail_smtp = None                    # 시험에서 가짜 서버로 바꿔 끼우는 곳
+    mail_undo_s, mail_keep_s = 5, 4                 # 보내기를 그만둘 수 있는 시간 · 보낸메일함을 보기 전에 기다리는 시간
 
     def mail_cfg(self):
         c = self.cfg.setdefault("mail", {})
@@ -263,6 +267,77 @@ class MailController:
                     self._mail_say(b, (tone(c, f"메일 {len(ms)}통 찾았어.", f"메일 {len(ms)}통 찾았어요.") + "\n" + "\n".join(f"· {line(m)}" for m in ms[:3]))[:300], ms)
             self.uiq.put(put)
         threading.Thread(target=run, daemon=True).start()
+
+    # ── 답장 ──
+    def mail_reply_find(self, q):
+        """'미나한테 화요일에 본다고 답장해 줘' → (그 메일, 전할 말). 메일 이야기가 아니면 None"""
+        x = REPLY.search(q.strip()) if self.mail_accts() else None
+        if not x or re.search(r"카톡|문자|댓글|디엠|DM|방법|추천|어떻게", q, re.I):
+            return None
+        who, say = (x.group("who") or "").strip(), x.group("say").strip(" ,."); ms = [m for m in self.mails.items(done=True) if m["k"] != "ad" and not m.get("code") and not letter.NOREPLY.search(m["adr"])]
+        if who:
+            z = re.sub(r"\s+|님$|씨$", "", who).lower(); hit = [m for m in ms if z in re.sub(r"\s+", "", m["name"]).lower() or z in re.sub(r"\s+", "", m["subj"]).lower()]
+        else:
+            hit = [m for m in ms if m["k"] == "do" and not m.get("done")] if re.search("메일", q) else []
+        say = re.sub(r"^(?:메일|메일에|이메일)\s*", "", say); return (hit[0], say) if hit else None
+
+    def mail_reply_open(self, m, say=""):
+        self.open_mail([m["id"]]); self.mail_win.reply(say)
+
+    def mail_draft(self, m, text, say, done):
+        """초안 부탁 (도구 없는 AI). done(글, 오류)"""
+        me = (self.mail_acct(m["at"][0][0]) or {}).get("me", ""); p = brain.reply_prompt(m, text, say, datetime.datetime.now(), me)
+
+        def run():
+            out, err = self.ask_bare(p)
+
+            def put():
+                if err:
+                    self.limit_note(err)
+                done(brain.reply_read(out, say), err)
+            self.uiq.put(put)
+        threading.Thread(target=run, daemon=True).start()
+
+    def mail_send(self, m, acct, head, text, old):
+        """[보내기]를 누름 → 5초 기다렸다가 한 번 보냄. 쓴 글은 보내질 때까지 남아 있음"""
+        out = self.__dict__.setdefault("mail_out", {})
+        if m["id"] in out or not text.strip():
+            return
+        t = QTimer(); t.setSingleShot(True); job = {"st": "wait", "till": time.time() + self.mail_undo_s, "t": t}; out[m["id"]] = job; self.mails.drafts[m["id"]] = text; self.mails.save(); a = dict(acct); head = {**head, "ts": m["ts"]}
+
+        def go():
+            job["st"] = "go"; self.mail_changed(); make, smtp, hold = self.mail_make, self.mail_smtp, self.mail_keep_s
+
+            def run():
+                err, msg, pw = None, None, secret.get(a["id"])
+                try:
+                    msg = post.letter(a, a.get("me", ""), head, m["subj"], text, old, datetime.datetime.now()); post.send(a, pw, msg, smtp)
+                except post.SendError as e:
+                    err = e.kind
+                except Exception as e:                                       # 글을 만들다 난 오류: 안 보내짐
+                    err = "no"; self.ask_log(f"mail: send {type(e).__name__}")
+                self.uiq.put(lambda: self._mail_sent(m, a, err))
+                if not err and a["kind"] != "gmail":                          # 지메일은 늘 보낸편지함에 넣어 줌
+                    post.keep(a, pw, msg, make, hold)
+            threading.Thread(target=run, daemon=True).start()
+        t.timeout.connect(go); t.start(int(self.mail_undo_s * 1000)); self.mail_changed()
+
+    def mail_unsend(self, m):
+        job = getattr(self, "mail_out", {}).get(m["id"])
+        if job and job["st"] == "wait":
+            job["t"].stop(); del self.mail_out[m["id"]]; self.mail_changed()
+
+    def _mail_sent(self, m, a, err):
+        self.mail_out.pop(m["id"], None); x = self.mails.m.get(m["id"], m); self.ask_log(f"mail: 답장 {err or '보냄'} {a['kind']}"); b = self.brief_pet()
+        if not err:
+            x["ans"] = x["done"] = True; x["sent"] = time.time(); self.mails.drafts.pop(m["id"], None); self.mails.known.add(m["adr"])
+        else:
+            x["sent_err"] = err
+        self.mails.save(); self.mail_changed()
+        if b is not None:
+            self.force_say(b, tone(b.char, "답장 보냈어!", "답장 보냈어요!") if not err else f"답장을 못 보냈어요. {SEND_ERR[err]}", None if err else 5, log="mail" if err else None)
+            if err:
+                self.say_buttons(b, [("쓴 글 보기", lambda: self.mail_reply_open(x)), ("닫기", lambda: None)])
 
     # ── 계정 ──
     def mail_try(self, kind, addr, pw, done, again=None):

@@ -86,6 +86,25 @@ class MailAppTest(unittest.TestCase):
         self.until(lambda: any(w.body.values())); m = w.cur; self.assertIn("화요일까지", w.body[m["id"]][0]); a.mail_done(m); self.assertEqual(w.lst.count(), 0); w.pile("ad"); x = w.cur; a.mail_move(x, "read"); self.assertEqual(a.mails.rules, {"ad@s.example": "read"}); self.assertEqual(w.pb["ad"].n.text(), "0")
         w.off = {a.mail_accts()[0]["id"]}; w.pile("money"); self.assertEqual(w.lst.count(), 1); a.home_win.resize(380, 680); wait(50); w.to_list(); self.assertTrue(w.left.isVisible() and not w.paper.isVisible()); w.open(w.items()[0]); self.assertTrue(w.paper.isVisible() and not w.left.isVisible()); w.only([m["id"]]); self.assertEqual(w.lst.count(), 1); wait(100); a.home_win.close()
 
+    def page(self, **box):
+        from fakeimap import Post
+        a = self.app; self.p = Post(); a.mail_smtp = self.p.make; a.mail_undo_s, a.mail_keep_s = .4, 0; self.addCleanup(lambda: self.p.stop()); self.f["imap.naver.com"].boxes["Sent Messages"] = ("\\Sent", []); self.join(); a.open_mail(); a.home_win.resize(1000, 760); w = a.mail_win; self.until(lambda: any(w.body.values())); return w
+
+    def test_reply(self):
+        a = self.app; w = self.page(); m = w.cur; w.reply(); r = w.rep; self.assertTrue(r.isVisible()); self.assertIn("mina@h.example", r.to.text()); r.send(); self.assertTrue(r.msg.isVisible()); self.assertFalse(getattr(a, "mail_out", None))             # 빈 답장은 안 감
+        r.me.setText("지보"); r.t.setPlainText("네, 볼게요"); r.send(); self.assertTrue(w.out.isVisible() and "보내요" in w.out_l.text()); self.assertEqual(self.p.got, []); self.assertTrue(a.upd_blocker()); w.unsend(); wait(500); a.pump_cmds(); self.assertEqual(self.p.got, [])         # 5초 안에 그만두면 안 감
+        self.assertEqual((r.isVisible(), r.t.toPlainText()), (True, "네, 볼게요")); r.send(); self.until(lambda: self.said); self.assertIn("보냈", self.said[-1][0]); self.assertEqual(len(self.p.got), 1); self.assertEqual(self.p.got[0][0], ["mina@h.example"]); self.assertTrue(m["sent"] and m["done"]); self.assertNotIn(m["id"], a.mails.drafts); self.assertEqual(a.mail_accts()[0]["me"], "지보")
+        self.until(lambda: self.f["imap.naver.com"].added); wait(600); self.assertEqual(len(self.p.got), 1); self.assertFalse(w.out.isVisible()); wait(50); a.home_win.close()
+
+    def test_reply_fails_and_keeps_text(self):
+        a = self.app; w = self.page(); m = w.cur; self.p.how = "no"; w.reply(); w.rep.t.setPlainText("긴 글"); w.rep.send(); self.until(lambda: self.said); self.assertIn("못 보냈", self.said[-1][0]); self.assertEqual(a.mails.drafts[m["id"]], "긴 글"); self.assertFalse(m.get("sent")); self.btn[-1]["쓴 글 보기"](); w = a.mail_win; self.until(lambda: w.rep.isVisible()); self.assertEqual(w.rep.t.toPlainText(), "긴 글"); self.assertTrue(w.rep.msg.isVisible()); wait(50); a.home_win.close()
+
+    def test_says_reply_only_makes_a_draft(self):
+        a = self.app; w = self.page(); b = a.buddies[0]; a.ask_bare = lambda p, **k: (self.sent.append(p), ('{"text":"네, 화요일 오후에 볼게요. [시간]"}', ""))[1]; x = next(x for x in a.quick_match("미나한테 화요일에 본다고 답장해 줘", b) if x["sure"]); self.assertEqual(x["id"], "mail_reply"); x["run"](); w = a.mail_win; self.until(lambda: "오후에" in w.rep.t.toPlainText()); self.assertIn("화요일에 본다", self.sent[-1]); self.assertTrue(w.rep.msg.isVisible()); wait(600); a.pump_cmds(); self.assertEqual(self.p.got, [])
+        for q in ("답장 잘 쓰는 방법 알려 줘", "카톡 답장 해 줘", "여자친구한테 답장 뭐라고 해"):
+            self.assertIsNone(a.mail_reply_find(q), q)
+        wait(50); a.home_win.close()
+
     def test_add_window_closes(self):
         from PyQt5.QtCore import Qt
         from PyQt5.QtTest import QTest

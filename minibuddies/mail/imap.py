@@ -162,7 +162,7 @@ def look(acct, pw, state, watch=None, now=None, make=None):
 
 
 def whole(acct, pw, folder, uid, make=None, most=3_000_000):
-    """본문: 볼 때만 가져오고 안 남김 → (글, 링크들, 첨부들)"""
+    """본문: 볼 때만 가져오고 안 남김 → (글, 링크들, 첨부들, 답장할 때 쓸 머리)"""
     import email
     import email.policy
     with Box(acct, pw, make) as b:
@@ -171,4 +171,4 @@ def whole(acct, pw, folder, uid, make=None, most=3_000_000):
         d = b.heads([uid], f"BODY.PEEK[]<0.{most}>")
         if not d:
             raise MailError("gone")
-        return letter.body_of(email.message_from_bytes(d[0][1], policy=email.policy.compat32))
+        msg = email.message_from_bytes(d[0][1], policy=email.policy.compat32); return (*letter.body_of(msg), letter.head_of(msg))

@@ -7,16 +7,16 @@ import time
 from minibuddies.mail import secret
 
 DAYS = 30
-SAVE = ("id", "mid", "name", "adr", "subj", "ts", "k", "code", "till", "man", "bulk", "att", "one", "at", "done", "ans", "told")
+SAVE = ("id", "mid", "name", "adr", "subj", "ts", "k", "code", "till", "man", "bulk", "att", "one", "at", "done", "ans", "told", "sent")
 
 
 class Store:
     def __init__(self):
-        self.m, self.state, self.known, self.seen_at, self.err, self.rules = {}, {}, set(), {}, {}, {}
+        self.m, self.state, self.known, self.seen_at, self.err, self.rules, self.drafts = {}, {}, set(), {}, {}, {}, {}
         try:
             with open(self.path(), encoding="utf-8") as f:
                 d = json.load(f)
-            self.m = {x["id"]: x for x in d.get("m", []) if isinstance(x, dict) and x.get("id") and x.get("at")}; self.state = d.get("state") or {}; self.known = set(d.get("known") or []); self.seen_at = d.get("seen_at") or {}; self.err = d.get("err") or {}; self.rules = d.get("rules") or {}
+            self.m = {x["id"]: x for x in d.get("m", []) if isinstance(x, dict) and x.get("id") and x.get("at")}; self.state = d.get("state") or {}; self.known = set(d.get("known") or []); self.seen_at = d.get("seen_at") or {}; self.err = d.get("err") or {}; self.rules = d.get("rules") or {}; self.drafts = d.get("drafts") or {}
         except FileNotFoundError:
             pass
         except Exception:
@@ -33,7 +33,7 @@ class Store:
         old = (now or time.time()) - DAYS * 86400; self.m = {k: x for k, x in self.m.items() if x["ts"] > old}
         os.makedirs(secret.folder(), exist_ok=True); tmp = self.path() + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"m": [{k: x[k] for k in SAVE if x.get(k) not in (None, False, "")} for x in self.m.values()], "state": self.state, "known": sorted(self.known)[:3000], "seen_at": self.seen_at, "err": self.err, "rules": self.rules}, f, ensure_ascii=False)
+            json.dump({"m": [{k: x[k] for k in SAVE if x.get(k) not in (None, False, "")} for x in self.m.values()], "state": self.state, "known": sorted(self.known)[:3000], "seen_at": self.seen_at, "err": self.err, "rules": self.rules, "drafts": {k: t for k, t in self.drafts.items() if k in self.m and t.strip()}}, f, ensure_ascii=False)
         os.replace(tmp, self.path())
 
     def add(self, ms):

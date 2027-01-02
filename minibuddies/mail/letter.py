@@ -24,6 +24,7 @@ MONEY = re.compile(r"결제|주문|영수증|배송|출고|발송|택배|운송�
 DUE = re.compile(r"갱신|만료|납부|미납|연체|(?:결제|출금|청구)\s*(?:예정|실패|안\s*됐|되지\s*않)|마감|기한|까지|답장\s*부탁|회신\s*(?:부탁|바랍)|확인\s*(?:부탁|바랍|필요|이\s*필요)|승인\s*요청|제출|휴면|정지|해지\s*예정|"
                  r"새로운\s*(?:기기|환경)|로그인\s*(?:알림|시도)|expir|overdue|past due|action (?:required|needed)|(?:payment|charge) (?:failed|declined)|failed payment|deadline|due (?:on|by|date)|renew|new sign[- ]?in|security alert|please (?:confirm|review|reply)", re.I)
 ROBOT = re.compile(r"no[-_.]?reply|do[-_.]?not[-_.]?reply|donot|^(?:news|newsletter|notice|notification|notifications|notify|alert|alerts|mailer|info|support|help|service|admin|webmaster|postmaster|mailer-daemon|billing|receipt|receipts|order|orders|marketing|event|promo|hello|team|contact|cs|customer|account|accounts|security|update|updates|noti|system|auto)[-_.\d]*$", re.I)
+NOREPLY = re.compile(r"no[-_.]?reply|do[-_.]?not[-_.]?reply|donot|mailer-daemon|postmaster", re.I)               # 답장을 안 받는 주소
 STRONG = re.compile(r"갱신|만료|납부|미납|연체|(?:결제|출금|청구)\s*(?:예정|실패|안\s*됐|되지\s*않)|휴면|정지|해지\s*예정|expir|overdue|past due|(?:payment|charge) (?:failed|declined)|failed payment|renew|new sign[- ]?in|security alert", re.I)     # 단체 메일이어도 챙길 것
 DATE_KO = re.compile(r"(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일[^.\n]{0,14}?(?:까지|만료|마감|종료|이전|전까지|납부|결제\s*예정)")
 DATE_NUM = re.compile(r"(20\d{2})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})[^\n]{0,14}?(?:까지|만료|마감|종료|납부|결제\s*예정)")
@@ -237,6 +238,17 @@ def odd(m, text, links):
     if SCARE.search(m["subj"] + "\n" + text) and WANT.search(text):
         out.append(f"급하게 만들고 로그인이나 번호를 달라고 해요. 보낸 곳은 {m['adr'].split('@')[-1]}이에요. 누르지 말고 그 회사 앱에서 직접 보세요")
     return out
+
+
+def who(s):
+    """'이름 <주소>' 한 사람 → (이름, 주소)"""
+    s = re.sub(r"\s+", " ", str(s or "")).strip(); z = re.match(r"(.*?)<([^<>@\s]+@[^<>\s]+)>\s*$", s); n, a = (z.group(1).strip(' "\''), z.group(2)) if z else parseaddr(s); return dec(n), a.strip()
+
+
+def head_of(msg):
+    """답장에 쓸 것: to 답장이 갈 주소 · name · mid · refs · mine 이 메일을 받은 내 주소들"""
+    h = {k.lower(): str(v) for k, v in reversed(list(msg.raw_items()))}; name, frm = who(h.get("from")); rn, rto = who(re.split(r",(?![^<]*>)", h.get("reply-to", ""))[0]); ids = lambda k: " ".join(re.findall(r"<[^<>\s]+>", h.get(k, "")))
+    return {"to": rto if "@" in rto else frm, "name": (rn or name) if "@" in rto else name, "from": frm, "mid": ids("message-id").split(" ")[0], "refs": ids("references") or ids("in-reply-to"), "mine": sorted({a.lower() for _n, a in getaddresses([h.get("to", ""), h.get("cc", "")]) if "@" in a})}
 
 
 def to_addrs(msgs):

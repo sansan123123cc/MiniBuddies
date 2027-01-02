@@ -8,7 +8,7 @@ import threading
 class Fake:
     def __init__(self, boxes, pw="apppassword", refuse=None):
         """boxes = {이름: (표시, [(uid, 바이트, 온 때, 표시들)])}"""
-        self.boxes, self.pw, self.refuse, self.bad, self.log = boxes, pw, refuse, [], []; fake = self
+        self.boxes, self.pw, self.refuse, self.bad, self.log, self.added = boxes, pw, refuse, [], [], []; fake = self
 
         class H(socketserver.StreamRequestHandler):
             def handle(self):
@@ -29,6 +29,10 @@ class Fake:
                         w(f"{tag} OK done")
                     elif up.startswith("EXAMINE"):
                         cur = rest.split(" ", 1)[1].strip('"'); ms = fake.boxes[cur][1]; w(f"* {len(ms)} EXISTS"); w("* OK [UIDVALIDITY 7] ok"); w(f"{tag} OK [READ-ONLY] done")
+                    elif up.startswith("UID SEARCH") and " HEADER MESSAGE-ID " in up:
+                        k = rest.split()[-1].strip('"').encode(); w("* SEARCH " + " ".join(str(x[0]) for x in fake.boxes[cur][1] if k in x[1])); w(f"{tag} OK done")
+                    elif up.startswith("APPEND"):
+                        n = int(re.search(r"\{(\d+)\}$", rest).group(1)); w("+ go"); b = self.rfile.read(n); self.rfile.readline(); box = re.match(r'APPEND "([^"]+)"', rest).group(1); fake.boxes[box][1].append((900 + len(fake.boxes[box][1]), b, "02-Jan-2027 09:00:00 +0900", ["\\Seen"])); fake.added.append((box, b)); w(f"{tag} OK done")
                     elif up.startswith("UID SEARCH"):
                         m = re.search(r"UID (\d+):\*", up[10:]); u = [x[0] for x in fake.boxes[cur][1]]
                         if m:
@@ -50,6 +54,46 @@ class Fake:
                         fake.bad.append(rest); w(f"{tag} NO")
         self.s = socketserver.ThreadingTCPServer(("127.0.0.1", 0), H); self.s.daemon_threads = True; threading.Thread(target=self.s.serve_forever, daemon=True).start()
         self.make = lambda host: imaplib.IMAP4("127.0.0.1", self.s.server_address[1])
+
+    def stop(self):
+        self.s.shutdown(); self.s.server_close()
+
+
+class Post:
+    """시험용 보내기 서버. how: ok · pw · to(받는 주소 거절) · no(글 거절) · cut(글을 받다가 끊음)"""
+    def __init__(self, how="ok"):
+        self.how, self.got = how, []; fake = self
+
+        class H(socketserver.StreamRequestHandler):
+            def handle(self):
+                w = lambda s: self.wfile.write(s.encode() + b"\r\n"); w("220 fake"); to = []
+                while True:
+                    ln = self.rfile.readline().decode("utf-8", "replace").strip()
+                    if not ln:
+                        return
+                    up = ln.upper()
+                    if up.startswith("EHLO"):
+                        w("250-fake"); w("250-8BITMIME"); w("250 AUTH PLAIN")
+                    elif up.startswith("AUTH"):
+                        w("535 no" if fake.how == "pw" else "235 ok")
+                    elif up.startswith("RCPT"):
+                        to.append(re.search(r"<(.*?)>", ln).group(1)); w("550 no such" if fake.how == "to" else "250 ok")
+                    elif up == "DATA":
+                        w("354 go"); b = b""
+                        while not b.endswith(b"\r\n.\r\n"):
+                            b += self.rfile.readline()
+                        if fake.how == "cut":
+                            return
+                        if fake.how == "no":
+                            w("554 spam"); continue
+                        fake.got.append((to, b[:-3])); to = []; w("250 ok")
+                    elif up == "QUIT":
+                        w("221 bye"); return
+                    else:
+                        w("250 ok")
+        import smtplib
+        self.s = socketserver.ThreadingTCPServer(("127.0.0.1", 0), H); self.s.daemon_threads = True; threading.Thread(target=self.s.serve_forever, daemon=True).start()
+        self.make = lambda host: smtplib.SMTP("127.0.0.1", self.s.server_address[1], timeout=5)
 
     def stop(self):
         self.s.shutdown(); self.s.server_close()

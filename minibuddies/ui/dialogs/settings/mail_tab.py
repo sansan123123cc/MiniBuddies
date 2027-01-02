@@ -15,7 +15,7 @@ AI = ((0, "안 보내기", "갈래만 나누고 제목을 그대로 보여 줘�
 class MailTab:
     def tab_mail(self):
         a = self.app; w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(8)
-        v.addWidget(small("네이버와 지메일을 몇 개든 붙여요. 15분마다 새 메일을 보고 챙길 것만 알려 줘요. 펫은 읽기만 하고, 보내거나 지우지 않아요."))
+        v.addWidget(small("네이버와 지메일을 몇 개든 붙여요. 15분마다 새 메일을 보고 챙길 것만 알려 줘요. 답장은 직접 [보내기]를 눌러야만 가고, 메일을 지우지는 않아요."))
         self.ml_box = QVBoxLayout(); self.ml_box.setSpacing(6); v.addLayout(self.ml_box); r = FlowLayout(7)
         for k, n in (("naver", "+ 네이버 붙이기"), ("gmail", "+ 지메일 붙이기")):
             b = QPushButton(n); b.setAutoDefault(False); b.clicked.connect(lambda _c=False, k=k: a.mail_add(k)); r.addWidget(b)

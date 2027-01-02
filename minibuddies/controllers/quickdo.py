@@ -291,6 +291,9 @@ class QuickDo:
             return self.act("hide", "🎮", "전부 숨기 (게임 모드)", (f"{hk} 를 누르면 돌아와요" if hk else "트레이 아이콘을 누르면 돌아와요"), lambda: QTimer.singleShot(300, lambda: self.a.game_mode(True)), core)
 
     def mail(self):
+        r = self.a.mail_reply_find(self.t)
+        if r:
+            return self.act("mail_reply", "✉️", f"{r[0]['name'][:14]} 메일에 답장 쓰기", "초안만 써 둬요. 보내기는 직접 눌러요", lambda: self.a.mail_reply_open(*r), limit=60, ask_ok=True)
         if self.a.mail_match(self.z):
             on = bool(self.a.mail_accts())
             return self.act("mail", "✉️", "메일에서 찾아보기" if on else "편지함에 메일 붙이기", "편지함의 메일만 보고 대답해요" if on else "네이버와 지메일을 한곳에서 봐요", lambda: self.a.mail_ask(self.b, self.t), limit=28, ask_ok=True)

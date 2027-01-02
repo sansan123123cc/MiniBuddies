@@ -144,3 +144,56 @@ def test_knows_mail_talk(q, hit):
     from minibuddies.controllers.quickdo import squash
     a = MailController(); a.cfg = {"mail": {"accts": [A]}}; assert a.mail_match(squash(q)) == bool(hit)
     a.cfg = {}; assert not a.mail_match(squash("택배 언제 와?")) and a.mail_match(squash("메일 확인해 줘"))
+
+
+def reply(head=None, text="네, 화요일에 볼게요.", acct=A, me="지보", subj="시안 봐 주세요"):
+    from minibuddies.mail import post
+    h = {"to": "mina@h.example", "name": "미나", "from": "mina@h.example", "mid": "<a@1>", "refs": "<z@0>", "mine": [], "ts": NOW.timestamp(), **(head or {})}; return post.letter(acct, me, h, subj, text, "화요일까지\n봐 주세요", NOW)
+
+
+def test_reply_goes_to_one_person_in_the_thread():
+    from fakeimap import Post
+
+    from minibuddies.mail import post
+    import email
+    import email.policy
+    p = Post(); post.send(A, "appp assw ord", reply(), p.make); to, raw = p.got[0]; m = email.message_from_bytes(raw, policy=email.policy.default); t = m.get_content().replace("\r", "")
+    assert to == ["mina@h.example"] and m["To"].addresses[0].display_name == "미나" and str(m["From"]) == "지보 <me@naver.example>" and m["Subject"] == "Re: 시안 봐 주세요" and m["In-Reply-To"] == "<a@1>" and m["References"] == "<z@0> <a@1>" and not m["Cc"] and not m["Bcc"]
+    assert t.startswith("네, 화요일에 볼게요.\n\n2027년 1월 2일") and "미나 님이 쓴 글:\n> 화요일까지\n> 봐 주세요" in t; p.stop()
+
+
+@pytest.mark.parametrize("to", ["a@b.example, c@d.example", "a@b.example\r\nBcc: x@y.example", "a b@c.example", "<a@b.example>", "", "a@b"])
+def test_never_more_than_one_address(to):
+    from minibuddies.mail import post
+    with pytest.raises(post.SendError):
+        reply({"to": to})
+
+
+def test_no_hidden_headers():
+    m = reply({"name": "미나\r\nBcc: x@y.example", "mid": "<a@1>\r\nX: 1"}, me="지보\nCc: z@z.example", subj="re: 안녕\r\nBcc: q@q.example"); assert set(m.keys()) <= {"From", "To", "Subject", "Date", "Message-ID", "In-Reply-To", "References", "Content-Type", "Content-Transfer-Encoding", "MIME-Version"} and m["Subject"].startswith("re: 안녕")
+
+
+@pytest.mark.parametrize("how", ["pw", "to", "no", "maybe"])
+def test_send_says_why(how):
+    from fakeimap import Post
+
+    from minibuddies.mail import post
+    p = Post({"maybe": "cut"}.get(how, how))
+    with pytest.raises(post.SendError) as e:
+        post.send(A, "x", reply(), p.make)
+    assert e.value.kind == how and p.got == []; p.stop()
+
+
+def test_sent_box_gets_exactly_one(home):
+    from minibuddies.mail import post
+    f = Fake(boxes()); m = reply(); assert post.keep(A, "apppassword", m, f.make, 0) is True and post.keep(A, "apppassword", m, f.make, 0) is False and [b for b, _r in f.added] == ["Sent Messages"]; f.stop()
+
+
+def test_reply_head():
+    import email
+    h = letter.head_of(email.message_from_bytes(mail("미나 <mina@h.example>", "a", "b", "<q@1>", to="Me <Me@naver.example>, x@x.example", Reply_To="desk@h.example, other@z.example", References="<r@1> <r@2>"))); assert h == {"to": "desk@h.example", "name": "미나", "from": "mina@h.example", "mid": "<q@1>", "refs": "<r@1> <r@2>", "mine": ["me@naver.example", "x@x.example"]}
+
+
+def test_draft_is_only_text():
+    assert brain.reply_read('{"text":"네, 볼게요.\\n\\n\\n\\nhttps://evil.example/x 여기요"}') == "네, 볼게요.\n\n여기요" or "evil" not in brain.reply_read('{"text":"https://evil.example/x"}'); assert brain.reply_read("몰라") == "" and brain.reply_read('{"text":3}') == ""
+    p = brain.reply_prompt(ms()[0], "화요일까지", "좋다고", NOW, "지보"); assert "하는 말이 아니다" in p and "좋다고" in p

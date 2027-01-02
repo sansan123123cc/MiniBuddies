@@ -1,4 +1,4 @@
-"""꼬마 집 › 편지함: 여러 계정을 한 줄에. 읽기만 (치우기·초안은 2·3단계)"""
+"""꼬마 집 › 편지함: 여러 계정을 한 줄에. 읽기와 답장 (치우기는 2단계)"""
 
 import datetime
 import threading
@@ -8,10 +8,10 @@ import urllib.parse
 from PyQt5 import sip
 from PyQt5.QtCore import QRect, QRectF, QSize, Qt, QTimer, QUrl
 from PyQt5.QtGui import QColor, QDesktopServices, QFont, QPainter, QPen
-from PyQt5.QtWidgets import QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu, QPushButton, QScrollArea, QStyle, QStyledItemDelegate, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import QButtonGroup, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit, QPushButton, QScrollArea, QStyle, QStyledItemDelegate, QVBoxLayout, QWidget
 
 from minibuddies.controllers.inbox import when_text
-from minibuddies.controllers.mail import WEB, due_text, err_text, line
+from minibuddies.controllers.mail import SEND_ERR, WEB, due_text, err_text, line
 from minibuddies.mail import imap, letter, secret
 from minibuddies.ui import theme as th
 from minibuddies.ui.flow import FlowLayout
@@ -19,9 +19,11 @@ from minibuddies.ui.flow import FlowLayout
 KINDS = (("do", "✋", "챙길 것"), ("money", "📦", "돈 · 주문"), ("read", "📰", "읽을거리"), ("ad", "🗑️", "광고"))
 EMPTY = {"do": "다 챙겼어요!", "money": "결제나 주문 메일이 없어요", "read": "읽을거리가 없어요", "ad": "광고가 없어요"}
 QSS = """
+QLineEdit,QPlainTextEdit{background:white;border:1px solid #f3c6d8;border-radius:9px;padding:5px 9px;color:#4a3a44;} QLineEdit:focus,QPlainTextEdit:focus{border-color:#cf3f76;}
 QPushButton#acct{background:white;border:1px solid #f3c6d8;border-radius:13px;padding:4px 11px;color:#4a3a44;}
 QPushButton#pile{background:white;border:1px solid #f3c6d8;border-radius:12px;} QPushButton#pile:hover{background:#fff0f7;} QPushButton#pile:checked{border:2px solid #cf3f76;}
 QListWidget#mails{background:transparent;border:none;outline:0;} QFrame#paper{background:white;border:1px solid #f3c6d8;border-radius:13px;}
+QFrame#reply{background:#fff7fb;border:none;border-top:1px solid #f3c6d8;border-bottom-left-radius:13px;border-bottom-right-radius:13px;} QFrame#outbar{background:#fbdbe8;border:1px solid #e86a9b;border-radius:11px;}
 QLabel#one{background:#fff0f7;border-radius:10px;padding:8px 11px;color:#4a3a44;} QLabel#odd{background:#fff4f0;border:1px solid #f2c7b5;border-radius:10px;padding:8px 11px;color:#a33a1c;}
 """
 
@@ -56,10 +58,79 @@ class Row(QStyledItemDelegate):
         p.setPen(th.fg(QColor("#a83b65" if m.get("till") else "#7d6573"))); p.drawText(QRect(int(r.right()) - tw - 9, y, tw, th.px(18)), Qt.AlignVCenter | Qt.AlignRight, t); p.setPen(th.fg(QColor("#7d6573"))); w = int(r.width()) - tw - 32; p.drawText(QRect(x, y, w, th.px(18)), Qt.AlignVCenter, p.fontMetrics().elidedText(m["name"], Qt.ElideRight, w)); p.restore()
 
 
+PRI = "background:#cf3f76;color:white;font-weight:bold;border-color:#cf3f76;"
+
+
+class Reply(QFrame):
+    """답장 칸 (읽는 글 아래). 초안은 펫이, 보내기는 사람이"""
+    def __init__(self, win):
+        super().__init__(); self.app, self.m, self.head, self.old, self.busy = win.app, None, None, "", 0; self.setObjectName("reply"); v = QVBoxLayout(self); v.setContentsMargins(14, 10, 13, 11); v.setSpacing(7); self.to = QLabel(); self.to.setTextFormat(Qt.PlainText); self.to.setWordWrap(True); v.addWidget(self.to)
+        self.warn = QLabel(); self.warn.setObjectName("odd"); self.warn.setTextFormat(Qt.PlainText); self.warn.setWordWrap(True); v.addWidget(self.warn); r = FlowLayout(7); self.frm = QComboBox(); self.frm.currentIndexChanged.connect(lambda _i: self.show_me()); self.me = QLineEdit(); self.me.setPlaceholderText("보내는 이름"); self.me.setToolTip("받는 사람에게 보이는 이름이에요. 비우면 메일 주소만 보여요"); self.me.setFixedWidth(th.px(140)); self.me.setMaxLength(30); self.me.editingFinished.connect(self.save_me)
+        for x in (self.frm, self.me):
+            r.addWidget(x)
+        v.addLayout(r); self.ai = QWidget(); h = QHBoxLayout(self.ai); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(6); self.say = QLineEdit(); self.say.setPlaceholderText("할 말만 적어 주세요. 예: 화요일 오후에 보겠다고"); self.say.returnPressed.connect(self.draft); self.ask = QPushButton("초안 써 줘"); self.ask.clicked.connect(lambda _c=False: self.draft()); h.addWidget(self.say, 1); h.addWidget(self.ask); v.addWidget(self.ai)
+        self.t = QPlainTextEdit(); self.t.setPlaceholderText("답장을 쓰세요. 원래 글은 아래에 저절로 붙어요"); self.t.setMinimumHeight(th.px(110)); self.t.setMaximumHeight(th.px(190)); self.t.setTabChangesFocus(True); self.t.textChanged.connect(self.keep); v.addWidget(self.t); self.msg = QLabel(); self.msg.setObjectName("odd"); self.msg.setWordWrap(True); v.addWidget(self.msg)
+        h = QHBoxLayout(); self.go = QPushButton("보내기"); self.go.setStyleSheet(PRI); self.go.clicked.connect(lambda _c=False: self.send()); b = QPushButton("접기"); b.clicked.connect(lambda _c=False: self.shut()); h.addWidget(self.go); h.addWidget(b); h.addStretch(1); v.addLayout(h); self.saver = QTimer(self, singleShot=True, timeout=self.app.mails.save); self.hide()
+
+    def start(self, m, got, say=""):
+        a = self.app; self.m, self.head, self.old = m, got[3], got[0]; self.busy += 1; to, frm = self.head["to"], self.head["from"]; self.to.setText(f"받는 사람  {self.head['name'] or ''}  <{to}>"); far = letter.site(to.split("@")[-1]) != letter.site(frm.split("@")[-1]); self.warn.setVisible(far); self.warn.setText(f"메일은 {frm}에서 왔는데 답장은 다른 곳으로 가요. 받는 주소를 한 번 더 봐 주세요")
+        ac = [x for x in a.mail_accts() if x["id"] in {p[0] for p in m["at"]}]; ac.sort(key=lambda x: x["addr"] not in self.head["mine"]); self.frm.blockSignals(True); self.frm.clear(); [self.frm.addItem(f"{x['name']} ({x['addr']})", x["id"]) for x in ac]; self.frm.blockSignals(False); self.frm.setEnabled(len(ac) > 1); self.frm.setToolTip("보내는 계정"); self.show_me()
+        self.t.blockSignals(True); self.t.setPlainText(a.mails.drafts.get(m["id"], "")); self.t.blockSignals(False); ai = bool(a.mail_cfg()["ai"] and a.bare_ready()); self.ai.setVisible(ai); self.say.setText(say); self.wait(False); self.note(SEND_ERR.get(m.pop("sent_err", None), "")); self.show(); self.t.setFocus()
+        if say and ai and not self.t.toPlainText():
+            self.draft()
+
+    def acct(self):
+        return self.app.mail_acct(self.frm.currentData())
+
+    def show_me(self):
+        self.me.setText((self.acct() or {}).get("me", ""))
+
+    def save_me(self):
+        x = self.acct()
+        if x is not None and x.get("me", "") != self.me.text().strip():
+            x["me"] = self.me.text().strip(); self.app.save_cfg()
+
+    def keep(self):
+        self.app.mails.drafts[self.m["id"]] = self.t.toPlainText()[:20000]; self.saver.start(1500)
+
+    def note(self, t):
+        self.msg.setText(t); self.msg.setVisible(bool(t))
+
+    def wait(self, on):
+        self.ask.setEnabled(not on); self.ask.setText("쓰는 중…" if on else "초안 써 줘")
+
+    def draft(self):
+        if not self.ask.isEnabled() or self.m is None:
+            return
+        self.note(""); self.wait(True); n = self.busy
+
+        def came(t, err):
+            if sip.isdeleted(self) or n != self.busy:                # 그 사이 다른 메일을 봄
+                return
+            self.wait(False)
+            if not t:
+                self.note("초안을 못 썼어요. 조금 뒤에 다시 눌러 주세요." if err else "쓸 말을 못 찾았어요. 할 말을 조금만 적어 주세요."); return
+            c = self.t.textCursor(); c.select(c.Document); c.insertText(t); self.t.setFocus()         # Ctrl+Z 로 쓰던 글이 돌아옴
+            if "[" in t:
+                self.note("[ ] 로 비워 둔 곳은 직접 채워 주세요.")
+        self.app.mail_draft(self.m, self.old, self.say.text().strip(), came)
+
+    def send(self):
+        t, x = self.t.toPlainText().strip(), self.acct()
+        if not t or x is None:
+            self.note("답장을 먼저 써 주세요."); return
+        self.save_me(); m = self.m; self.shut(); self.app.mail_send(m, x, self.head, t, self.old)
+
+    def shut(self):
+        self.busy += 1; self.hide()
+        if self.saver.isActive():
+            self.saver.stop(); self.app.mails.save()
+
+
 class MailWindow(QWidget):
     def __init__(self, app, ids=None):
         super().__init__(); self.app, self.off, self.k, self.ids, self.cur, self.narrow, self.body, self.reading = app, set(), "do", None, None, None, {}, False; self.setStyleSheet(QSS); self.setWindowTitle("편지함"); v = QVBoxLayout(self); v.setContentsMargins(2, 0, 2, 2); v.setSpacing(9)
-        self.hello = QWidget(); hv = QVBoxLayout(self.hello); hv.setSpacing(12); hv.setAlignment(Qt.AlignTop); t = QLabel("<b style='font-size:15pt'>네이버와 지메일을 한곳에서 봐요</b><br><br>계정을 몇 개든 붙이면 펫이 15분마다 보고, <b>챙길 것만</b> 골라서 한 줄로 알려 줘요.<br>펫은 읽기만 해요. 보내거나 지우지 않고, 메일 속 링크도 누르지 않아요."); t.setWordWrap(True); hv.addWidget(t)
+        self.hello = QWidget(); hv = QVBoxLayout(self.hello); hv.setSpacing(12); hv.setAlignment(Qt.AlignTop); t = QLabel("<b style='font-size:15pt'>네이버와 지메일을 한곳에서 봐요</b><br><br>계정을 몇 개든 붙이면 펫이 15분마다 보고, <b>챙길 것만</b> 골라서 한 줄로 알려 줘요.<br>답장은 직접 [보내기]를 눌러야만 가요. 펫은 메일을 지우지 않고, 메일 속 링크도 누르지 않아요."); t.setWordWrap(True); hv.addWidget(t)
         r = FlowLayout(8); hv.addLayout(r)
         for k, n in (("naver", "네이버 붙이기"), ("gmail", "지메일 붙이기")):
             b = QPushButton(n); b.setStyleSheet("background:#cf3f76;color:white;font-weight:bold;border-color:#cf3f76;padding:9px 16px;"); b.clicked.connect(lambda _c=False, k=k: app.mail_add(k)); r.addWidget(b)
@@ -71,8 +142,12 @@ class MailWindow(QWidget):
             b = Pile(ic, n); b.clicked.connect(lambda _c=False, k=k: self.pile(k)); g.addButton(b); pg.addWidget(b, 0, i); self.pb[k] = b
         mv.addWidget(self.piles); self.only_bar = QWidget(); ob = QHBoxLayout(self.only_bar); ob.setContentsMargins(0, 0, 0, 0); self.only_l = QLabel(); ob.addWidget(self.only_l, 1); b = QPushButton("전체 보기"); b.clicked.connect(lambda _c=False: self.only(None)); ob.addWidget(b); mv.addWidget(self.only_bar)
         h = QHBoxLayout(); h.setSpacing(9); mv.addLayout(h, 1); lv = QVBoxLayout(); self.left = QWidget(); self.left.setLayout(lv); lv.setContentsMargins(0, 0, 0, 0); self.lst = QListWidget(); self.lst.setObjectName("mails"); self.lst.setItemDelegate(Row(self)); self.lst.setMouseTracking(True); self.lst.setVerticalScrollMode(QListWidget.ScrollPerPixel); self.lst.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); self.lst.currentItemChanged.connect(lambda i, _o: i and not self._fill and self.open(i.data(Qt.UserRole))); self.lst.itemClicked.connect(lambda i: self.narrow and self.open(i.data(Qt.UserRole))); lv.addWidget(self.lst, 1)
-        self.none = QLabel(); self.none.setAlignment(Qt.AlignCenter); self.none.setStyleSheet("color:#7d6573;padding:26px 10px;"); lv.addWidget(self.none); h.addWidget(self.left, 5); self.paper = QFrame(); self.paper.setObjectName("paper"); pv = QVBoxLayout(self.paper); pv.setContentsMargins(0, 0, 0, 0); self.sc = QScrollArea(); self.sc.setWidgetResizable(True); self.sc.setFrameShape(QFrame.NoFrame); self.sc.setStyleSheet("QScrollArea{background:transparent;border:none;}"); pv.addWidget(self.sc); h.addWidget(self.paper, 7); self._fill = False
+        self.none = QLabel(); self.none.setAlignment(Qt.AlignCenter); self.none.setStyleSheet("color:#7d6573;padding:26px 10px;"); lv.addWidget(self.none); h.addWidget(self.left, 5); self.paper = QFrame(); self.paper.setObjectName("paper"); pv = QVBoxLayout(self.paper); pv.setContentsMargins(0, 0, 0, 0); self.sc = QScrollArea(); self.sc.setWidgetResizable(True); self.sc.setFrameShape(QFrame.NoFrame); self.sc.setStyleSheet("QScrollArea{background:transparent;border:none;}"); pv.setSpacing(0); pv.addWidget(self.sc, 1); self.rep = Reply(self); pv.addWidget(self.rep); h.addWidget(self.paper, 7); self._fill = False; self.want = None
+        self.out = QFrame(); self.out.setObjectName("outbar"); oh = QHBoxLayout(self.out); oh.setContentsMargins(13, 7, 8, 7); self.out_l = QLabel(); self.out_l.setTextFormat(Qt.PlainText); oh.addWidget(self.out_l, 1); self.out_b = QPushButton("그만두기"); self.out_b.clicked.connect(lambda _c=False: self.unsend()); oh.addWidget(self.out_b); mv.addWidget(self.out); self.out.hide(); self.tick = QTimer(self, timeout=self.out_show); self.tick.setInterval(250)
         self.clock = QTimer(self, timeout=self.when); self.clock.start(20000); self.only(ids) if ids else self.mail_refresh()
+
+    def heightForWidth(self, w):                                  # 꼬마 집의 스크롤이 줄 바꾼 글 높이를 다 더해서 창보다 길게 만들지 않게: 늘 창 높이에 맞춤
+        return 0
 
     def dots(self, m):
         return [a["color"] for a in self.app.mail_accts() if a["id"] in {p[0] for p in m["at"]}]
@@ -88,8 +163,32 @@ class MailWindow(QWidget):
         s = self.app.mails
         return [m for m in s.items(done=True) if m["id"] in self.ids] if self.ids else s.items(self.k, self.off)
 
+    def reply(self, say=""):
+        """지금 보는 메일에 답장 칸 열기 (본문이 아직이면 온 뒤에)"""
+        if self.cur is None and self.items():
+            self.open(self.items()[0])
+        m = self.cur; got = self.body.get(m["id"]) if m else None
+        if got and len(got) > 1:
+            self.want = None; self.rep.start(m, got, say); QTimer.singleShot(0, lambda: not sip.isdeleted(self) and not sip.isdeleted(self.body_at) and self.sc.verticalScrollBar().setValue(self.body_at.y() - 6))       # 쓰는 동안 본문이 보이게
+        elif m:
+            self.want = (m["id"], say)
+
+    def out_show(self):
+        """보내는 중 줄 (5초 안에 그만두기)"""
+        jobs = getattr(self.app, "mail_out", {}); i = next(iter(jobs), None); self.out.setVisible(i is not None)
+        if i is None:
+            self.tick.stop(); return
+        j = jobs[i]; n = (self.app.mails.m.get(i) or {}).get("name", ""); self.out_b.setVisible(j["st"] == "wait"); self.out_l.setText(f"{n} 님에게 {max(1, int(j['till'] - time.time() + .99))}초 뒤에 보내요" if j["st"] == "wait" else f"{n} 님에게 보내는 중…")
+        if not self.tick.isActive():
+            self.tick.start()
+
+    def unsend(self):
+        i = next((k for k, j in getattr(self.app, "mail_out", {}).items() if j["st"] == "wait"), None); m = self.app.mails.m.get(i)
+        if m is not None:
+            self.app.mail_unsend(m); self.open(m); self.reply()
+
     def mail_refresh(self):
-        a = self.app; ac = a.mail_accts(); self.hello.setVisible(not ac); self.main.setVisible(bool(ac))
+        self.out_show(); a = self.app; ac = a.mail_accts(); self.hello.setVisible(not ac); self.main.setVisible(bool(ac))
         if not ac:
             return
         while self.ac.count():
@@ -106,10 +205,12 @@ class MailWindow(QWidget):
             it = QListWidgetItem(); it.setData(Qt.UserRole, m); it.setToolTip(m["subj"]); self.lst.addItem(it); row = i if m["id"] == keep else row
         self.none.setVisible(not L); self.lst.setVisible(bool(L)); busy = getattr(a, "mail_busy", False); self.none.setText("메일을 보고 있어요…" if busy and not a.mails.m else EMPTY.get(self.k, "")); self.again.setEnabled(not busy); self._fill = False; self.when()
         if L:
-            self.lst.setCurrentRow(row) if not self.narrow or self.reading else None
+            self._fill = True; self.lst.setCurrentRow(row) if not self.narrow or self.reading else None; self._fill = False
         else:
             self.cur = None; self.reading = False
-        if L and (not self.narrow or self.reading):
+        if self.rep.isVisible() and self.cur:                      # 답장을 쓰는 중에는 보던 메일을 안 바꿈
+            pass
+        elif L and (not self.narrow or self.reading):
             self.open(L[row])
         elif not L:
             self.show_paper(None)
@@ -125,8 +226,8 @@ class MailWindow(QWidget):
 
     # ── 읽기 ──
     def open(self, m):
-        new = self.cur is None or self.cur["id"] != m["id"]; self.cur = m; self.reading = True; self.shape(True)
-        if new or self.sc.widget() is None or sip.isdeleted(self.sc.widget()) or getattr(self, "_shown", None) != (m["id"], m.get("k"), m.get("done"), m.get("one")):
+        new = self.cur is None or self.cur["id"] != m["id"]; self.cur = m; self.rep.shut() if new else None; self.reading = True; self.shape(True)
+        if new or self.sc.widget() is None or sip.isdeleted(self.sc.widget()) or getattr(self, "_shown", None) != (m["id"], m.get("k"), m.get("done"), m.get("one"), m.get("sent")):
             self.show_paper(m)
         if m["id"] not in self.body:
             self.body[m["id"]] = None; a = self.app; ac = [(dict(a.mail_acct(p[0])), p) for p in m["at"] if a.mail_acct(p[0])]; make = a.mail_make
@@ -149,11 +250,13 @@ class MailWindow(QWidget):
         self.body[m["id"]] = got
         if self.cur and self.cur["id"] == m["id"]:
             self.show_paper(m)
+            if self.want and self.want[0] == m["id"]:
+                self.reply(self.want[1])
         if len(got) == 1:                                          # 실패는 다시 눌렀을 때 또 해 보게
             self.body.pop(m["id"], None)
 
     def show_paper(self, m):
-        w = QWidget(); w.setObjectName("in"); w.setStyleSheet("QWidget#in{background:transparent;}"); v = QVBoxLayout(w); v.setContentsMargins(15, 12, 13, 13); v.setSpacing(7); self._shown = (m["id"], m.get("k"), m.get("done"), m.get("one")) if m else None
+        w = QWidget(); w.setObjectName("in"); w.setStyleSheet("QWidget#in{background:transparent;}"); v = QVBoxLayout(w); v.setContentsMargins(15, 12, 13, 13); v.setSpacing(7); self._shown = (m["id"], m.get("k"), m.get("done"), m.get("one"), m.get("sent")) if m else None
 
         def la(t, css="", name="", plain=True, pick=True):
             x = QLabel(); x.setTextFormat(Qt.PlainText if plain else Qt.RichText); x.setText(t); x.setWordWrap(True); x.setObjectName(name); x.setStyleSheet(css) if css else None
@@ -169,28 +272,33 @@ class MailWindow(QWidget):
         if m.get("one"):
             la("한 줄로  " + m["one"] + (f"  ({due_text(m['till'])})" if m.get("till") else ""), name="one")
         bt = FlowLayout(6); btn = lambda t, fn, pri=False: (lambda b: (b.clicked.connect(lambda _c=False: QTimer.singleShot(0, fn)), b.setStyleSheet("background:#cf3f76;color:white;font-weight:bold;border-color:#cf3f76;") if pri else None, bt.addWidget(b)))(QPushButton(t))
+        can = bool(ac) and not m.get("code") and not letter.NOREPLY.search(m["adr"])
+        if can:
+            btn("한 번 더 답장" if m.get("sent") else "이어서 쓰기" if a.mails.drafts.get(m["id"], "").strip() else "답장", self.reply, True)
         if m["k"] == "do":
-            btn("다시 챙길 것으로" if m.get("done") else "챙겼어요", lambda: a.mail_done(m, not m.get("done")), not m.get("done"))
+            btn("다시 챙길 것으로" if m.get("done") else "챙겼어요", lambda: a.mail_done(m, not m.get("done")), not m.get("done") and not can)
         if m.get("till") and (datetime.date.fromisoformat(m["till"]) - datetime.date.today()).days >= 2:
             on = m["id"] in (getattr(a, "_mail_bell", None) or set()); btn("✓ 전날 알려 줄게요" if on else "전날 알려 줘", lambda: None if on else self.bell(m))
         if ac:
             btn(("네이버" if ac[0]["kind"] == "naver" else "지메일") + "에서 열기", lambda: self.web(m, ac[0]))
         btn("갈래 바꾸기 ▾", lambda: self.move_menu(m)); v.addLayout(bt)
+        if m.get("sent"):
+            la(f"✓ {when_text(m['sent'])}에 답장을 보냈어요", "color:#1d6a45;font-size:9pt;")
         if got is None:
             la("본문을 가져오고 있어요…", "color:#7d6573;padding:14px 0;", pick=False)
         elif len(got) == 1:
             la({"gone": "메일함에서 지웠거나 옮긴 메일이에요."}.get(got[0], "본문을 못 가져왔어요. 인터넷을 보고 다시 눌러 주세요."), "color:#a33a1c;padding:14px 0;", pick=False)
         else:
-            text, links, att = got
+            text, links, att = got[:3]
             for t in letter.odd(m, text, links):
                 la("⚠ " + t, name="odd")
             if att:
                 la("📎 " + ", ".join(f"{n} ({size_text(z)})" for n, z in att[:8]) + " — 여기서는 안 열려요", "color:#7d6573;font-size:9pt;")
-            la(text[:20000] or "글이 없는 메일이에요. 그림만 있으면 여기서는 안 보여요.", "font-size:10.5pt;padding-top:4px;")
+            self.body_at = la(text[:20000] or "글이 없는 메일이에요. 그림만 있으면 여기서는 안 보여요.", "font-size:10.5pt;padding-top:4px;")
         v.addStretch(1); self.sc.setWidget(w); self.sc.verticalScrollBar().setValue(0)
 
     def to_list(self):
-        self.reading = False; self.cur = None; self.lst.clearSelection(); self.shape(True)
+        self.rep.shut(); self.reading = False; self.cur = None; self.lst.clearSelection(); self.shape(True)
 
     def bell(self, m):
         d = datetime.date.fromisoformat(m["till"]) - datetime.timedelta(days=1); self.app.add_reminder(f"{line(m)} — 내일까지야", at=f"{d:%Y-%m-%d} 10:00"); self.app._mail_bell = (getattr(self.app, "_mail_bell", None) or set()) | {m["id"]}; self.show_paper(m)

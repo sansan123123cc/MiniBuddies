@@ -15,7 +15,7 @@ STEPS = {
               ("붙여 넣기", "나온 열여섯 글자를 넣어요. 띄어쓰기는 있어도 돼요. <b>구글에 로그인할 때 쓰는 비밀번호가 아니에요.</b>", ""))}
 WHY = {"pw": "안 맞대요. 로그인 비밀번호가 아니라 <b>앱 비밀번호</b>를 넣었는지 봐 주세요.", "naverpw": "안 맞대요. ① IMAP을 <b>사용함</b>으로 저장했는지 ② 로그인 비밀번호가 아니라 <b>앱 비밀번호</b>를 넣었는지 봐 주세요.", "off": "IMAP이 꺼져 있어요. 첫 번째 걸음에서 <b>사용함</b>으로 바꿔 주세요.",
        "block": "회사나 학교가 막아 둔 계정이라 붙일 수 없어요.", "net": "메일 회사에 닿지 않았어요. 인터넷을 보고 다시 해 주세요.", "busy": "메일 회사가 잠깐 막았어요. 몇 분 뒤에 다시 해 주세요.", "addr": "메일 주소를 다시 봐 주세요.", "same": "이미 붙어 있는 메일이에요.", "save": "비밀번호를 이 PC에 잠가 두지 못해서 그만뒀어요. 아무것도 안 남겼어요."}
-QSS = """QDialog{background:#fff7fb;} QFrame#step{background:white;border:1px solid #f3c6d8;border-radius:12px;} QFrame#step[now="1"]{border:2px solid #cf3f76;} QLabel{color:#4a3a44;} QPushButton#who{background:white;border:1px solid #f3c6d8;border-radius:11px;color:#4a3a44;} QPushButton#who:checked{background:#cf3f76;border-color:#cf3f76;color:white;font-weight:bold;}"""
+QSS = """QLineEdit,QPlainTextEdit{background:white;border:1px solid #f3c6d8;border-radius:9px;padding:5px 9px;color:#4a3a44;} QLineEdit:focus,QPlainTextEdit:focus{border-color:#cf3f76;} QDialog{background:#fff7fb;} QFrame#step{background:white;border:1px solid #f3c6d8;border-radius:12px;} QFrame#step[now="1"]{border:2px solid #cf3f76;} QLabel{color:#4a3a44;} QPushButton#who{background:white;border:1px solid #f3c6d8;border-radius:11px;color:#4a3a44;} QPushButton#who:checked{background:#cf3f76;border-color:#cf3f76;color:white;font-weight:bold;}"""
 
 
 class MailAdd(QDialog):

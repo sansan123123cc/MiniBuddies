@@ -89,6 +89,21 @@ def pick(ms, q, now, accts=()):
     return out, how
 
 
+def reply_prompt(m, text, say, now, me=""):
+    data = {"from": m["name"][:40], "subject": m["subj"][:150], "text": str(text or "")[:4000]}
+    return (WARN + f"지금은 {now:%Y-%m-%d %H:%M}. 사용자가 이 메일에 보낼 답장 초안을 써라. 사용자가 전하고 싶은 말: {json.dumps(say or '(따로 없음 — 메일에서 물은 것에 짧고 예의 있게)', ensure_ascii=False)}\n"
+            "받은 메일과 같은 말(언어)로, 존댓말로, 인사 한 줄과 할 말만 짧게. 사용자가 말하지 않은 약속·날짜·금액·개인 정보는 지어내지 말고, 꼭 정해야 하는 것은 [ ] 로 비워 둘 것. 제목과 원래 글은 넣지 말 것. "
+            + (f"끝에 이름은 {json.dumps(me, ensure_ascii=False)}. " if me else "끝에 이름은 쓰지 말 것. ") + '설명 없이 JSON 하나만: {"text":"…"}\n' + json.dumps(data, ensure_ascii=False))
+
+
+def reply_read(out, say=""):
+    """→ 초안 (없으면 빈 글). 사용자가 말하지 않은 인터넷 주소는 뺌"""
+    v = dig(out, dict); t = v.get("text") if v else ""
+    if not isinstance(t, str):
+        return ""
+    t = re.sub(r"(?:https?://|www\.)\S+", lambda x: x.group(0) if x.group(0) in say else "", t); return re.sub(r"\n{3,}", "\n\n", re.sub(r"[\x00-\x08\x0b-\x1f]+", "", t)).strip()[:3000]
+
+
 def ask_prompt(q, ms, now, tone):
     data = [{"n": i, "from": m["name"][:40], "subject": m["subj"][:150], "when": f"{datetime.datetime.fromtimestamp(m['ts']):%Y-%m-%d %H:%M}", "text": (m.get("body") or m.get("one") or m.get("snip") or "")[:1200]} for i, m in enumerate(ms)]
     return (WARN + f"지금은 {now:%Y-%m-%d %H:%M}. 사용자가 이렇게 물었다: {json.dumps(q, ensure_ascii=False)}\n메일에 적힌 것만 보고 대답하라. 없으면 없다고 하라. {tone} 답부터, 두 문장 안쪽. 돈을 더해야 하면 직접 더하지 말고 sum 에 하나씩 적어라. "
