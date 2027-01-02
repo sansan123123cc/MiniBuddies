@@ -4,6 +4,7 @@ import math
 from PyQt5.QtCore import QPoint, QTimer, Qt
 from PyQt5.QtGui import QPainter
 from PyQt5.QtWidgets import QWidget
+from minibuddies.ui import theme as th
 from minibuddies.catalog import BUBBLE_PX, SCENE_ART_DIR, SCENE_MOTION, SHAKE, SQUADS
 from minibuddies.desktop import screen_for, target_screen
 
@@ -110,24 +111,24 @@ class Bubble(QWidget):
         from PyQt5.QtGui import QColor, QPen, QPolygon
         p = QPainter(self)
         p.setFont(self.font)
-        tw, th = self.measure(p.fontMetrics())        # 그리는 순간의 실제 글자 크기로 다시 재기
-        if tw > self.tw or th > self.th:              # 모자라면 키우고 다시 그림
+        tw, hh = self.measure(p.fontMetrics())        # 그리는 순간의 실제 글자 크기로 다시 재기
+        if tw > self.tw or hh > self.th:              # 모자라면 키우고 다시 그림
             p.end()
-            self.tw, self.th = max(tw, self.tw), max(th, self.th)
+            self.tw, self.th = max(tw, self.tw), max(hh, self.th)
             self.setFixedSize(self.tw + 24, self.th + 22)
             self.update()
             return
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
-        p.setPen(QPen(QColor(40, 30, 45), 2))
-        p.setBrush(QColor(255, 255, 255, 240))
+        p.setPen(QPen(th.edge(), 2))
+        p.setBrush(th.bg(QColor(255, 255, 255, 240)))
         p.drawRoundedRect(1, 1, w - 2, h - 9, 9, 9)
         p.drawPolygon(QPolygon([QPoint(w // 2 - 6, h - 9), QPoint(w // 2 + 6, h - 9), QPoint(w // 2, h - 1)]))
-        p.setPen(QColor(255, 255, 255)); p.drawLine(w // 2 - 5, h - 9, w // 2 + 5, h - 9)
-        p.setPen(QColor(40, 30, 45))
+        p.setPen(th.bg(QColor(255, 255, 255))); p.drawLine(w // 2 - 5, h - 9, w // 2 + 5, h - 9)
+        p.setPen(th.fg(QColor(40, 30, 45)))
         p.drawText(12, 6, w - 24, h - 16, int(Qt.AlignCenter | Qt.TextWordWrap), self.text)
         if self.sticky:                                   # 클릭해서 닫는 말풍선: 오른쪽 위 작은 ×
-            p.setPen(QPen(QColor(150, 120, 150), 1.6))
+            p.setPen(QPen(th.line(QColor(150, 120, 150)), 1.6))
             p.drawLine(w - 13, 6, w - 7, 12); p.drawLine(w - 7, 6, w - 13, 12)
 
     def mousePressEvent(self, e):

@@ -8,6 +8,7 @@ import threading
 from PyQt5.QtCore import QTimer, Qt
 from PyQt5.QtGui import QCursor
 from PyQt5.QtWidgets import QMenu, QMessageBox
+from minibuddies.ui import theme as th
 from minibuddies.catalog import APP_NAME, DROP_LINES, IMAGE_EXT, MY_APPS, VIDEO_EXT
 
 
@@ -51,7 +52,7 @@ class ExternalAppsController:
         cl = bool(self.claude_cli())
         busy = bool(getattr(self, "_ask_busy", {}).get("_drop"))
         if not cl and not (vids or imgs or img_dirs):
-            self.force_say(b, "파일 정리는 Claude Code 가 깔려 있어야 할 수 있어요… (PowerShell 에서 claude 설치·로그인)", 10)
+            self.force_say(b, "파일 정리는 Claude Code가 깔려 있어야 할 수 있어요… (PowerShell에서 claude 설치·로그인)", 10)
             return
         if busy and not (vids or imgs or img_dirs):
             self.force_say(b, "앞에 맡긴 파일 아직 하는 중이야~ 끝나면 다시 줘!", 6)
@@ -115,17 +116,17 @@ class ExternalAppsController:
                  + "\n" + plist)
         elif act is a_dir:
             need, q = "full", ("이 폴더 안의 파일들을 종류별(문서·이미지·영상·음악·압축·기타 등)로 하위 폴더를 만들어 옮겨서 정리해 줘. "
-                               "파일은 절대 지우지 말고, 같은 이름이 있으면 덮어쓰지 말고 이름 뒤에 _2 를 붙여. 하위 폴더 안 파일은 건드리지 마. "
+                               "파일은 절대 지우지 말고, 같은 이름이 있으면 덮어쓰지 말고 이름 뒤에 _2를 붙여. 하위 폴더 안 파일은 건드리지 마. "
                                "옮긴 목록은 그 폴더에 '정리기록.txt' 로 남기고(되돌릴 수 있게), 말풍선에는 몇 개를 어디로 옮겼는지만 짧게.\n"
                                + "\n".join(folder))
         else:
             dlg = QInputDialog(); self._drop_dlg_flags(dlg)
-            dlg.setWindowTitle("이 파일로 뭘 해 줄까?"); dlg.setLabelText(f"{names[:50]} 로 할 일"); dlg.resize(460, 120)
+            dlg.setWindowTitle("이 파일로 뭘 해 줄까?"); dlg.setLabelText(f"{names[:50]} 로 할 일"); dlg.resize(*th.size(460, 120))
             if not dlg.exec_() or not dlg.textValue().strip():
                 return
             need, q = "files", (dlg.textValue().strip() + "\n대상 파일: \n" + plist + "\n" + rule)
         if not self.drop_allowed(need, dirs):
-            b.say("알겠어, 안 건드릴게~ (환경설정 › AI 대화 › 작업 권한)", 120)
+            b.say("알겠어, 안 건드릴게~ (환경설정 › AI 대화 › Claude가 내 컴퓨터에서 할 수 있는 일)", 120)
             return
         b.say(random.choice(DROP_LINES["start"]), 150)
         self.ask_log(f"file drop {need}: {names}")

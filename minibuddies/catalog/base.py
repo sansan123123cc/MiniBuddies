@@ -805,23 +805,23 @@ def _marian_only():
 
 USAGI_VOICE = ["하아~?", "야하!", "울라~", "우라!", "뿌르르르르르 이야하!!!!!", "우나~ 야하야하", "후응~", "우라라라!", "츠츠, 우라우라"]
 
-AI_GUIDE = ("캐릭터에게 물어보기는 Claude 말고도 ChatGPT·Gemini 로 할 수 있어요.\n\n"
-            "★ 제일 쉬운 방법: 이 탭의 '딸깍! ChatGPT 연결' 또는 '딸깍! Gemini 연결 (무료)' 버튼만 누르세요. 아래는 직접 할 때 방법이에요.\n\n"
+AI_GUIDE = ("친구에게 물어보기는 Claude 말고도 ChatGPT·Gemini로 할 수 있어요.\n\n"
+            "★ 제일 쉬운 방법: 이 탭의 'ChatGPT 연결하기' 또는 'Gemini 연결하기 (무료)' 버튼만 누르세요. 아래는 직접 할 때 방법이에요.\n\n"
             "■ ChatGPT (ChatGPT Plus 등 구독이 있으면 추가 요금 없음)\n"
-            "1) Node.js 를 깔아요: https://nodejs.org (LTS 버전)\n"
-            "2) PowerShell 을 열고:  npm install -g @openai/codex\n"
+            "1) Node.js를 깔아요: https://nodejs.org (LTS 버전)\n"
+            "2) PowerShell을 열고:  npm install -g @openai/codex\n"
             "3) 이어서:  codex login   → 브라우저가 열리면 ChatGPT 계정으로 로그인\n"
             "4) 환경설정 › AI 대화 › '대답해 줄 AI'를 ChatGPT로 바꾸고 저장\n\n"
             "■ Gemini (구독 없이 무료)\n"
             "1) https://aistudio.google.com/apikey 에서 구글 계정으로 로그인 → 'API 키 만들기'\n"
             "2) 받은 키를 환경설정 › AI 대화 › 'Gemini API 키' 칸에 붙여 넣기\n"
-            "3) '대답해 줄 AI'를 Gemini 로 바꾸고 저장\n"
+            "3) '대답해 줄 AI'를 Gemini로 바꾸고 저장\n"
             "※ 무료 키는 하루 사용량 제한이 있고, 인터넷 검색(최신 뉴스 등)은 무료 키로는 안 될 수 있어요. 그땐 검색 없이 대답해요.\n"
             "※ 무료 키로 보낸 내용은 구글이 서비스 개선에 쓸 수 있어요. 개인 정보는 묻지 마세요.\n\n"
-            "Claude 만 되는 것: 다른 친구들에게 동작 시키기, 알림 예약, 노래 틀기, 화면 같이 보기, 파일 작업.\n\n"
+            "Claude만 되는 것: 다른 친구들에게 동작 시키기, 알림 예약, 노래 틀기, 화면 같이 보기, 파일 작업.\n\n"
             "■ Claude 스킬 (Claude 앱에서 펫 움직이기)\n"
-            "'Claude 스킬 받기'로 MiniBuddies_pet.skill 을 받아 Claude 앱 → 설정 → 기능 → 스킬에 올리고, "
-            "'딸깍! Claude 랑 연결하기'까지 해 두면 Claude 대화에서 '펫한테 알려 줘', '10분 뒤에 알려 줘' 같은 말로 캐릭터를 움직일 수 있어요.")
+            "'Claude 스킬 받기'로 MiniBuddies_pet.skill을 받아 Claude 앱 → 설정 → 기능 → 스킬에 올리고, "
+            "'Claude랑 연결하기'까지 해 두면 Claude 대화에서 '펫한테 알려 줘', '10분 뒤에 알려 줘' 같은 말로 친구를 움직일 수 있어요.")
 
 def usagi_only(text):
     """우사기: 원작 어록 소리만 남기기 (사람 말이 섞이면 우사기 소리로 바꿈 — 대답·검색 결과도)"""

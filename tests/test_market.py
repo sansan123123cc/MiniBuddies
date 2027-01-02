@@ -170,7 +170,7 @@ class MarketPanelTest(unittest.TestCase):
         self.assertEqual(settings.installed_packs.list.topLevelItem(0).text(3), "창작마당")
         self.assertIn("창작마당", panel.status.text())
         self.assertIn("green-cat", settings.picks)
-        char_tab = next(i for i in range(settings.tabs.count()) if settings.tabs.tabText(i) == "캐릭터")
+        char_tab = next(i for i in range(settings.tabs.count()) if settings.tabs.tabText(i) == "친구")
         settings.tabs.setCurrentIndex(char_tab)
         settings.refresh_chars_btn.click()
         self.assertIs(app.settings_dlg, settings)

@@ -8,6 +8,7 @@ from PyQt5.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout,
     QLabel, QListWidget, QListWidgetItem, QMenu, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
+from minibuddies.ui import theme as th
 
 CARD_W, THUMB = 118, 78
 _thumbs = {}
@@ -283,17 +284,17 @@ QFrame#card:hover{border-color:#e86a9b;}
 QFrame#card[on="true"]{background:#fff3f8;border:2px solid #e86a9b;}
 QLabel#ck{border:1px solid #e3a3bf;border-radius:5px;background:white;color:white;font-weight:bold;}
 QFrame#card[on="true"] QLabel#ck{background:#e86a9b;border-color:#e86a9b;}
-QLabel#many{font-size:8pt;color:#b0476f;border:1px solid #f0c3d6;border-radius:6px;padding:0 4px;background:white;}
+QLabel#many{font-size:8pt;color:#a83b65;border:1px solid #f0c3d6;border-radius:6px;padding:0 4px;background:white;}
 QLabel#mon{font-size:8pt;color:white;background:#5b7fd6;border-radius:6px;padding:0 4px;}
 QLabel#nm{font-size:9pt;color:#4a3a44;}
 QLabel#star{color:#e3d0d8;font-size:11pt;padding:0 1px;}
 QLabel#star[on="true"]{color:#f5b301;}
 QPushButton#team{border:1px solid #f0c3d6;background:white;color:#9a4d6e;border-radius:12px;padding:3px 11px;min-height:20px;}
-QPushButton#team[on="true"]{background:#e86a9b;color:white;border-color:#e86a9b;font-weight:bold;}
-QPushButton#more{background:transparent;border:none;color:#b0476f;text-decoration:underline;font-size:8.5pt;padding:0;min-height:0;}
+QPushButton#team[on="true"]{background:#cf3f76;color:white;border-color:#cf3f76;font-weight:bold;}
+QPushButton#more{background:transparent;border:none;color:#a83b65;text-decoration:underline;font-size:8.5pt;padding:0;min-height:0;}
 QLabel#ghead{color:#c8467e;font-weight:bold;font-size:10.5pt;}
 QPushButton#chip{border:1px solid #f0c3d6;background:white;color:#9a4d6e;border-radius:12px;padding:3px 11px;min-height:20px;}
-QPushButton#chip:checked{background:#e86a9b;color:white;border-color:#e86a9b;}
+QPushButton#chip:checked{background:#cf3f76;color:white;border-color:#cf3f76;}
 QPushButton#tray{background:#fbe3ee;color:#8a3a5e;border:none;border-radius:11px;padding:2px 9px;min-height:0;font-size:9pt;}
 QPushButton#tray:hover{background:#f7cfe0;}
 QFrame#trayBox{background:white;border:1px solid #f3c6d8;border-radius:12px;}
@@ -303,7 +304,7 @@ QListWidget#frList::item:selected{background:#ffd6ea;}
 QListWidget#frList::item:hover{background:#fff0f7;}
 QLabel#frName{color:#4a3a44;}
 QLabel#frCnt{font-size:8pt;color:#a08494;background:#f7eef3;border-radius:9px;padding:0 6px;}
-QLabel#frCnt[has="true"]{color:white;background:#e86a9b;font-weight:bold;}
+QLabel#frCnt[has="true"]{color:white;background:#cf3f76;font-weight:bold;}
 """
 
 
@@ -357,7 +358,7 @@ class FrItem(QWidget):
         self.lab = QLabel(); self.lab.setObjectName("frName")
         self.cnt = QLabel(); self.cnt.setObjectName("frCnt"); self.cnt.setAlignment(Qt.AlignCenter)
         h.addWidget(self.lab, 1); h.addWidget(self.cnt)
-        self.setFixedHeight(32)
+        self.setFixedHeight(th.px(32))
         self.setToolTip(name)
 
     def set_count(self, on, total):
@@ -418,7 +419,7 @@ class CharDetail(QDialog):
         ok, no = QPushButton("저장"), QPushButton("취소")
         ok.setDefault(True); ok.clicked.connect(self.save); no.clicked.connect(self.reject)
         bt.addWidget(ok); bt.addWidget(no); v.addLayout(bt)
-        self.setMinimumWidth(380)
+        self.setMinimumWidth(th.px(380))
 
     def save(self):
         d, c = self.dlg, self.char
@@ -536,7 +537,7 @@ class FolderTile(QFrame):
         self.setObjectName("folder"); self.setFixedWidth(self.W); self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.StrongFocus)
         v = QVBoxLayout(self); v.setContentsMargins(8, 8, 8, 6); v.setSpacing(3)
-        self.pic = QLabel(); self.pic.setFixedHeight(76); self.pic.setAlignment(Qt.AlignCenter)
+        self.pic = QLabel(); self.pic.setFixedHeight(th.px(76)); self.pic.setAlignment(Qt.AlignCenter)
         self.pic.setPixmap(self._art(app))
         v.addWidget(self.pic)
         self.lab = QLabel(); self.lab.setObjectName("fdName"); self.lab.setAlignment(Qt.AlignCenter); self.lab.setWordWrap(True)
@@ -553,9 +554,9 @@ class FolderTile(QFrame):
         pm = QPixmap(w, h); pm.fill(Qt.transparent)
         p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing)
         # 폴더 모양 (탭 + 몸통)
-        p.setPen(Qt.NoPen); p.setBrush(QColor("#f7c6da"))
+        p.setPen(Qt.NoPen); p.setBrush(th.bg(QColor("#f7c6da")))
         p.drawRoundedRect(8, 6, 46, 16, 5, 5)
-        p.setBrush(QColor("#fbe0ec")); p.drawRoundedRect(4, 14, w - 8, h - 16, 9, 9)
+        p.setBrush(th.bg(QColor("#fbe0ec"))); p.drawRoundedRect(4, 14, w - 8, h - 16, 9, 9)
         # 안에 든 친구 3명
         pics = [thumb(app, c) for c in self.members[:3]]
         pics = [x for x in pics if not x.isNull()]
@@ -594,7 +595,7 @@ class _TreeBadge:
         self.item.setText(0, self.name)
         self.item.setText(1, f"{on}/{total}" if on else str(total))
         f = self.item.font(1); f.setBold(bool(on)); self.item.setFont(1, f)
-        self.item.setForeground(1, QColor("#e86a9b") if on else QColor("#a08494"))
+        self.item.setForeground(1, th.fg(QColor("#e86a9b") if on else QColor("#a08494")))
         self.item.setToolTip(0, f"{self.name} — {total}명 중 {on}명 고름")
 
 
@@ -643,11 +644,11 @@ class CharGrid:
             b.setObjectName("nav"); b.setToolTip(tip); b.clicked.connect(fn); top.addWidget(b)
         addr = QFrame(); addr.setObjectName("addr"); self.addr_h = QHBoxLayout(addr); self.addr_h.setContentsMargins(6, 1, 6, 1); self.addr_h.setSpacing(0)
         top.addWidget(addr, 1)
-        self.pick_search = QLineEdit(); self.pick_search.setClearButtonEnabled(True); self.pick_search.setFixedWidth(260)
+        self.pick_search = QLineEdit(); self.pick_search.setClearButtonEnabled(True); self.pick_search.setFixedWidth(th.px(260))
         self.pick_search.setPlaceholderText("🔍 친구 찾기 (초성도: ㅎㄹㄹㅇㅂ)")
         self.pick_search.textChanged.connect(lambda _=None: self.pick_filter())
         top.addWidget(self.pick_search)
-        self.view_btn = QPushButton(); self.view_btn.setObjectName("chip"); self.view_btn.setFixedHeight(28); self.view_btn.clicked.connect(self.toggle_view_kind)
+        self.view_btn = QPushButton(); self.view_btn.setObjectName("chip"); self.view_btn.setFixedHeight(th.px(28)); self.view_btn.clicked.connect(self.toggle_view_kind)
         top.addWidget(self.view_btn)
         self.refresh_chars_btn = QPushButton("↻")
         self.refresh_chars_btn.setObjectName("nav")
@@ -663,16 +664,16 @@ class CharGrid:
         chips = QHBoxLayout(); chips.setSpacing(6)
         self.chip_group = QButtonGroup(w)
         for key, lab in (("all", "전체"), ("picked", "고른 친구만"), ("fav", "★ 즐겨찾기"), ("multi", "모습 여러 개"), ("big", "LD·MMD")):
-            b = QPushButton(lab); b.setObjectName("chip"); b.setCheckable(True); b.setChecked(key == "all"); b.setFixedHeight(28)
+            b = QPushButton(lab); b.setObjectName("chip"); b.setCheckable(True); b.setChecked(key == "all"); b.setFixedHeight(th.px(28))
             b.clicked.connect(lambda _=False, k=key: self.set_view(k))
             self.chip_group.addButton(b); chips.addWidget(b)
         chips.addStretch(1)
         self.loc_tools = QHBoxLayout(); self.loc_tools.setSpacing(6); chips.addLayout(self.loc_tools)
-        self.loc_all = QPushButton("찾은 친구 모두 선택"); self.loc_all.clicked.connect(self.loc_toggle_all); self.loc_all.setFixedHeight(28)
+        self.loc_all = QPushButton("찾은 친구 모두 고르기"); self.loc_all.clicked.connect(self.loc_toggle_all); self.loc_all.setFixedHeight(th.px(28))
         self.loc_tools.addWidget(self.loc_all)
         self.loc_mon = None
         if len(QApplication.screens()) > 1:
-            self.loc_mon = QComboBox(); self.loc_mon.setFixedHeight(28); self.loc_mon.addItem("이 폴더 모니터: 기본", "")
+            self.loc_mon = QComboBox(); self.loc_mon.setFixedHeight(th.px(28)); self.loc_mon.addItem("이 폴더 모니터: 기본", "")
             for n, lb in screen_list():
                 self.loc_mon.addItem("이 폴더 모니터: " + lb, n)
             self.loc_mon.activated.connect(lambda _i: self.set_char_mon(self.loc_members(), self.loc_mon.currentData() or ""))
@@ -681,7 +682,7 @@ class CharGrid:
         self.pick_only = _Only(self)
         body = QHBoxLayout()
         # ── 왼쪽 폴더 나무 ──
-        self.fr_tree = QTreeWidget(); self.fr_tree.setObjectName("frTree"); self.fr_tree.setFixedWidth(270)
+        self.fr_tree = QTreeWidget(); self.fr_tree.setObjectName("frTree"); self.fr_tree.setFixedWidth(th.px(270))
         self.fr_tree.setHeaderHidden(True); self.fr_tree.setColumnCount(2); self.fr_tree.setIndentation(14)
         self.fr_tree.setColumnWidth(0, 196); self.fr_tree.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.fr_tree.header().setStretchLastSection(True)
@@ -717,20 +718,20 @@ class CharGrid:
         root.setExpanded(True)
         self.fr_tree.currentItemChanged.connect(lambda cur, _prev: cur is not None and self.go(cur.data(0, Qt.UserRole), from_tree=True))
         # 고른 친구 줄
-        tray = QFrame(); tray.setObjectName("trayBox"); th = QHBoxLayout(tray); th.setContentsMargins(10, 6, 10, 6)
+        tray = QFrame(); tray.setObjectName("trayBox"); trl = QHBoxLayout(tray); trl.setContentsMargins(10, 6, 10, 6)
         self.pick_count = QLabel(); self.pick_count.setStyleSheet("color:#c8467e;font-weight:bold;")
-        th.addWidget(self.pick_count)
-        self.tray_area = QScrollArea(); self.tray_area.setWidgetResizable(True); self.tray_area.setFixedHeight(34)
+        trl.addWidget(self.pick_count)
+        self.tray_area = QScrollArea(); self.tray_area.setWidgetResizable(True); self.tray_area.setFixedHeight(th.px(34))
         self.tray_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded); self.tray_area.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.tray_inner = QWidget(); self.tray_h = QHBoxLayout(self.tray_inner); self.tray_h.setContentsMargins(0, 0, 0, 0); self.tray_h.setSpacing(4)
         self.tray_area.setWidget(self.tray_inner)
-        th.addWidget(self.tray_area, 1)
+        trl.addWidget(self.tray_area, 1)
         if len(QApplication.screens()) > 1:
-            mb = QPushButton("모니터 배치…"); mb.clicked.connect(self.open_monitor_dialog); th.addWidget(mb)
-        gb = QPushButton("캐릭터 받기·지우기…"); gb.setToolTip("이 PC에 없는 친구 받기 · 안 쓰는 친구 지우기")
-        gb.clicked.connect(lambda: self.app.open_char_picker()); th.addWidget(gb)
+            mb = QPushButton("모니터 배치…"); mb.clicked.connect(self.open_monitor_dialog); trl.addWidget(mb)
+        gb = QPushButton("친구 받기·지우기…"); gb.setToolTip("이 PC에 없는 친구 받기 · 안 쓰는 친구 지우기")
+        gb.clicked.connect(lambda: self.app.open_char_picker()); trl.addWidget(gb)
         lay.addWidget(tray)
-        self.pick_note = QLabel(""); self.pick_note.setStyleSheet("color:#b0476f;"); lay.addWidget(self.pick_note)
+        self.pick_note = QLabel(""); self.pick_note.setStyleSheet("color:#a83b65;"); lay.addWidget(self.pick_note)
         self.pick_fr = None
         self._paint_view_btn()
         self.reload_char_cards()
@@ -746,13 +747,13 @@ class CharGrid:
         lab = QLabel("팀"); lab.setStyleSheet("color:#c8467e;font-weight:bold;"); row.addWidget(lab)
         now = self.app.team_now()
         for t in self.app.teams_list():
-            b = QPushButton(t["name"]); b.setObjectName("team"); b.setFixedHeight(28); b.setProperty("on", t["name"] == now)
+            b = QPushButton(t["name"]); b.setObjectName("team"); b.setFixedHeight(th.px(28)); b.setProperty("on", t["name"] == now)
             b.setToolTip(", ".join(self.app.chars[c]["label"] for c in t["chars"] if c in self.app.chars) + "\n누르면 바로 바뀌어요 · 우클릭: 이름 바꾸기·지우기")
             b.clicked.connect(lambda _=False, n=t["name"]: self.team_click(n))
             b.setContextMenuPolicy(Qt.CustomContextMenu)
             b.customContextMenuRequested.connect(lambda pos, n=t["name"], b=b: self.team_menu(n, b.mapToGlobal(pos)))
             row.addWidget(b)
-        add = QPushButton("＋ 지금 고른 친구로 팀 만들기"); add.setObjectName("chip"); add.setFixedHeight(28)
+        add = QPushButton("＋ 지금 고른 친구로 팀 만들기"); add.setObjectName("chip"); add.setFixedHeight(th.px(28))
         add.clicked.connect(self.team_new); row.addWidget(add)
         row.addStretch(1)
 
@@ -833,7 +834,7 @@ class CharGrid:
                 head = QWidget(); hl = QHBoxLayout(head); hl.setContentsMargins(0, 8, 0, 2)
                 gt = fname if title == fname else f"{fname} › {title}"
                 lab = QLabel(gt); lab.setObjectName("ghead"); hl.addWidget(lab)
-                allb = QPushButton("모두 선택"); allb.clicked.connect(lambda _=False, mem=mem: self.group_toggle(mem))
+                allb = QPushButton("모두 고르기"); allb.clicked.connect(lambda _=False, mem=mem: self.group_toggle(mem))
                 self.group_btns.append((mem, allb)); hl.addWidget(allb)
                 hl.addStretch(1)
                 flow = Flow()
@@ -1103,7 +1104,7 @@ class CharGrid:
     def group_labels(self):
         for mem, bt in getattr(self, "group_btns", []):
             full = all(self.picks[c].isChecked() for c in mem if c in self.picks)
-            bt.setText("모두 해제" if full else "모두 선택")
+            bt.setText("모두 해제" if full else "모두 고르기")
         for fname, fi, boxes, item in getattr(self, "fr_sections", []):
             cs = [card for b in boxes for card in b[3] if card.char in self.picks]
             fi.set_count(sum(cd.isChecked() for cd in cs), len(cs))
@@ -1125,7 +1126,7 @@ class CharGrid:
         if hasattr(self, "loc_all"):
             mem = self.loc_members()
             full = bool(mem) and all(self.picks[c].isChecked() for c in mem if c in self.picks)
-            self.loc_all.setText("찾은 친구 모두 해제" if full else "찾은 친구 모두 선택")
+            self.loc_all.setText("찾은 친구 모두 해제" if full else "찾은 친구 모두 고르기")
         if hasattr(self, "pick_count"):
             on = [c for c, cb in self.picks.items() if cb.isChecked()]
             self.pick_count.setText(f"고른 친구 {len(on)}명")

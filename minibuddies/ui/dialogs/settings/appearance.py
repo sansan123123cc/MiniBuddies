@@ -12,8 +12,10 @@ from PyQt5.QtWidgets import (
     QSlider,
     QWidget,
 )
-from minibuddies.catalog import BUBBLE_PX, BUBBLE_SIZES, SHAKE, SHAKE_LEVELS, SIZES
+from minibuddies.catalog import SHAKE, SHAKE_LEVELS, SIZES
 from minibuddies.desktop import target_screen
+from minibuddies.ui.dialogs.settings.cards import small
+from minibuddies.ui.theme import SIZE_NAMES, level_of
 
 
 class AppearanceTabs:
@@ -40,17 +42,29 @@ class AppearanceTabs:
         for lab, kv in SHAKE_LEVELS:
             self.sh.addItem(lab, kv)
         self.sh.setCurrentIndex(min(range(len(SHAKE_LEVELS)), key=lambda i: abs(SHAKE_LEVELS[i][1] - SHAKE["k"])))
-        f.addRow("합동 장면 흔들림", self.sh)
+        f.addRow("장면이 나올 때 화면 흔들림", self.sh)
         self.fps = QComboBox()
         for lab, v in [("부드럽게 (초당 60번, 기본)", 1), ("보통 (초당 30번, 컴퓨터가 버거울 때)", 2), ("가볍게 (초당 20번, 많이 버거울 때)", 3)]:
             self.fps.addItem(lab, v)
         self.fps.setCurrentIndex(max(0, self.fps.findData(self.app.substeps)))
-        f.addRow("화면 그리기", self.fps)
+        f.addRow("펫 움직임의 부드러움", self.fps)
+        self.txt_size = QComboBox()
+        for i, lab in enumerate(SIZE_NAMES):
+            self.txt_size.addItem(lab, i)
+        self.txt_size.setCurrentIndex(level_of(self.app.cfg)); self.txt_size.setProperty("find", "말풍선 글자 크기 폰트 글씨")
+        f.addRow("글자 크기", self.txt_size)
+        f.addRow("", small("말풍선과 모든 창의 글자가 같이 커져요. 위젯은 위젯 칸에서 따로 정해요"))
+        self.theme_cb = QComboBox(); self.theme_cb.setProperty("find", "밤 색 어두운 화면 다크 모드 테마")
+        for lab, k in (("밤에만 어둡게 (밤 10시~아침 7시)", "night"), ("늘 밝게", "light"), ("늘 어둡게", "dark")):
+            self.theme_cb.addItem(lab, k)
+        self.theme_cb.setCurrentIndex(max(0, self.theme_cb.findData(self.app.cfg.get("theme", "night"))))
+        f.addRow("창 색", self.theme_cb)
         self.climb = QCheckBox("창 위에 올라가서 놀기"); self.climb.setChecked(self.app.climb_windows)
         f.addRow("", self.climb)
-        self.game_auto = QCheckBox("전체화면 게임·동영상이 켜지면 알아서 게임 모드 (배경 멈추고 말풍선·터치 버튼 숨김)")
+        self.game_auto = QCheckBox("전체화면이면 알아서 숨기")
         self.game_auto.setChecked(bool(self.app.cfg.get("game_auto", True)))
         f.addRow("", self.game_auto)
+        f.addRow("", small("게임이나 동영상이 화면을 꽉 채우면 펫과 떠 있는 단추를 숨기고 배경을 멈춰요"))
         self.game_scope = QComboBox()                       # 6탄 ③
         self.game_scope.addItem("게임하는 모니터만 비우기 (다른 모니터의 펫은 옆에서 조용히)", "one")
         self.game_scope.addItem("전부 숨기기", "all")
@@ -62,7 +76,7 @@ class AppearanceTabs:
         self.remember_pos.setChecked(bool(self.app.cfg.get("remember_pos", True)))
         f.addRow("", self.remember_pos)
         self.name_card = QComboBox()
-        for lab, k in (("캐릭터를 한 번 누르면", "click"), ("마우스를 1.5초 올려 두면", "hover"), ("안 띄우기", "off")):
+        for lab, k in (("친구를 한 번 누르면", "click"), ("마우스를 1.5초 올려 두면", "hover"), ("안 띄우기", "off")):
             self.name_card.addItem(lab, k)
         self.name_card.setCurrentIndex(max(0, self.name_card.findData(self.app.name_card_how())))
         self.name_card.setToolTip("호감도 · 지금 하는 일 · 물어보기 같은 빠른 버튼이 있는 작은 카드예요")
@@ -92,7 +106,7 @@ class AppearanceTabs:
         self.sl.valueChanged.connect(self.size_moved)
         self.sl.setValue(self.app.size); self.size_moved(self.app.size)
         row = QHBoxLayout(); row.addWidget(self.sl, 1); row.addWidget(self.sl_lab)
-        f.addRow("캐릭터 크기", self.sz)
+        f.addRow("친구 크기", self.sz)
         f.addRow("", row)
         self.varied = QCheckBox("아이마다 크기 살짝 다르게"); self.varied.setChecked(bool(self.app.cfg.get("varied", False)))
         f.addRow("", self.varied)
@@ -122,15 +136,7 @@ class AppearanceTabs:
         _cs_reset = QPushButton("모두 100%")
         _cs_reset.clicked.connect(lambda: (self.cs_vals.clear(), _cs_load()))
         _row2 = QHBoxLayout(); _row2.addWidget(self.cs_pick, 1); _row2.addWidget(self.cs_spin); _row2.addWidget(_cs_reset)
-        f.addRow("캐릭터별 크기", _row2)
-        self.bpx = QComboBox()
-        for lab, v in BUBBLE_SIZES:
-            self.bpx.addItem(f"{lab} ({v}px)", v)
-        i = self.bpx.findData(BUBBLE_PX["px"])
-        if i < 0:
-            self.bpx.addItem(f"직접 지정 ({BUBBLE_PX['px']}px)", BUBBLE_PX["px"]); i = self.bpx.count() - 1
-        self.bpx.setCurrentIndex(i)
-        f.addRow("말풍선 글자 크기", self.bpx)
+        f.addRow("친구별 크기", _row2)
 
     def refresh_character_sizes(self):
         current = self.cs_pick.currentData()

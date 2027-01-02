@@ -188,7 +188,7 @@ class BriefingController:
             return
         if not self.claude_cli():
             if sp:
-                self.force_say(sp, "브리핑은 Claude Code 가 깔려 있어야 할 수 있어요…", 8)
+                self.force_say(sp, "브리핑은 Claude Code가 깔려 있어야 할 수 있어요…", 8)
             return
         if getattr(self, "_brief_busy", False):
             return
@@ -242,7 +242,7 @@ class BriefingController:
         try:
             if os.path.exists(path):                       # 같은 날 다시 받으면 덮어쓰지 않고 아래에 이어 붙이기
                 with open(path, "a", encoding="utf-8") as f:
-                    f.write(f"\n\n──── 추가 브리핑 {now:%H:%M} ────\n{full}\n")
+                    f.write(f"\n\n──── 더 찾은 브리핑 {now:%H:%M} ────\n{full}\n")
             else:
                 with open(path, "w", encoding="utf-8-sig") as f:
                     f.write(f"관심사 브리핑 — {today}\n키워드: {', '.join(keys)}\n\n{full}\n")

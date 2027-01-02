@@ -21,9 +21,15 @@ QPushButton#cardhead{background:transparent;border:none;padding:0;text-align:lef
 QPushButton#cardhead:hover{background:#fff4f8;border-radius:12px;}
 QPushButton#cardhead:focus{background:#fff4f8;border:1px solid #e86a9b;border-radius:12px;}
 QGroupBox#cardbody{border:none;border-top:1px dashed #f3c6d8;border-radius:0;margin:0;padding:4px 12px 4px 34px;background:transparent;}
-QPushButton#adv{background:transparent;border:none;color:#b0476f;font-weight:bold;padding:4px 0;text-align:left;}
+QPushButton#adv{background:transparent;border:none;color:#a83b65;font-weight:bold;padding:4px 0;text-align:left;}
 QPushButton#adv:hover{color:#e86a9b;}
 """
+
+
+def small(text):
+    """설정 줄 아래 작은 회색 설명"""
+    w = QLabel(text); w.setWordWrap(True); w.setStyleSheet("color:#7d6573;font-size:9pt;"); w.setProperty("note", True)
+    return w
 
 
 def value_of(w):
@@ -98,6 +104,11 @@ def _games(self):
     return ("안 한 날 알려 줘요: " + ", ".join(on[:3])) if on else "알려 줄 게임이 없어요" if self.games_rows else "전체화면 게임을 하면 생겨요"
 
 
+def _attend(self):
+    on = [s["name"] for s in self.att if s.get("on", True)]
+    return ("꺼져 있어요" if not self.att_on.isChecked() else ", ".join(on[:4]) + (f" 외 {len(on) - 4}" if len(on) > 4 else "")) if on else "출석할 사이트를 더해 주세요"
+
+
 def _idle(self):
     return f"{self.idle_min.value()}분 비우면 마중" if self.idle_welcome.isChecked() else "꺼져 있어요"
 
@@ -112,23 +123,25 @@ CARDS = {
     "자리 비움 마중": ("👋", None, _idle, [("idle_min", 5)], (), False),
     "알림 시각": ("⏰", None, _alarm, [], (), False),
     "매일 하는 게임": ("🎮", None, _games, [], (), False),
+    "출석 한 바퀴": ("📅", None, _attend, [], (), False),
     "노래 목록": ("🎵", None, _music, [("music_player", "hidden"), ("music_min", 60)], (), False),
-    "캐릭터에게 물어보기": ("💬", None, _ask,
+    "친구에게 물어보기": ("💬", None, _ask,
                    [("gemini_key", ""), ("ask_ctl", True), ("ask_web", False), ("ask_screen", "auto"), ("ask_room", "one"),
                     ("ask_where", "app"), ("ask_send", True), ("quick_do", True)],
-                   ("Claude Code:", "Claude 연결 가이드", "딸깍! ChatGPT", "대화 기록 보기", "캐릭터들과 나눈"), False),
-    "작업 권한": ("🔐", "작업 권한", lambda s: _short(s.ask_power.currentText()), [("ask_power", "none")], (), True),
-    "캐릭터끼리 수다": ("👭", "캐릭터끼리 수다", lambda s: f"{s.ai_chat_gap.value()}분마다 · 하루 {s.ai_chat_max.value()}번까지" if s.ai_chat.isChecked() else "꺼져 있어요",
+                   ("Claude Code:", "Claude 연결 가이드", "ChatGPT 연결", "대화 기록 보기", "친구들과 나눈"), False),
+    "Claude가 내 컴퓨터에서": ("🔐", None, lambda s: _short(s.ask_power.currentText()), [("ask_power", "none")], (), True),
+    "친구끼리 수다": ("👭", "친구끼리 수다", lambda s: f"{s.ai_chat_gap.value()}분마다 · 하루 {s.ai_chat_max.value()}번까지" if s.ai_chat.isChecked() else "꺼져 있어요",
                 [("ai_chat_max", 5), ("ai_chat_gap", 40)], (), False),
     "관심사 브리핑": ("📰", "관심사 브리핑", _brief, [], (), False),
     "시작": ("🚀", None, lambda s: "윈도우 켤 때 같이 켜져요" if s.au.isChecked() else "직접 켜야 해요", [], (), False),
     "사용량 창": ("📊", "사용량 창", lambda s: "80%·95% 넘으면 알려 줘요" if s.ua_cb.isChecked() else "알림 꺼짐", [], (), False),
-    "Claude 연결": ("🔌", None, lambda s: "켜짐 · Claude 가 펫을 움직일 수 있어요" if s.mcp_on.isChecked() else "꺼져 있어요", [], (), False),
+    "Claude 연결": ("🔌", None, lambda s: "켜짐 · Claude가 펫을 움직일 수 있어요" if s.mcp_on.isChecked() else "꺼져 있어요", [], (), False),
 }
 TABS = ("움직임·놀이", "알림·노래", "AI 대화", "연결·도구")
 # 화면엔 없지만 설정 찾기에서 통할 말
-FIND = {"수다스러운 정도": "조용히 가끔 보통 수다쟁이 말수 말 많이 혼잣말 시끄러", "알림 시각": "알람 시간 인사", "노래 목록": "음악 유튜브",
-        "관심사 브리핑": "뉴스 소식", "시작": "자동 실행 부팅 시작 프로그램", "자리 비움 마중": "인사 다녀왔어"}
+FIND = {"수다스러운 정도": "조용히 가끔 보통 수다쟁이 말수 말 많이 혼잣말 시끄러", "알림 시각": "알람 시간 인사", "노래 목록": "음악 유튜브", "출석 한 바퀴": "출석체크 크랙 바베챗 챗플 출첵",
+        "관심사 브리핑": "뉴스 소식", "시작": "자동 실행 부팅 시작 프로그램", "자리 비움 마중": "인사 다녀왔어",
+        "Claude가 내 컴퓨터에서": "작업 권한 파일 명령"}
 
 
 def leaves(item):
@@ -186,9 +199,9 @@ class Card(QFrame):
         ic = QLabel(icon); ic.setFixedWidth(22); ic.setStyleSheet("font-size:13pt;"); h.addWidget(ic)
         tx = QVBoxLayout(); tx.setSpacing(1)
         self.title = QLabel(name or box.title()); self.title.setStyleSheet("font-weight:bold;color:#4a3a44;")
-        self.sub = QLabel(); self.sub.setStyleSheet("color:#8a7080;font-size:9pt;")
+        self.sub = QLabel(); self.sub.setStyleSheet("color:#7d6573;font-size:9pt;")
         tx.addWidget(self.title); tx.addWidget(self.sub); h.addLayout(tx, 1)
-        self.go = QLabel(); self.go.setStyleSheet("color:#b0476f;font-size:9pt;"); h.addWidget(self.go)
+        self.go = QLabel(); self.go.setStyleSheet("color:#a83b65;font-size:9pt;"); h.addWidget(self.go)
         for w in (ic, self.title, self.sub, self.go):
             w.setAttribute(Qt.WA_TransparentForMouseEvents)
             w.setProperty("nosearch", w is not self.title)         # 요약 글이 설정 찾기에 걸리지 않게
@@ -235,15 +248,18 @@ class Card(QFrame):
         keep = self.changed()
         mine = [w for w, _ in self.adv_spec]
         stay = getattr(self.dlg, "stay_cb", None)
-        out = []
+        out, last = [], False
         for r in self.rows:
+            if last and len(r) == 1 and r[0].property("note"):
+                out.append(r); continue              # 접은 줄 아래의 작은 설명도 같이
+            last = False
             if any(w in keep for w in r):
                 continue
             if stay is not None and stay.isChecked() and any(w in r for w in (self.dlg.stay_side, self.dlg.stay_x)):
                 continue                             # 한 자리에 있기를 켰으면 어디에 있을지도 같이 보임
             if any(w in mine for w in r) or any(t and t.startswith(self.adv_text) for t in
                                                 (w.text() for w in r if isinstance(w, (QLabel, QAbstractButton))) if self.adv_text):
-                out.append(r)
+                out.append(r); last = True
         return out
 
     def whole_hidden(self):
@@ -303,7 +319,7 @@ class CardsMixin:
                 mine.append(card)
             self.cards += mine
             foot = QWidget(); fh = QHBoxLayout(foot); fh.setContentsMargins(6, 2, 6, 2)
-            lab = QLabel(); lab.setStyleSheet("color:#8a7080;"); fh.addWidget(lab); fh.addStretch(1)
+            lab = QLabel(); lab.setStyleSheet("color:#7d6573;"); fh.addWidget(lab); fh.addStretch(1)
             b = QPushButton("고급 설정까지 보기"); b.setAutoDefault(False); b.clicked.connect(lambda: self.cards_sw.setChecked(True)); fh.addWidget(b)
             lay = page.layout()
             if isinstance(lay, QFormLayout):

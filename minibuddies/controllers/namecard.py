@@ -11,6 +11,7 @@
 from PyQt5.QtCore import QRect, QRectF, Qt, QTimer
 from PyQt5.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import QApplication, QGridLayout, QHBoxLayout, QLabel, QMenu, QProgressBar, QPushButton, QVBoxLayout, QWidget
+from minibuddies.ui import theme as th
 
 from minibuddies.catalog import AFF_LV, AFF_NAME
 
@@ -22,7 +23,7 @@ STATE_TEXT = {
 }
 QSS = """
 QWidget{font-family:'Malgun Gothic','맑은 고딕',sans-serif;font-size:9.5pt;color:#5a3a4c;background:transparent;}
-QPushButton{background:#fbe3ee;color:#b0476f;border:1px solid #f3c6d8;border-radius:9px;padding:5px 4px;}
+QPushButton{background:#fbe3ee;color:#a83b65;border:1px solid #f3c6d8;border-radius:9px;padding:5px 4px;}
 QPushButton:hover{background:#f7cfe0;} QPushButton:disabled{color:#d6bcc8;background:#fdf6f9;}
 QPushButton#gear{background:transparent;border:none;color:#c79aaf;font-size:11pt;padding:0;} QPushButton#gear:hover{color:#e86a9b;}
 QLabel#now{background:white;border:1px solid #f3c6d8;border-radius:9px;padding:5px 8px;}
@@ -36,7 +37,7 @@ class NameCard(QWidget):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
         self.app = app; self.b = None
         self.setAttribute(Qt.WA_TranslucentBackground); self.setAttribute(Qt.WA_ShowWithoutActivating)
-        self.setStyleSheet(QSS); self.setFixedWidth(250)
+        self.setStyleSheet(QSS); self.setFixedWidth(th.px(250))
         v = QVBoxLayout(self); v.setContentsMargins(14, 12, 14, 12); v.setSpacing(5)
         hd = QHBoxLayout(); hd.setSpacing(4)
         self.nm = QLabel(); hd.addWidget(self.nm, 1)
@@ -45,21 +46,21 @@ class NameCard(QWidget):
         hd.addWidget(gear, 0, Qt.AlignTop); v.addLayout(hd)
         self.aff = QLabel(); v.addWidget(self.aff)
         self.bar = QProgressBar(); self.bar.setRange(0, 1000); self.bar.setTextVisible(False); v.addWidget(self.bar)
-        self.sub = QLabel(); self.sub.setStyleSheet("color:#a0708a;font-size:8.5pt;"); v.addWidget(self.sub)
+        self.sub = QLabel(); self.sub.setStyleSheet("color:#7d6573;font-size:8.5pt;"); v.addWidget(self.sub)
         self.now = QLabel(); self.now.setObjectName("now"); v.addWidget(self.now)
         g = QGridLayout(); g.setSpacing(5)
         self.btn = {}
         for i, (k, lab) in enumerate((("ask", "물어보기"), ("pat", "쓰다듬기"), ("outfit", "옷 갈아입기"), ("out", "잠깐 외출"))):
             b = QPushButton(lab); b.clicked.connect(lambda _c, k=k: self.act(k)); g.addWidget(b, i // 2, i % 2); self.btn[k] = b
         v.addLayout(g)
-        self.tip = QLabel(); self.tip.setAlignment(Qt.AlignCenter); self.tip.setWordWrap(True); self.tip.setStyleSheet("color:#a0708a;font-size:8.5pt;"); v.addWidget(self.tip)
+        self.tip = QLabel(); self.tip.setAlignment(Qt.AlignCenter); self.tip.setWordWrap(True); self.tip.setStyleSheet("color:#7d6573;font-size:8.5pt;"); v.addWidget(self.tip)
         self.out = 0
         self.t = QTimer(self, timeout=self.watch); self.t.setInterval(200)
 
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         path = QPainterPath(); path.addRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 14, 14)
-        p.fillPath(path, QColor(255, 240, 247, 248)); p.setPen(QPen(QColor(232, 106, 155, 100), 1)); p.drawPath(path)
+        p.fillPath(path, th.bg(QColor(255, 240, 247, 248))); p.setPen(QPen(th.line(QColor(232, 106, 155, 100)), 1)); p.drawPath(path)
 
     def fill(self):
         a, b = self.app, self.b
@@ -67,7 +68,7 @@ class NameCard(QWidget):
         pts = int(a.aff(c)); lv = a.aff_level(pts)
         of = a.outfit.get(c)
         ofl = a.outfit_label(c, of) if len(a.outfits.get(c, {})) > 1 and of else ""
-        self.nm.setText(f"<b style='font-size:12pt'>{a.chars[c]['label']}</b> <span style='color:#a0708a'>{ofl}</span>")
+        self.nm.setText(f"<b style='font-size:12pt'>{a.chars[c]['label']}</b> <span style='color:#7d6573'>{ofl}</span>")
         self.aff.setText(f"<span style='color:#e86a9b;font-size:11pt'>{'♥' * (lv + 1)}{'♡' * (len(AFF_LV) - lv - 1)}</span> <b>{AFF_NAME[lv]}</b>")
         nxt = AFF_LV[lv + 1] if lv + 1 < len(AFF_LV) else None
         self.bar.setValue(int((pts - AFF_LV[lv]) / (nxt - AFF_LV[lv]) * 1000) if nxt else 1000)

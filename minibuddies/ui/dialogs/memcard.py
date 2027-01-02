@@ -3,23 +3,24 @@
 from PyQt5.QtCore import QPoint, QRectF, Qt, QTimer
 from PyQt5.QtGui import QColor, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from minibuddies.ui import theme as th
 
 QSS = """
 QWidget{font-family:'Malgun Gothic','맑은 고딕',sans-serif;font-size:9.5pt;color:#4a2f40;background:transparent;}
-QLabel#hd{font-weight:bold;font-size:10.5pt;color:#3f2735;} QLabel#sub{color:#a0708a;font-size:8.5pt;} QLabel#n{color:#5a3a4c;font-weight:bold;}
-QPushButton#x{background:transparent;border:none;color:#a0708a;font-size:11pt;padding:0 4px;} QPushButton#x:hover{color:#5a3a4c;}
+QLabel#hd{font-weight:bold;font-size:10.5pt;color:#3f2735;} QLabel#sub{color:#7d6573;font-size:8.5pt;} QLabel#n{color:#5a3a4c;font-weight:bold;}
+QPushButton#x{background:transparent;border:none;color:#7d6573;font-size:11pt;padding:0 4px;} QPushButton#x:hover{color:#5a3a4c;}
 """
 
 
 class _Bar(QWidget):
     def __init__(self, frac, mine):
         super().__init__(); self.frac, self.mine = max(0.015, min(1.0, frac)), mine
-        self.setFixedHeight(11); self.setMinimumWidth(150)
+        self.setFixedHeight(11); self.setMinimumWidth(th.px(150))
 
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#fbe3ee")); p.drawRoundedRect(QRectF(0, 1, self.width(), 9), 4.5, 4.5)
-        p.setBrush(QColor("#9b8ad6" if self.mine else "#e86a9b")); p.drawRoundedRect(QRectF(0, 1, max(9, self.width() * self.frac), 9), 4.5, 4.5)
+        p.setBrush(th.bg(QColor("#fbe3ee"))); p.drawRoundedRect(QRectF(0, 1, self.width(), 9), 4.5, 4.5)
+        p.setBrush(th.bg(QColor("#9b8ad6" if self.mine else "#e86a9b"))); p.drawRoundedRect(QRectF(0, 1, max(9, self.width() * self.frac), 9), 4.5, 4.5)
 
 
 class MemCard(QWidget):
@@ -33,7 +34,7 @@ class MemCard(QWidget):
             pass
         self.app, self.b = app, b
         self.setAttribute(Qt.WA_TranslucentBackground); self.setAttribute(Qt.WA_ShowWithoutActivating); self.setAttribute(Qt.WA_DeleteOnClose)
-        self.setStyleSheet(QSS); self.setFixedWidth(400)
+        self.setStyleSheet(QSS); self.setFixedWidth(th.px(400))
         v = QVBoxLayout(self); v.setContentsMargins(16, 12, 14, 24); v.setSpacing(8)
         hd = QHBoxLayout(); v.addLayout(hd)
         h = QLabel("📊 " + d["say"]); h.setObjectName("hd"); h.setWordWrap(True); hd.addWidget(h, 1)
@@ -75,4 +76,4 @@ class MemCard(QWidget):
         from minibuddies.controllers.askbox import bubble_path
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         path = bubble_path(self.width(), self.height())
-        p.fillPath(path, QColor(255, 255, 255, 250)); p.setPen(QPen(QColor(40, 30, 45), 2)); p.drawPath(path)
+        p.fillPath(path, th.bg(QColor(255, 255, 255, 250))); p.setPen(QPen(th.edge(), 2)); p.drawPath(path)

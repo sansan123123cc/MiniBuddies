@@ -15,6 +15,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 from minibuddies.catalog import ALARMS, ALARM_NAME, MAX_COUNT
+from minibuddies.ui.dialogs.settings.cards import small
 
 
 class ActivityTabs:
@@ -41,14 +42,16 @@ class ActivityTabs:
         f.addRow("", self.ag)
         self.bb = QCheckBox("말풍선 보이기"); self.bb.setChecked(self.app.cfg.get("bubbles", True))
         f.addRow("", self.bb)
-        self.cav = QCheckBox("마우스 커서 피해 다니기 (Ctrl 누른 채 머리에 올리면 쓰담쓰담)")
+        self.cav = QCheckBox("마우스 커서 피해 다니기")
         self.cav.setChecked(self.app.cfg.get("cursor_avoid", True))
         f.addRow("", self.cav)
-        self.wx_cb = QCheckBox("날씨 따라 행동하기 (인터넷 위치로 지금 날씨 확인 — 비 오면 우산, 눈 오면 눈싸움…)")
+        f.addRow("", small("쓰다듬으려면 Ctrl을 누른 채 머리에 올리세요"))
+        self.wx_cb = QCheckBox("날씨 따라 행동하기")
         self.wx_cb.setChecked(self.app.cfg.get("weather", True))
         f.addRow("", self.wx_cb)
+        f.addRow("", small("비 오면 우산, 눈 오면 눈싸움. 날씨는 인터넷 위치로 알아봐요"))
         # 한 자리에 있기: 돌아다니지 않고 한쪽에 모여서 대기
-        self.stay_cb = QCheckBox("한 자리에 있기 (돌아다니지 않고 한쪽에 모여서 대기)")
+        self.stay_cb = QCheckBox("한 자리에 있기 (안 돌아다니기)")
         self.stay_cb.setChecked(bool(self.app.cfg.get("stay", False)))
         self.stay_side = QComboBox()
         for _lab, _v in (("화면 오른쪽 아래", "right"), ("화면 왼쪽 아래", "left"), ("화면 가운데 아래", "center"),
@@ -63,13 +66,14 @@ class ActivityTabs:
         self.stay_x.setEnabled(self.stay_side.currentData() == "custom")
         self.stay_side.currentIndexChanged.connect(lambda *_: self.stay_x.setEnabled(self.stay_side.currentData() == "custom"))
         f.addRow("직접 지정 위치", self.stay_x)
-        self.nosky_cb = QCheckBox("하늘로 안 올라가기 (풍선 타고 날아가지 않고 땅굴로만 나가기)")
+        self.nosky_cb = QCheckBox("나갈 때 땅굴로만")
         self.nosky_cb.setChecked(bool(self.app.cfg.get("no_sky", False)))
         f.addRow("", self.nosky_cb)
+        f.addRow("", small("풍선을 타고 하늘로 날아가지 않아요"))
         self.maxon_sp = QSpinBox(); self.maxon_sp.setRange(1, MAX_COUNT); self.maxon_sp.setSuffix(" 명")
         self.maxon_sp.setValue(self.app.cap())
         self.maxon_sp.setToolTip("화면에 한 번에 나와 있는 최대 인원. 이보다 많이 골라 두면 8분마다 한 명씩 교대해요")
-        f.addRow("화면 최대 등장 인원", self.maxon_sp)
+        f.addRow("한 번에 나오는 친구 수", self.maxon_sp)
         return w
 
     # 알림: 시각 · 켜고 끄기 · 미리 보기(미리 보기는 바로 실행)
@@ -102,7 +106,7 @@ class ActivityTabs:
         self.music_tbl = t
         v.addWidget(t)
         row = QHBoxLayout()
-        add, rm, play = QPushButton("추가"), QPushButton("선택 삭제"), QPushButton("선택한 노래 틀기")
+        add, rm, play = QPushButton("더하기"), QPushButton("고른 것 지우기"), QPushButton("고른 노래 틀기")
         def _add():
             r = t.rowCount(); t.insertRow(r)
             t.setItem(r, 0, QTableWidgetItem(f"노래 {r + 1}")); t.setItem(r, 1, QTableWidgetItem("https://www.youtube.com/"))
@@ -134,7 +138,7 @@ class ActivityTabs:
         v.addLayout(f)
         note = QLabel("※ 유튜브 영상을 내려받지 않고 유튜브에서 바로 재생해요. 멈출 땐 우클릭 → 노래 틀기 ♪ → 노래 끄기.\n"
                       "※ 숨김 플레이어는 따로 쓰는 프로필이라 광고가 나올 수 있어요. '플레이어 창 보기'에서 유튜브에 한 번 로그인해 두면 그대로 유지돼요.\n"
-                      "※ 캐릭터에게 '비 오는 날 듣기 좋은 노래 10곡 틀어 줘'처럼 부탁하면 찾아서 목록에 저장하고 틀어 줘요 (AI 연결 탭의 인터넷 검색 허용 필요).")
+                      "※ 친구에게 '비 오는 날 듣기 좋은 노래 10곡 틀어 줘'처럼 부탁하면 찾아서 목록에 저장하고 틀어 줘요 (AI 연결 탭의 인터넷 검색 허용 필요).")
         note.setWordWrap(True)
         v.addWidget(note)
         return w

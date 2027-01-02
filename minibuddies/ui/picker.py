@@ -56,7 +56,7 @@ class CharPicker(QDialog):
         from PyQt5.QtWidgets import QScrollArea, QToolButton
         from PyQt5.QtCore import QSize
         from PyQt5.QtGui import QIcon
-        self.setWindowTitle("캐릭터 고르기")
+        self.setWindowTitle("친구 고르기")
         self.resize(760, 640)
         self.files = files
         self.chars = upd_all_chars(files)
@@ -65,8 +65,8 @@ class CharPicker(QDialog):
         self.names = upd_load("_thumbs/names.json") if os.path.exists(upd_path("_thumbs/names.json")) else {}
         self.btn = {}
         v = QVBoxLayout(self)
-        head = QLabel(("처음 오셨네요! 데리고 놀 캐릭터를 골라 주세요. 고른 캐릭터만 받아서 가볍게 시작해요.\n"
-                       if first else "") + "체크한 캐릭터만 받아요. 체크를 풀면 그 캐릭터(스킨 포함)는 컴퓨터에서 지워져요. 나중에 언제든 바꿀 수 있어요.")
+        head = QLabel(("처음 오셨네요! 데리고 놀 친구를 골라 주세요. 고른 친구만 받아서 가볍게 시작해요.\n"
+                       if first else "") + "체크한 친구만 받아요. 체크를 풀면 그 친구(스킨 포함)는 컴퓨터에서 지워져요. 나중에 언제든 바꿀 수 있어요.")
         head.setWordWrap(True)
         v.addWidget(head)
         sc = QScrollArea(); sc.setWidgetResizable(True)
@@ -104,8 +104,8 @@ class CharPicker(QDialog):
         self.market_have = {info["id"] for info in self.market_packs}
         self.mbtn = {}
         if self.market_packs:
-            bv.addWidget(QLabel("<b>받은 캐릭터 팩</b>"))
-            self.mbox = QGroupBox("창작마당에서 받은 캐릭터 (새로 받기는 환경설정 › 창작마당)")
+            bv.addWidget(QLabel("<b>받은 친구 팩</b>"))
+            self.mbox = QGroupBox("창작마당에서 받은 친구 (새로 받기는 환경설정 › 창작마당)")
             mg = QGridLayout(self.mbox); mg.setAlignment(Qt.AlignLeft | Qt.AlignTop)
             for i, info in enumerate(self.market_packs):
                 b = QToolButton(); b.setCheckable(True); b.setChecked(True)
@@ -207,7 +207,7 @@ class CharPicker(QDialog):
         add = [c for c in ch if c not in self.installed]
         rem = [c for c in self.installed if c not in ch and c in self.btn]
         madd, mrem = self.market_changes() if hasattr(self, "mbtn") else ([], [])
-        self.sum.setText("고른 캐릭터 %d명 · 새로 받기 %d명 · 지우기 %d명" % (len(ch), len(add) + len(madd), len(rem) + len(mrem)))
+        self.sum.setText("고른 친구 %d명 · 새로 받기 %d명 · 지우기 %d명" % (len(ch), len(add) + len(madd), len(rem) + len(mrem)))
         self.ok.setEnabled(bool(ch))
 
 
@@ -219,7 +219,7 @@ def first_run_pick():
     qa = QApplication.instance() or QApplication(sys.argv)
     remote = upd_fetch_manifest()
     if not remote or not remote.get("files"):
-        QMessageBox.warning(None, "꼬마 친구들", "캐릭터 목록을 못 받았어요. 인터넷 연결을 확인하고 다시 켜 주세요.")
+        QMessageBox.warning(None, "꼬마 친구들", "친구 목록을 못 받았어요. 인터넷 연결을 확인하고 다시 켜 주세요.")
         sys.exit(0)
     dlg = CharPicker(remote["files"], set(), first=True)
     if not dlg.exec_():
@@ -229,7 +229,7 @@ def first_run_pick():
     if madd:                                       # 창작마당 캐릭터는 펫이 켜진 뒤에 받아서 설치
         uc["market_add"] = sorted({*uc.get("market_add", []), *(p["id"] for p in madd)})
     upd_save_cfg(uc)
-    pd = QProgressDialog("고른 캐릭터 받는 중…", None, 0, 100); pd.setWindowTitle("꼬마 친구들"); pd.setMinimumDuration(0)
+    pd = QProgressDialog("고른 친구 받는 중…", None, 0, 100); pd.setWindowTitle("꼬마 친구들"); pd.setMinimumDuration(0)
     st = {"done": 0, "all": 1, "err": None, "end": False}
 
     def work():
@@ -240,7 +240,7 @@ def first_run_pick():
         st["end"] = True
     threading.Thread(target=work, daemon=True).start()
     while not st["end"]:
-        pd.setValue(int(st["done"] * 100 / st["all"])); pd.setLabelText("고른 캐릭터 받는 중… %d / %d" % (st["done"], st["all"]))
+        pd.setValue(int(st["done"] * 100 / st["all"])); pd.setLabelText("고른 친구 받는 중… %d / %d" % (st["done"], st["all"]))
         qa.processEvents(); time.sleep(0.05)
     pd.close()
     if st["err"]:

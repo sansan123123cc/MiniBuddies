@@ -5,6 +5,7 @@ from PyQt5.QtWidgets import (
     QFileDialog, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QSizePolicy,
     QTreeWidget, QTreeWidgetItem, QVBoxLayout,
 )
+from minibuddies.ui import theme as th
 
 from minibuddies.authoring.archive import load_archive
 from minibuddies.authoring.installed import install_into, installed_packs, uninstall_from
@@ -29,7 +30,7 @@ class InstalledPacks(QGroupBox):
         self.list.setRootIsDecorated(False)
         self.list.setAlternatingRowColors(True)
         self.list.setMinimumHeight(160)
-        self.list.setMaximumHeight(288)
+        self.list.setMaximumHeight(th.px(288))
         self.list.setStyleSheet(
             "QTreeWidget{background:white;alternate-background-color:#fff8fb;border:1px solid #f0c3d6;border-radius:8px;}"
             "QTreeWidget::item{padding:4px 6px;}"
@@ -52,9 +53,9 @@ class InstalledPacks(QGroupBox):
         self.install_button.clicked.connect(self.install_pack)
         self.group_button = QPushButton("그룹 바꾸기…")
         self.group_button.setAutoDefault(False)
-        self.group_button.setToolTip("캐릭터 팩이 부를 친구 목록의 어느 그룹에 보일지 정해요.")
+        self.group_button.setToolTip("친구 팩이 부를 친구 목록의 어느 그룹에 보일지 정해요.")
         self.group_button.clicked.connect(self.change_group)
-        self.delete_button = QPushButton("선택한 팩 삭제…")
+        self.delete_button = QPushButton("고른 팩 지우기…")
         self.delete_button.setAutoDefault(False)
         self.delete_button.clicked.connect(self.delete_selected)
         buttons = QHBoxLayout()
@@ -119,14 +120,14 @@ class InstalledPacks(QGroupBox):
             if archive_preview(self, info, pack.cover, accept_text="이 PC에 설치", chooser=chooser):
                 selected = [(pack, chooser.value() if chooser is not None else None)]
         elif packs:
-            selected = batch_preview(self, packs, "선택한 팩 설치", app=self.app)
+            selected = batch_preview(self, packs, "고른 팩 받기", app=self.app)
 
         installed = []
         for pack, group in sorted(selected, key=lambda item: item[0].info["kind"] == "skin"):
             try:
                 project = load_archive(pack.path)
                 if project.id != pack.info["id"] or project.kind != pack.info["kind"]:
-                    raise ValueError("미리보기 이후 팩 파일이 바뀌었어요. 다시 선택해 주세요.")
+                    raise ValueError("미리보기 이후 팩 파일이 바뀌었어요. 다시 골라 주세요.")
                 install_into(self.app, project)
                 if project.kind == "character":
                     set_group(self.app, project.id, group)
@@ -159,7 +160,7 @@ class InstalledPacks(QGroupBox):
             return
         name, key = selected.text(0), selected.text(2)
         if key not in self.app.chars:
-            self.show_status("이 캐릭터를 찾지 못했어요. 환경설정을 다시 열어 주세요.")
+            self.show_status("이 친구를 찾지 못했어요. 환경설정을 다시 열어 주세요.")
             return
         if ask_group(self, self.app, key, name):
             self.refresh(key)
@@ -167,10 +168,10 @@ class InstalledPacks(QGroupBox):
                              "환경설정을 다시 열면 부를 친구 목록에 보여요.")
 
     def confirm_delete(self, name, key):
-        confirm = QMessageBox(QMessageBox.Question, "팩 삭제", "", parent=self)
+        confirm = QMessageBox(QMessageBox.Question, "팩 지우기", "", parent=self)
         confirm.setTextFormat(Qt.PlainText)
         confirm.setText(f"‘{name}’ ({key}) 팩을 휴지통으로 옮길까요?")
-        delete = confirm.addButton("삭제", QMessageBox.AcceptRole)
+        delete = confirm.addButton("지우기", QMessageBox.AcceptRole)
         cancel = confirm.addButton("취소", QMessageBox.RejectRole)
         confirm.setDefaultButton(cancel)
         confirm.setEscapeButton(cancel)

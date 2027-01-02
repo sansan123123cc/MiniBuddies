@@ -158,7 +158,7 @@ def nai_parse(j):
     nxt = "가득 찼어요" if pct >= 100 else ("다음 1% 충전까지 " + dur(u.get("timeUntilNextPercent"))
                                        if u.get("timeUntilNextPercent") is not None else "")
     if u.get("isNegative"):
-        nxt = "한도를 넘겨서 지금은 Anlas 가 들어가요"
+        nxt = "한도를 넘겨서 지금은 Anlas가 들어가요"
     extra = max(0, int(u.get("purchasedPercent") or 0))     # 추가 구매(Extra Usage)한 양
     return {"pct": pct, "imgs": int(pct * NAI_IMG_PER_PCT), "extra": extra, "extra_imgs": int(extra * NAI_IMG_PER_PCT),
             "anlas": anlas, "next": nxt, "opus": j.get("tier") == 3}
@@ -199,7 +199,7 @@ def set_nai_token(aid, tok):
 def nai_fetch(token):
     """영구 API 토큰으로 구독 상태를 직접 물어봄 → (결과 dict 또는 None, 상태 글자)"""
     import urllib.request, urllib.error
-    last = "NovelAI 에 연결을 못 했어요"
+    last = "NovelAI에 연결을 못 했어요"
     for url in NAI_API:
         req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token, "Accept": "application/json",
                                                    "User-Agent": "Mozilla/5.0 (DesktopPet usage widget)"})
@@ -460,7 +460,7 @@ def cf_fetch(acct, token, paid=False, since=None):
         if not acct:
             acct = cf_account_id(token)
             if not acct:
-                return [], "계정 ID 를 넣어 주세요 — 대시보드 주소 dash.cloudflare.com/ 뒤의 32글자", ""
+                return [], "계정 ID를 넣어 주세요 — 대시보드 주소 dash.cloudflare.com/ 뒤의 32글자", ""
         sm = lambda rs, k: sum(float((r.get("sum") or {}).get(k) or 0) for r in (rs or []))
         rows = []
         w = cf_q(token, acct, "workersInvocationsAdaptive", "sum{requests}", day, now)
@@ -518,10 +518,10 @@ def cf_fetch(acct, token, paid=False, since=None):
     except CFAuth:
         e = CF_ERR["msg"].lower()
         if "account" in e and ("authoriz" in e or "access" in e or "not found" in e):
-            return [], "이 토큰으로 이 계정을 못 봐요 — 계정 ID 가 맞는지, 토큰에 그 계정이 들어 있는지 확인해 주세요 (%s)" % CF_ERR["msg"][:80], acct
+            return [], "이 토큰으로 이 계정을 못 봐요 — 계정 ID가 맞는지, 토큰에 그 계정이 들어 있는지 확인해 주세요 (%s)" % CF_ERR["msg"][:80], acct
         return [], "토큰이 맞지 않아요 — '계정 분석 읽기' 권한 토큰을 다시 넣어 주세요 (%s)" % CF_ERR["msg"][:80], acct
     except Exception:
-        return [], "Cloudflare 에 연결을 못 했어요", acct
+        return [], "Cloudflare에 연결을 못 했어요", acct
 
 
 def parse(text):
@@ -752,16 +752,16 @@ class ClaudeSession:
 
 
 UI_HTML = """<!doctype html><html><head><meta charset="utf-8"><style>
-:root{--bg:rgba(255,247,250,.97);--fg:#4a3a44;--sub:#9a8592;--bar:#eadde4;--ok:#5b8def;--warn:#f0a030;--hot:#e5484d;--pk:#d0588a;--ln:#f3c6d8}
+:root{--bg:rgba(255,247,250,.97);--fg:#4a3a44;--sub:#9a8592;--bar:#eadde4;--ok:#5b8def;--warn:#f0a030;--hot:#e5484d;--pk:#c23f72;--ln:#f3c6d8}
 *{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;overflow:hidden;background:#FFF7FA;font:13px 'Malgun Gothic',sans-serif;color:var(--fg)}
 #p{max-height:100vh;overflow-y:auto;margin:0;background:var(--bg);border:1px solid var(--ln);border-radius:12px;padding:8px 12px 8px;display:flex;flex-direction:column;gap:8px}
 #h{display:flex;align-items:center;gap:5px;color:var(--sub);font-size:11px}
 #h span{flex:1}
-button{white-space:nowrap;flex:none;border:0;background:#fbe3ee;color:#b0476f;border-radius:7px;padding:2px 7px;font:12px 'Malgun Gothic',sans-serif;cursor:pointer}
+button{white-space:nowrap;flex:none;border:0;background:#fbe3ee;color:#a83b65;border-radius:7px;padding:2px 7px;font:12px 'Malgun Gothic',sans-serif;cursor:pointer}
 button:hover{background:#f7cfe0}
 button.no{background:#f1ecef;color:#7a6872}button.no:hover{background:#e7dfe4}
 button.del{background:#fde2e3;color:#c0353b}button.del:hover{background:#fbcfd1}
-button.ic{padding:2px 5px;background:transparent;color:var(--sub)}button.ic:hover{background:#f6e6ee;color:#b0476f}
+button.ic{padding:2px 5px;background:transparent;color:var(--sub)}button.ic:hover{background:#f6e6ee;color:#a83b65}
 .sec{display:flex;flex-direction:column;gap:7px}
 .col{display:flex;flex-direction:column;gap:7px}
 .sec+.sec{border-top:1px dashed var(--ln);padding-top:8px}
@@ -787,7 +787,7 @@ input.tx{flex:1;min-width:0;border:1px solid var(--ln);border-radius:6px;padding
 .ask{display:flex;flex-direction:column;gap:4px;background:#fff4f5;border:1px solid #f6c9cc;border-radius:7px;padding:5px 7px}
 .ask .t{justify-content:flex-end;gap:4px}
 .row{display:flex;gap:4px;align-items:center}
-.tt{cursor:pointer;user-select:none;display:flex;align-items:center;gap:4px;min-width:0}.tt:hover{color:#b0476f}
+.tt{cursor:pointer;user-select:none;display:flex;align-items:center;gap:4px;min-width:0}.tt:hover{color:#a83b65}
 .tt i{font-style:normal;font-size:10px;width:10px;color:var(--sub)}.tt em{font-style:normal;font-weight:400;font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sec.cl>:not(.st){display:none!important}.sec.cl .st button{display:none}
 .tip{font-size:11px;line-height:1.45;color:#6b5560;background:#fff8e6;border:1px solid #f3dfa8;border-radius:7px;padding:4px 6px}.tip b{color:#9a6a00}
@@ -930,7 +930,7 @@ function naiHtml(a,i,n){
   }
   if(UI.ndel===a.id)h+='<div class="ask"><div class="s" style="color:#a0474b">「'+esc(nm)+'」 계정을 지울까요? 이 위젯에 저장한 토큰'+(a.id==='main'?'·로그인':'')+'도 같이 지워져요.</div><div class="t"><button class="del" onclick="ndelGo('+q+')">삭제</button><button class="no" onclick="cancel()">취소</button></div></div>';
   if(need){
-    h+='<div class="s">'+esc(a.status||(a.id==='main'?'API 토큰을 넣거나 로그인하면 V5 남은 양·Anlas 가 보여요':'이 계정의 API 토큰(pst-…)을 넣어 주세요'))+'</div>';
+    h+='<div class="s">'+esc(a.status||(a.id==='main'?'API 토큰을 넣거나 로그인하면 V5 남은 양·Anlas가 보여요':'이 계정의 API 토큰(pst-…)을 넣어 주세요'))+'</div>';
     h+='<div class="row"><input id="nt_'+a.id+'" class="tx" type="password" placeholder="pst-… 토큰 붙여넣기" onkeydown="if(event.key===\\'Enter\\')saveTok('+q+')"><button onclick="saveTok('+q+')">저장</button></div>';
   }else{
     var p=a.pct,c=p<=5?'var(--hot)':p<=20?'var(--warn)':'';
@@ -1245,7 +1245,7 @@ class Widget:
             if r.get("login"):
                 self.set_nai(MAIN, {"need_login": True})
                 return False
-            self.set_nai(MAIN, dict(self.nst.get(MAIN) or {}, status="NovelAI 를 못 읽었어요"))
+            self.set_nai(MAIN, dict(self.nst.get(MAIN) or {}, status="NovelAI를 못 읽었어요"))
             return False
         return False
 

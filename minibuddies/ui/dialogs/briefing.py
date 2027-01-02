@@ -9,6 +9,7 @@ from PyQt5.QtWidgets import (
     QCheckBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSplitter, QStackedWidget, QStyledItemDelegate,
     QTextBrowser, QVBoxLayout, QWidget,
 )
+from minibuddies.ui import theme as th
 
 from minibuddies.controllers.assistant import briefdata as bd
 
@@ -31,7 +32,7 @@ def brief_html(text):
                 out.append("</ul>"); in_ul = False
             continue
         if i == 0 and st.startswith("관심사 브리핑"):
-            out.append('<h2 style="color:#d0588a;margin:0 0 2px 0">%s</h2>' % _h.escape(st)); continue
+            out.append('<h2 style="color:#c23f72;margin:0 0 2px 0">%s</h2>' % _h.escape(st)); continue
         if st.startswith("키워드:"):
             out.append('<div style="color:#9a8592;font-size:12px;margin-bottom:8px">%s</div>' % _h.escape(st)); continue
         if st.startswith("■") or st.startswith("##") or st.startswith("────"):
@@ -72,14 +73,14 @@ class BriefingWindow(QWidget):
         self.setStyleSheet(QSS + "QWidget#briefwin{background:#FFF7FA;} QWidget#page{background:#ffffff;}"
                            "QListWidget{background:#fff;border:1px solid #f3c6d8;border-radius:10px;padding:5px;font-size:10pt;outline:0;}"
                            "QListWidget::item{padding:8px 10px;border-radius:8px;color:#a0506f;} QListWidget::item:hover{background:#fdf0f5;}"
-                           "QListWidget::item:selected{background:#e86a9b;color:white;font-weight:bold;}"
+                           "QListWidget::item:selected{background:#cf3f76;color:white;font-weight:bold;}"
                            "QTextBrowser{background:#fff;border:1px solid #f3c6d8;border-radius:10px;padding:10px;}"
                            "QScrollArea#rows{background:#fff;border:1px solid #f3c6d8;border-radius:10px;}"
                            "QCheckBox{font-size:9.5pt;} QCheckBox::indicator{width:14px;height:14px;border:1px solid #e0a3bd;border-radius:4px;background:white;}"
                            "QCheckBox::indicator:checked{background:#e86a9b;border-color:#e86a9b;} QSplitter::handle{background:transparent;}")
         v = QVBoxLayout(self); v.setContentsMargins(12, 12, 12, 12); v.setSpacing(9)
         sp = QSplitter(Qt.Horizontal)
-        self.lst = QListWidget(); self.lst.setMaximumWidth(190); self.lst.setMinimumWidth(140); self.lst.setItemDelegate(_DotDelegate(self.lst))
+        self.lst = QListWidget(); self.lst.setMaximumWidth(th.px(190)); self.lst.setMinimumWidth(th.px(140)); self.lst.setItemDelegate(_DotDelegate(self.lst))
         self.rows = QScrollArea(); self.rows.setObjectName("rows"); self.rows.setWidgetResizable(True); self.rows.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.view = QTextBrowser(); self.view.setOpenExternalLinks(True)
         self.stack = QStackedWidget(); self.stack.addWidget(self.rows); self.stack.addWidget(self.view)
@@ -97,7 +98,7 @@ class BriefingWindow(QWidget):
         if g and len(g) == 4:
             self.setGeometry(*g)
         else:
-            self.resize(900, 640)
+            self.resize(*th.size(900, 640))
 
     def set_top(self, on):
         self.setWindowFlag(Qt.WindowStaysOnTopHint, bool(on)); self.show()

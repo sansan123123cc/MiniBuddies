@@ -165,7 +165,7 @@ class DesktopLink:
                     subprocess.Popen([path_exe])
             if not done:
                 return False, "Claude 설정 파일을 찾지 못했어요. Claude 데스크톱이 설치돼 있는지 확인해 주세요."
-            tail = ("Claude 를 다시 켜는 중이에요. 다 켜지면 펫이 'Claude 랑 연결됐어요!' 하고 인사해요."
+            tail = ("Claude를 다시 켜는 중이에요. 다 켜지면 펫이 'Claude랑 연결됐어요!' 하고 인사해요."
                     if was_running else "Claude 데스크톱을 켜면 바로 연결돼요.")
             return True, ("이미 연결돼 있어서 최신으로 정리만 했어요!\n\n" if already else "연결 완료!\n\n") + tail
         except Exception as e:

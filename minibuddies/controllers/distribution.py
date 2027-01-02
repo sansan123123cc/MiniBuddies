@@ -69,7 +69,7 @@ class DistributionController(UpdateWaitController):
     def open_char_picker(self):
         """메뉴 '캐릭터 고르기': 쓰는 캐릭터만 남기고 나머지는 지우기 / 새로 받기"""
         if not os.path.exists(upd_path("update.json")):
-            QMessageBox.information(None, "캐릭터 고르기", "설치 프로그램으로 깐 펫에서만 쓸 수 있어요.")
+            QMessageBox.information(None, "친구 고르기", "설치 프로그램으로 깐 펫에서만 쓸 수 있어요.")
             return
         man = upd_load("manifest.json")
         sel = upd_selected(man.get("files", {}))
@@ -99,10 +99,10 @@ class DistributionController(UpdateWaitController):
         self.upd_busy = True
         from minibuddies.ui.update_progress import UpdateProgress
         w = UpdateProgress(); self.upd_win = w
-        w.set_stage("download", "다 받으면 잠깐 껐다 켜져요"); w.title.setText("고른 캐릭터 받는 중"); w.show()
+        w.set_stage("download", "다 받으면 잠깐 다시 시작해요"); w.title.setText("고른 친구 받는 중"); w.show()
         who = self.buddies[0] if self.buddies else None
         if who:
-            self.force_say(who, "고른 캐릭터로 바꾸는 중이야~ 잠깐만!", 6)
+            self.force_say(who, "고른 친구로 바꾸는 중이야~ 잠깐만!", 6)
 
         def progress(done, total, unit=None):
             self.uiq.put(lambda: w.set_progress(done, total, unit))
@@ -113,11 +113,11 @@ class DistributionController(UpdateWaitController):
                 if not remote:
                     raise RuntimeError("목록(manifest)을 못 받았어요")
                 n = upd_apply(remote, progress=progress)
-                self.upd_msg = "캐릭터 고르기 완료 (받은 파일 %d개)" % n
+                self.upd_msg = "친구 고르기 완료 (받은 파일 %d개)" % n
                 self.ask_log("chars: " + self.upd_msg)
-                self.uiq.put(lambda: (w.set_stage("restart", "파일 %d개를 받았어요" % n), QTimer.singleShot(1500, lambda: self.restart_self("캐릭터 고르기"))))
+                self.uiq.put(lambda: (w.set_stage("restart", "파일 %d개를 받았어요" % n), QTimer.singleShot(1500, lambda: self.restart_self("친구 고르기"))))
             except Exception as e:
-                self.upd_msg = "캐릭터 받기 실패: %s" % e
+                self.upd_msg = "친구 받기 실패: %s" % e
                 self.ask_log("chars error: %s" % e)
                 self.upd_retry_later(str(e))
                 self.uiq.put(lambda m=str(e): w.set_stage("fail", m + " — 다시 하면 받던 데서 이어 받아요"))
@@ -178,8 +178,8 @@ class DistributionController(UpdateWaitController):
                     msg = self.upd_hold(remote); remote = None
                 if remote:
                     ver = remote.get("version", remote.get("build"))
-                    say(("빠진 캐릭터 파일 받는 중이야~" if msg.startswith("빠진") else "새 버전이 나왔어! 받는 중이야~ (v%s)" % ver))
-                    ui(lambda: (win().set_version(ver), win().set_stage("download", "받는 동안에도 펫은 놀아요 · 다 받으면 잠깐 껐다 켜져요")))
+                    say(("빠진 친구 파일 받는 중이야~" if msg.startswith("빠진") else "새 버전이 나왔어! 받는 중이야~ (v%s)" % ver))
+                    ui(lambda: (win().set_version(ver), win().set_stage("download", "받는 동안에도 펫은 놀아요 · 다 받으면 잠깐 다시 시작해요")))
                     self.upd_restarting = True                 # '다시 시작'으로 확인 중이면 받는 동안 기다림
                     n = upd_apply(remote, progress=progress)
                     msg = "업데이트 완료! v%s (파일 %d개)" % (ver, n)

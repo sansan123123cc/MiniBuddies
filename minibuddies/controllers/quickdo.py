@@ -135,7 +135,7 @@ class QuickDo:
         if len(self.z) < 1:
             return []
         out = []
-        for fn in (self.why, self.memory, self.restart, self.update, self.remind, self.focus, self.brief, self.music, self.wall, self.game,
+        for fn in (self.why, self.memory, self.restart, self.update, self.remind, self.focus, self.brief, self.attend, self.music, self.wall, self.game,
                    self.friend, self.outfit, self.size, self.quiet, self.stay, self.touch, self.light, self.settings):
             try:
                 x = fn()
@@ -153,13 +153,13 @@ class QuickDo:
                 self.a.cfg["hello_after"] = {"char": self.char, "t": time.time()}; self.a.save_cfg()
                 QTimer.singleShot(900, self.a.restart_with_update)
                 return {"say": self.say("금방 다시 올게~!", "금방 다시 올게요~!")}
-            return self.act("restart", "🔄", "펫 다시 켜기", "몇 초면 돼요. 제자리에 다시 나와요", run, core)
+            return self.act("restart", "🔄", "펫 다시 시작", "몇 초면 돼요. 제자리에 다시 나와요", run, core)
 
     def update(self):
         if self.has(r"업데이트|새버전") and self.has(r"해|확인|받|있|켜|깔"):
             if getattr(self.a, "upd_ready", None):
-                return self.act("update", "⬆", "받아 둔 업데이트로 다시 켜기", "새 버전 v" + self.a.upd_ready_ver(), lambda: self.a.upd_install("말로") and None, limit=16, ask_ok=True)
-            return self.act("update", "⬆", "업데이트 확인하기", "새 버전이 있으면 받고 다시 켜요", lambda: self.a.check_update(quiet=False), limit=16, ask_ok=True)
+                return self.act("update", "⬆", "받아 둔 업데이트로 다시 시작", "새 버전 v" + self.a.upd_ready_ver(), lambda: self.a.upd_install("말로") and None, limit=16, ask_ok=True)
+            return self.act("update", "⬆", "업데이트 확인하기", "새 버전이 있으면 받고 다시 시작해요", lambda: self.a.check_update(quiet=False), limit=16, ask_ok=True)
 
     def why(self):
         if self.has(r"왜|이유|자꾸|까닭|또") and self.has(r"꺼지|꺼졌|꺼져|튕|죽었|죽어|다시켜[졌지]|사라[졌지]") and not self.has(r"컴퓨터|컴터|모니터|노래|음악|게임|인터넷|와이파이|화면"):
@@ -276,7 +276,7 @@ class QuickDo:
                 self.a.set_passthru(on)
                 return {"say": self.say("이제 나를 통과해서 눌려!", "이제 저를 통과해서 눌려요!") if on else self.say("이제 만질 수 있어!", "이제 만질 수 있어요!"),
                         "undo": lambda: self.a.set_passthru(old)}
-            return self.act("touch", "👆", "터치 " + ("끄기 (클릭 통과)" if on else "켜기"), "펫 뒤의 창이 눌려요" if on else "펫을 만질 수 있어요", run, core)
+            return self.act("touch", "👆", "클릭 통과 " + ("켜기" if on else "끄기"), "펫 뒤의 창이 눌려요" if on else "펫을 만질 수 있어요", run, core)
 
     def light(self):
         if self.has(r"가볍게"):
@@ -289,6 +289,12 @@ class QuickDo:
         if self.has(core) and not self.has(r"숨바꼭질|끝|꺼|끄"):
             hk = self.a.hotkey_label("game")
             return self.act("hide", "🎮", "전부 숨기 (게임 모드)", (f"{hk} 를 누르면 돌아와요" if hk else "트레이 아이콘을 누르면 돌아와요"), lambda: QTimer.singleShot(300, lambda: self.a.game_mode(True)), core)
+
+    def attend(self):
+        if self.has(r"출석|출첵|출체"):
+            row = self.a.attend_row()
+            sub = row[1] + " · " + row[2] if row else "오늘은 다 했어요" if self.a.attend_sites() else "환경설정 › 알림·노래에서 사이트를 더해 주세요"
+            return self.act("attend", "📅", "출석하러 가기", sub, lambda: self.a.attend_start() and None, r"(?:오늘)?(?:출석체크|출석|출첵|출체)(?:을|를|좀)?(?:하자|하러가자|가자|해|시작|돌자)?", ask_ok=True)
 
     # 소리·배경
     def music(self):

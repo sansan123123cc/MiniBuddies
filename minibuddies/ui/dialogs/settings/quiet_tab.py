@@ -17,12 +17,12 @@ class QuietTab:
         for i, (n, s) in enumerate(zip(CHAT_NAMES, CHAT_SUB)):
             b = QPushButton(f"{n}\n{s}"); b.setCheckable(True); b.setChecked(i == lv); b.setMinimumHeight(42)
             b.setStyleSheet("QPushButton{border:1px solid #f3c6d8;background:white;color:#9a4d6e;border-radius:9px;padding:3px 6px;}"
-                            "QPushButton:checked{background:#e86a9b;color:white;font-weight:bold;border-color:#e86a9b;}")
+                            "QPushButton:checked{background:#cf3f76;color:white;font-weight:bold;border-color:#cf3f76;}")
             b.setProperty("nosearch", True)                    # 찾기엔 카드 이름('수다스러운 정도') 하나로 나옴
             self.chat_grp.addButton(b, i); row.addWidget(b, 1)
         v.addLayout(row)
         tip = QLabel("예약 알림 · 집중 끝 · 물어보기 대답은 '조용히'여도 그대로 와요. 펫을 누르거나 쓰다듬으면 언제나 대답해요.")
-        tip.setStyleSheet("color:#8a7080;"); tip.setWordWrap(True); v.addWidget(tip)
+        tip.setStyleSheet("color:#7d6573;"); tip.setWordWrap(True); v.addWidget(tip)
         nr = QHBoxLayout()
         self.q_night = QCheckBox("밤에는 조용히"); self.q_night.setChecked(bool(c.get("quiet_night", True))); nr.addWidget(self.q_night)
         self.q_from = QComboBox(); self.q_to = QComboBox()
@@ -38,10 +38,10 @@ class QuietTab:
         self.q_how.setCurrentIndex(1 if c.get("quiet_meet_how", "quiet") == "hide" else 0)
         mr.addWidget(self.q_how)
         apps = getattr(self.app, "quiet_apps", [])
-        now = QLabel("지금 쓰는 앱: " + (", ".join(apps) if apps else "없음")); now.setStyleSheet("color:#8a7080;")
+        now = QLabel("지금 쓰는 앱: " + (", ".join(apps) if apps else "없음")); now.setStyleSheet("color:#7d6573;")
         mr.addWidget(now); mr.addStretch(1); v.addLayout(mr)
-        tip2 = QLabel("회의 중에 온 예약 알림·브리핑은 모아 뒀다가 끝나면 한 번에 알려 줘요. 녹음이나 화면을 보는 게 아니라, Windows 가 기록하는 '마이크 사용 중' 표시만 봐요.")
-        tip2.setStyleSheet("color:#8a7080;"); tip2.setWordWrap(True); v.addWidget(tip2)
+        tip2 = QLabel("회의 중에 온 예약 알림·브리핑은 모아 뒀다가 끝나면 한 번에 알려 줘요. 녹음이나 화면을 보는 게 아니라, Windows가 기록하는 '마이크 사용 중' 표시만 봐요.")
+        tip2.setStyleSheet("color:#7d6573;"); tip2.setWordWrap(True); v.addWidget(tip2)
         return w
 
     def quiet_apply(self):

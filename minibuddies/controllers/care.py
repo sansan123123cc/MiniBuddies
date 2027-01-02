@@ -26,14 +26,14 @@ SECRET_VAL = re.compile(r"^(github_pat_|ghp_|gho_|sk-|sk_|pst-|xox[abp]-|AIza)",
 
 # 로그 줄 → 사람 말 (위에서부터 처음 맞는 것)
 HINTS = (
-    (r"authenticat|auth login|401", "Claude 로그인이 끊겼어요 → PowerShell 에서 claude auth login 실행 뒤 펫 다시 시작"),
+    (r"authenticat|auth login|401", "Claude 로그인이 끊겼어요 → PowerShell에서 claude auth login 실행 뒤 펫 다시 시작"),
     (r"한도|rate limit|403", "GitHub 요청 한도에 걸렸어요 → 1시간쯤 뒤 알아서 다시 받아요"),
     (r"토큰|token", "업데이트 토큰 문제예요 → 환경설정 › 업데이트 › 접근 토큰 확인"),
     (r"창이 안 떠", "배경 창이 늦게 떴어요 → 대부분 알아서 다시 띄워요. 계속되면 다시 시작"),
     (r"hotkeys: 등록 실패", "이 단축키는 다른 프로그램이 이미 써요 → 환경설정 › 단축키에서 다른 키로"),
     (r"시간 초과|timeout|timed out", "응답이 너무 늦었어요 → 인터넷 확인 뒤 다시"),
     (r"getaddrinfo|urlopen error|connection|네트워크", "인터넷 연결 문제예요"),
-    (r"memory|메모리", "메모리가 모자라요 → 캐릭터 수를 줄이거나 다시 시작"),
+    (r"memory|메모리", "메모리가 모자라요 → 친구 수를 줄이거나 다시 시작"),
 )
 TOKEN_IN_TEXT = re.compile(r"(github_pat_|ghp_|gho_|sk-ant-|sk-|pst-|AIza|Bearer\s+)[A-Za-z0-9_\-\.]{8,}")
 ERR = re.compile(r"(error|실패|fail|traceback|exception|못 |안 떠|거절|denied)", re.I)

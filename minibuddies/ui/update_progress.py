@@ -12,7 +12,7 @@ QLabel#title{color:#c8467e;font-weight:bold;font-size:11pt;}
 QLabel#sub{color:#9a7a8a;font-size:9pt;}
 QProgressBar{background:#f3d9e5;border:none;border-radius:6px;height:12px;text-align:center;color:transparent;}
 QProgressBar::chunk{background:#e86a9b;border-radius:6px;}
-QPushButton{background:#fbe3ee;color:#b0476f;border:1px solid #f3c6d8;border-radius:8px;padding:3px 10px;font-size:9pt;}
+QPushButton{background:#fbe3ee;color:#a83b65;border:1px solid #f3c6d8;border-radius:8px;padding:3px 10px;font-size:9pt;}
 """
 
 

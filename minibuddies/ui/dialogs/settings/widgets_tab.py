@@ -16,7 +16,7 @@ QFrame#wcard{background:white;border:1.5px solid #f3d3e1;border-radius:12px;}
 QFrame#wcard:hover{border-color:#e86a9b;}
 QLabel#wic{font-size:22pt;}
 QLabel#wnm{font-weight:bold;color:#4a3a44;}
-QLabel#wds{color:#8a7080;font-size:8.5pt;}
+QLabel#wds{color:#7d6573;font-size:8.5pt;}
 QFrame#wrow{background:white;border:1px solid #f3d3e1;border-radius:10px;}
 """
 
@@ -30,12 +30,12 @@ class WidgetsTab:
         self.wg_on.toggled.connect(lambda on: (app.widgets_show(on), self.wg_fill()))
         top.addWidget(self.wg_on)
         hk = app.hotkey_label("lock")
-        tip = QLabel("<span style='color:#8a7080'>위젯을 우클릭하면 설정·색·투명도·정리하기가 나와요." + (f" <b>{hk}</b> = 모두 잠그기/풀기." if hk else "")
+        tip = QLabel("<span style='color:#7d6573'>위젯을 우클릭하면 설정·색·투명도·정리하기가 나와요." + (f" <b>{hk}</b> = 모두 잠그기/풀기." if hk else "")
                      + " 풀려 있으면 끌어서 옮기고, 오른쪽 아래 모서리로 크기를 바꿔요.</span>")
         tip.setWordWrap(True); top.addWidget(tip, 1)      # 줄을 안 바꾸면 창보다 넓어져서 오른쪽 [+ 더하기]가 잘림
         lk = QPushButton("모두 잠그기/풀기"); lk.clicked.connect(lambda: (app.widgets_lock_all(), self.wg_fill())); top.addWidget(lk)
         v.addLayout(top)
-        sn = QCheckBox("끌 때 화면 가장자리·다른 위젯에 자석처럼 붙기 (Alt 를 누르고 끌면 안 붙음)")
+        sn = QCheckBox("끌 때 화면 가장자리·다른 위젯에 자석처럼 붙기 (Alt를 누르고 끌면 안 붙음)")
         sn.setChecked(bool(app.cfg.get("widget_snap", True)))
         sn.toggled.connect(lambda on: (app.cfg.__setitem__("widget_snap", on), app.save_cfg()))
         v.addWidget(sn)
@@ -94,7 +94,7 @@ class WidgetsTab:
             h.addWidget(QLabel(f"{ICON.get(it['type'], '▫')} <b>{name}</b>"))
             sub = f"모니터 {scr.get(it.get('mon'), '?')} · {LAYER.get(it.get('layer', 'desk'))} · {desk.THEME_NAME.get(it.get('theme'), '')}" \
                   f" · 투명도 {it.get('opacity', 100)}%" + (" · 🔒" if it.get("lock") else "")
-            sl = QLabel(sub); sl.setStyleSheet("color:#8a7080;"); h.addWidget(sl, 1)
+            sl = QLabel(sub); sl.setStyleSheet("color:#7d6573;"); h.addWidget(sl, 1)
             th = QComboBox()
             for k, lab in desk.THEME_NAME.items():
                 th.addItem(lab, k)

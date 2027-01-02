@@ -64,14 +64,14 @@ class AppMenus:
             toggle.blockSignals(True)
             toggle.setChecked(not enabled)
             toggle.blockSignals(False)
-            QMessageBox.warning(None, "플러그인", "캐릭터 연결을 저장하지 못했어요.")
+            QMessageBox.warning(None, "플러그인", "친구 연결을 저장하지 못했어요.")
 
         selected = library.selected(self.cfg, pet.char)
         for pack in library.available(pet.char):
             if pack is library.character_packs.get(pet.char):
                 continue
             options = submenu.addMenu(pack.label)
-            toggle = options.addAction("이 캐릭터에 연결")
+            toggle = options.addAction("이 친구에 연결")
             toggle.setCheckable(True)
             toggle.setChecked(pack.id in selected)
             toggle.toggled.connect(lambda checked, item=toggle, pack_id=pack.id: assign(item, pack_id, checked))
@@ -124,7 +124,7 @@ class AppMenus:
             cm.addAction("이 아이 보내기 (풍선/땅굴)", lambda: self.undo_leave(who))   # 바로 보내고 6초 동안 되돌리기
             cm.addAction("절반 보내기", lambda: [self.remove() for _ in range(len(self.buddies) // 2)])
             if len(self.chars) > 1 and not self.team:
-                mm = m.addMenu("캐릭터 바꾸기")
+                mm = m.addMenu("친구 바꾸기")
                 for n, c in self.chars.items():
                     act = mm.addAction(c["label"], lambda n=n: self.switch_char(n))
                     act.setCheckable(True); act.setChecked(self.mode == n)
@@ -225,7 +225,7 @@ class AppMenus:
         for it in self.music_list():
             mu.addAction(it.get("name") or it.get("url"), lambda it=it: self.play_music(it))
         if len(self.music_list()) > 1:
-            mu.addAction("아무거나 틀기", lambda: self.play_music())
+            mu.addAction("아무거나", lambda: self.play_music())
         if getattr(self, "music_on", None):
             mu.addSeparator()
             if getattr(self, "yt_proc", None) and self.yt_proc.poll() is None:
@@ -237,7 +237,7 @@ class AppMenus:
         wpm = top.addMenu("배경화면")                                         # 펫이 직접 트는 배경 (월페이퍼 엔진 없어도 됨)
         _wc = self.wcfg()
         if _wc.get("on"):
-            wpm.addAction("다른 배경 (무작위)", lambda: self.wall_undoable(self.wall_random))
+            wpm.addAction("다른 배경 아무거나", lambda: self.wall_undoable(self.wall_random))
             wpm.addAction("다시 재생" if getattr(self, "wall_paused", False) else "일시정지",
                          lambda: self.wall_pause_all(not getattr(self, "wall_paused", False)))
             wpm.addAction("배경 끄기", lambda: self.wall_off())
@@ -258,6 +258,8 @@ class AppMenus:
         tl.addAction("빠른 패널 열기 (트레이 아이콘 클릭)", lambda: self.open_quick_panel(QCursor.pos()))
         tl.addAction(f"알림함 ({len(self.inbox_load())})", self.open_inbox)
         tl.addAction("친구 도감", lambda: self.open_dex(who.char))
+        if self.attend_sites():
+            tl.addAction("출석 한 바퀴", self.attend_start)
         tl.addAction("펫 일기", self.open_diary)
         tl.addAction("사용량 보기 (Claude·NovelAI…)", self.open_usage)
         bm = tl.addMenu("관심사 브리핑")
@@ -272,7 +274,7 @@ class AppMenus:
         for i, r in enumerate(rems):
             rm_.addAction(f"{r['label']}  {r['text'][:30]}  — 취소", lambda i=i: self.cancel_reminder(i))
         if not rems:
-            na = rm_.addAction("없어요 — 캐릭터에게 '10분 뒤에 알려 줘' 라고 물어보면 돼요"); na.setEnabled(False)
+            na = rm_.addAction("없어요 — 친구에게 '10분 뒤에 알려 줘' 라고 물어보면 돼요"); na.setEnabled(False)
         top.addSeparator()
         self.passthru_menu(top)             # 터치 OFF · 투명도
         # 켜고 끄는 옵션(마중·수다·커서·항상 위·수면·제자리 …)은 환경설정 '화면·움직임' / 'AI 연결' 탭으로 옮김
@@ -409,7 +411,7 @@ class AppMenus:
             self.tray = QSystemTrayIcon(icon)
             self.tray.setToolTip(APP_NAME)
             tm = QMenu()
-            tm.addAction("캐릭터 고르기 (받기·지우기)…", self.open_char_picker)
+            tm.addAction("친구 받기·지우기…", self.open_char_picker)
             tm.addAction("환경설정…", self.open_settings)
             self.passthru_tray(tm)
             st = tm.addAction("한 자리에 있기")
@@ -467,7 +469,7 @@ class AppMenus:
         if not tab or not isinstance(tab, str):          # 메뉴에서 바로 이으면 눌림 여부(bool)가 들어옴
             return
         try:
-            tab = {"에디터": "만들기", "Claude": "AI 대화", "AI 연결": "AI 대화", "화면·움직임": "화면"}.get(tab, tab)   # 예전 탭 이름
+            tab = {"에디터": "만들기", "캐릭터": "친구", "Claude": "AI 대화", "AI 연결": "AI 대화", "화면·움직임": "화면"}.get(tab, tab)   # 예전 탭 이름
             for i in range(d.tabs.count()):
                 if d.tabs.tabText(i) == tab:
                     d.tabs.setCurrentIndex(i)
@@ -502,7 +504,7 @@ class AppMenus:
             self.settings_dlg = None
             try:
                 from PyQt5.QtWidgets import QMessageBox
-                QMessageBox.warning(None, APP_NAME, "환경설정 창을 여는 중 오류가 났어요.\n" + msg.strip().splitlines()[-1] + "\n(crash.log 에 자세히 적어 뒀어요)")
+                QMessageBox.warning(None, APP_NAME, "환경설정 창을 여는 중 오류가 났어요.\n" + msg.strip().splitlines()[-1] + "\n(crash.log에 자세히 적어 뒀어요)")
             except Exception:
                 pass
             return

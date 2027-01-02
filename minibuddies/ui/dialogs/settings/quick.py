@@ -15,7 +15,7 @@ from PyQt5.QtWidgets import (
 
 SEG = ("QPushButton{border:1px solid #f3c6d8;background:white;color:#9a4d6e;border-radius:9px;padding:4px 6px;}"
        "QPushButton:hover{background:#fdeaf2;}"
-       "QPushButton:checked{background:#e86a9b;color:white;font-weight:bold;border-color:#e86a9b;}")
+       "QPushButton:checked{background:#cf3f76;color:white;font-weight:bold;border-color:#cf3f76;}")
 TILE = ("QPushButton{background:white;border:1px solid #f3c6d8;border-radius:11px;text-align:left;padding:0;min-height:52px;}"
         "QPushButton:hover{background:#fff4f8;border-color:#e86a9b;}")
 
@@ -48,7 +48,7 @@ TILES = (
     ("📰", "관심사 브리핑", "AI 대화", "관심사 브리핑", _card_sub("관심사 브리핑")),
     ("⏰", "알림 시각", "알림·노래", "알림 시각", _card_sub("알림 시각")),
     ("🎮", "매일 하는 게임", "알림·노래", "매일 하는 게임", _card_sub("매일 하는 게임")),
-    ("💬", "물어보기", "AI 대화", "캐릭터에게 물어보기", _card_sub("캐릭터에게 물어보기")),
+    ("💬", "물어보기", "AI 대화", "친구에게 물어보기", _card_sub("친구에게 물어보기")),
     ("🌄", "배경화면", "배경화면", None, _wall_sub),
     ("⌨️", "단축키", "단축키", None, _key_sub),
 )
@@ -62,9 +62,9 @@ class Tile(QPushButton):
         ic = QLabel(icon); ic.setStyleSheet("font-size:13pt;"); h.addWidget(ic)
         t = QVBoxLayout(); t.setSpacing(0)
         nm = QLabel(name); nm.setStyleSheet("font-weight:bold;")
-        self.sub = QLabel(); self.sub.setStyleSheet("color:#8a7080;font-size:9pt;"); self.sub.setMinimumWidth(10)
+        self.sub = QLabel(); self.sub.setStyleSheet("color:#7d6573;font-size:9pt;"); self.sub.setMinimumWidth(10)
         t.addWidget(nm); t.addWidget(self.sub); h.addLayout(t, 1)
-        go = QLabel("›"); go.setStyleSheet("color:#d0588a;font-size:14pt;"); h.addWidget(go)
+        go = QLabel("›"); go.setStyleSheet("color:#c23f72;font-size:14pt;"); h.addWidget(go)
         for w in (self, ic, nm, self.sub, go):
             w.setProperty("nosearch", True)
             if w is not self:
@@ -94,7 +94,7 @@ class QuickTab:
             sp.valueChanged.connect(lambda x: sl.value() != x and sl.setValue(x))
             self.sl.valueChanged.connect(lambda x: sl.value() != x and sl.setValue(x))
             row = QHBoxLayout(); row.addWidget(sl, 1); row.addWidget(sp)
-            f.addRow(_same("캐릭터 크기"), row)
+            f.addRow(_same("친구 크기"), row)
         if getattr(self, "chat_grp", None) is not None:        # 수다스러운 정도 ↔ 움직임·놀이 탭 버튼
             from minibuddies.controllers.quiet import CHAT_NAMES
             from minibuddies.ui.dialogs.settings.quiet_tab import CHAT_SUB
@@ -128,7 +128,7 @@ class QuickTab:
                 o.currentIndexChanged.connect(lambda i: wf.currentData() != o.itemData(i) and (wf.blockSignals(True), wf.setCurrentIndex(max(0, wf.findData(o.itemData(i)))), wf.blockSignals(False)))
             f.addRow(_same("배경화면 부드러움"), wf)
         for attr, lab in (("bb", "말풍선 보이기"),
-                          ("game_auto", "전체화면 게임·동영상이 켜지면 알아서 게임 모드 (배경 멈추고 말풍선·터치 버튼 숨김)"),
+                          ("game_auto", "전체화면이면 알아서 숨기"),
                           ("remember_pos", "다시 켜면 지난번 그 자리에서 시작"),
                           ("au", "윈도우 켤 때 같이 켜기")):
             orig = getattr(self, attr, None)
@@ -137,7 +137,7 @@ class QuickTab:
             cb = QCheckBox(lab); cb.setChecked(orig.isChecked()); _link(cb, orig); cb.setProperty("nosearch", True)   # 찾기엔 원래 칸이 나옴
             f.addRow("", cb)
         # 바로 가기
-        hd = QLabel("바로 가기"); hd.setStyleSheet("color:#d0588a;font-weight:bold;padding-top:6px;"); hd.setProperty("nosearch", True)
+        hd = QLabel("바로 가기"); hd.setStyleSheet("color:#c23f72;font-weight:bold;padding-top:6px;"); hd.setProperty("nosearch", True)
         v.addWidget(hd)
         g = QGridLayout(); g.setSpacing(8); v.addLayout(g)
         self.q_tiles = []

@@ -367,7 +367,7 @@ def pepero_event(self, kind=None, force=False, who=None):
         import traceback
         _crash_write(f"\n[{datetime.datetime.now():%Y-%m-%d %H:%M:%S}] 빼빼로 놀이 오류\n" + traceback.format_exc())
         if self.buddies:
-            random.choice(self.buddies).say("빼빼로 놀이 중에 오류가 났어요 (crash.log 에 적어 뒀어요)", 200)
+            random.choice(self.buddies).say("빼빼로 놀이 중에 오류가 났어요 (crash.log에 적어 뒀어요)", 200)
         return False
 
 def install(App, Buddy):

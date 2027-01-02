@@ -165,7 +165,7 @@ def upd_check():
     if int(remote.get("build", 0)) <= int(local.get("build", 0)):
         miss = upd_missing(remote.get("files", {}))
         if miss:                                       # 버전은 같아도 고른 캐릭터 파일이 빠져 있으면 채워 받기
-            return remote, "빠진 캐릭터 파일 %d개 받기" % miss
+            return remote, "빠진 친구 파일 %d개 받기" % miss
         return None, "최신 버전이에요 (v%s)" % (local.get("version") or local.get("build") or "?")
     return remote, "새 버전 v%s 있음" % remote.get("version", remote.get("build"))
 

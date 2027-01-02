@@ -179,7 +179,7 @@ class CommandBridge:
         if op == "hello":                                # Claude 쪽 연결 서버가 켜질 때 인사
             self.mcp_seen = datetime.datetime.now().strftime("%m/%d %H:%M")
             for b in self.buddies[:1]:
-                self.force_say(b, "Claude 랑 연결됐어요!", 6)
+                self.force_say(b, "Claude랑 연결됐어요!", 6)
             return {"ok": True, "app": self.app_name()}
         if op == "settings":                             # 말로 설정 찾기·바꾸기 (정해 둔 보기·편의 설정만)
             return self.settings_cmd(d)

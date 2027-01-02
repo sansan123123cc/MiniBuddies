@@ -17,7 +17,7 @@ def _b(v):
         return True
     if s in ("0", "false", "off", "no", "꺼", "끄기", "끔", "아니", "아니오"):
         return False
-    raise ValueError("켜기(true) 또는 끄기(false) 로 주세요")
+    raise ValueError("켜기(true) 또는 끄기(false)로 주세요")
 
 
 def _int(lo, hi):
@@ -71,29 +71,27 @@ def _set_substeps(app, v):
     app.substeps = app.cfg["fps"] = v; app.t.setInterval(TICK * v); app.save_cfg()
 
 
-def _set_bubble_px(app, v):
-    from minibuddies.catalog import BUBBLE_PX
-    BUBBLE_PX["px"] = app.cfg["bubble_px"] = v; app.save_cfg()
-
-
 # key, 이름, 찾는 말, 값 읽기, 값 검사, 바꾸기, 설정 창 탭, 설명
 SETTINGS = [
-    ("size", "캐릭터 크기", "크기 크게 작게 사이즈", lambda a: a.size, _int(64, 800), lambda a, v: a.set_size(v), "캐릭터", "픽셀(64~800)"),
+    ("size", "친구 크기", "크기 크게 작게 사이즈", lambda a: a.size, _int(64, 800), lambda a, v: a.set_size(v), "친구", "픽셀(64~800)"),
     ("bubbles", "말풍선 보이기", "말풍선 대사 수다 조용", lambda a: a.cfg.get("bubbles", True), _b, _cfg_set("bubbles"), "화면", "켜기/끄기"),
-    ("bubble_px", "말풍선 글자 크기", "말풍선 글자 폰트 크기", lambda a: a.cfg.get("bubble_px", 14), _int(10, 30), _set_bubble_px, "화면", "글자 px (12 작게·14 보통·17 크게·20·24)"),
+    ("text_size", "글자 크기", "글자 글씨 폰트 말풍선 글자 크기 크게 작게", lambda a: a.cfg.get("text_size", 1),
+     _choice((0, ("작게",)), (1, ("보통",)), (2, ("크게",)), (3, ("아주 크게", "제일 크게"))), lambda a, v: a.set_text_size(v), "화면", "0=작게, 1=보통, 2=크게, 3=아주 크게 (말풍선과 창 글자)"),
+    ("theme", "창 색", "밤 어둡게 어두운 밝게 다크 모드 테마 눈부셔", lambda a: a.cfg.get("theme", "night"),
+     _choice(("night", ("밤에만", "밤")), ("light", ("밝게", "밝은")), ("dark", ("어둡게", "어두운", "다크"))), lambda a, v: a.set_theme(v), "화면", "night=밤에만 어둡게, light=늘 밝게, dark=늘 어둡게"),
     ("on_top", "항상 맨 위", "맨위 위에 가려짐 앞에", lambda a: bool(a.on_top), _b, _set_on_top, "화면", "켜기/끄기"),
     ("climb", "창 위에 올라가서 놀기", "창 위 올라가기 기어오르기", lambda a: bool(a.climb_windows), _b, _set_climb, "화면", "켜기/끄기"),
-    ("move_fps", "펫 화면 그리기", "부드럽게 버벅 렉 가볍게 펫 움직임 프레임",
+    ("move_fps", "펫 움직임의 부드러움", "부드럽게 버벅 렉 가볍게 펫 움직임 프레임",
      lambda a: a.substeps, _choice((1, ("60", "부드럽게")), (2, ("30", "보통")), (3, ("20", "가볍게"))), _set_substeps, "화면",
      "1=초당 60번, 2=30번, 3=20번"),
-    ("shake", "합동 장면 흔들림", "흔들림 흔들 진동", lambda a: a.cfg.get("shake"), lambda v: float(v), lambda a, v: a.set_shake(v), "화면", "0(없음)~1(보통)"),
+    ("shake", "장면이 나올 때 화면 흔들림", "흔들림 흔들 진동", lambda a: a.cfg.get("shake"), lambda v: float(v), lambda a, v: a.set_shake(v), "화면", "0(없음)~1(보통)"),
     ("auto_group", "알아서 같이 놀기", "단체 놀이 같이 놀기 그룹", lambda a: a.cfg.get("auto_group", True), _b, _cfg_set("auto_group"), "움직임", "켜기/끄기"),
     ("cursor_avoid", "마우스 피하기", "커서 마우스 피하기 도망", lambda a: a.cfg.get("cursor_avoid", False), _b, _cfg_set("cursor_avoid"), "움직임", "켜기/끄기"),
     ("weather", "날씨 따라 놀기", "날씨 비 눈", lambda a: a.cfg.get("weather", True), _b, _cfg_set("weather"), "움직임", "켜기/끄기"),
     ("sleep_mode", "수면 모드", "수면 자기 잠 구석", lambda a: a.cfg.get("sleep_mode", False), _b, lambda a, v: a.set_sleep(v), "움직임", "켜기/끄기"),
     ("rest_mode", "제자리 모드", "제자리 가만히 한자리 책 게임", lambda a: a.cfg.get("rest_mode", False), _b, lambda a, v: a.set_rest(v), "움직임", "켜기/끄기"),
     ("game_mode", "게임 모드", "게임 숨기기 숨어 방해", lambda a: bool(getattr(a, "game_on", False)), _b,
-     lambda a, v: QTimer.singleShot(1500, lambda: a.game_mode(v)), "", "켜면 펫·위젯 숨고 배경 멈춤 (Ctrl+Alt+G 로 돌아옴)"),
+     lambda a, v: QTimer.singleShot(1500, lambda: a.game_mode(v)), "", "켜면 펫·위젯 숨고 배경 멈춤 (Ctrl+Alt+G로 돌아옴)"),
     ("game_auto", "전체화면이면 알아서 게임 모드", "게임 자동 전체화면 동영상", lambda a: a.cfg.get("game_auto", True), _b, _cfg_set("game_auto"), "화면", "켜기/끄기"),
     ("game_scope", "게임할 때 숨길 곳", "게임 모니터 숨기기 옆에서 전부 전체화면", lambda a: a.cfg.get("game_scope", "one"),
      _choice(("one", ("게임하는 모니터만", "한 모니터", "모니터만")), ("all", ("전부", "모두", "다"))), _cfg_set("game_scope"), "화면", "one=게임하는 모니터만, all=전부"),
@@ -126,7 +124,7 @@ SETTINGS = [
     ("quick_do", "시키는 말은 바로 하기", "바로 시키기 명령 물어보기 빠르게", lambda a: a.cfg.get("quick_do", True), _b, _cfg_set("quick_do"), "AI 대화", "켜기/끄기"),
     ("upd_when", "업데이트 켜는 때", "업데이트 다시 켜짐 자리 비움 바로", lambda a: a.cfg.get("upd_when", "away"),
      _choice(("away", ("자리 비웠을 때", "자리비움", "나중에")), ("now", ("바로", "즉시"))), _cfg_set("upd_when"), "업데이트", "away=자리 비웠을 때, now=받자마자"),
-    ("brief_time", "브리핑 시각", "브리핑 시간 몇시", lambda a: a.cfg.get("brief_time", "09:00"), _hhmm, _cfg_set("brief_time"), "AI 대화", "HH:MM (brief_when 이 fix 일 때)"),
+    ("brief_time", "브리핑 시각", "브리핑 시간 몇시", lambda a: a.cfg.get("brief_time", "09:00"), _hhmm, _cfg_set("brief_time"), "AI 대화", "HH:MM (brief_when이 fix 일 때)"),
     ("idle_welcome", "자리 비웠다 오면 반기기", "반기기 자리 비움 돌아오면", lambda a: a.cfg.get("idle_welcome", True), _b, _cfg_set("idle_welcome"), "AI 대화", "켜기/끄기"),
 ]
 BY_KEY = {s[0]: s for s in SETTINGS}
@@ -167,7 +165,7 @@ class SettingsTalk:
         if act == "set":
             s = BY_KEY.get(str(d.get("key") or ""))
             if not s:
-                return {"ok": False, "error": "바꿀 수 없는 설정이에요. action=find 로 key 를 찾아 주세요."}
+                return {"ok": False, "error": "바꿀 수 없는 설정이에요. action=find로 key를 찾아 주세요."}
             try:
                 v = s[4](d.get("value"))
                 before = s[3](self)
@@ -181,7 +179,7 @@ class SettingsTalk:
             q = str(d.get("query") or "")
             QTimer.singleShot(0, lambda: self.open_settings_search(q))
             return {"ok": True, "opened": q}
-        return {"ok": False, "error": "action 은 find / set / open"}
+        return {"ok": False, "error": "action은 find / set / open"}
 
     def open_settings_search(self, q):
         """환경설정 열고 검색칸에 글자 넣기 → 그 칸으로 데려감"""

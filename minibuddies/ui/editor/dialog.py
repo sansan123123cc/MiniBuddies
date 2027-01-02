@@ -126,7 +126,7 @@ class PackEditor(QDialog):
         self.name.setText(project.name)
         self.author.setText(project.author)
         self.description.setPlainText(project.description)
-        self.kind.setText(PACK_KINDS[project.kind])
+        self.kind.setText({"character": "캐릭터"}.get(project.kind) or PACK_KINDS[project.kind])
         self.target_label.setVisible(project.kind == "skin")
         self.target.setVisible(project.kind == "skin")
         self.target.clear()

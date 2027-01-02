@@ -53,7 +53,7 @@ class TeamsController:
             self.set_team(want)
             msg = f"'{name}' 팀으로 바꿨어요"
             if miss:
-                msg += f" ({len(miss)}명은 이 PC 에 없어서 뺐어요)"
+                msg += f" ({len(miss)}명은 이 PC에 없어서 뺐어요)"
             self.undo_toast(msg, lambda: self.set_team(old))
             self.ask_log(f"team: apply {name}")
         return True

@@ -21,6 +21,7 @@ from PyQt5.QtWidgets import (
     QTextBrowser,
     QVBoxLayout,
 )
+from minibuddies.ui import theme as th
 from minibuddies.catalog import APP_NAME
 from minibuddies.runtime import BASE
 
@@ -80,11 +81,11 @@ class HistoryDialog(QDialog):
         self.app = app
         self.setWindowTitle(f"Claude 이력 관리 — {APP_NAME}")
         self.setWindowFlags(Qt.Dialog | Qt.WindowCloseButtonHint | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint)
-        self.resize(980, 620)
+        self.resize(*th.size(980, 620))
         self.setStyleSheet("QDialog{background:#fff7fb;} QPushButton{padding:4px 12px;}")
         v = QVBoxLayout(self)
         top = QHBoxLayout()
-        self.q = QLineEdit(); self.q.setPlaceholderText("검색 (보낸 말·받은 답·캐릭터 이름)")
+        self.q = QLineEdit(); self.q.setPlaceholderText("검색 (보낸 말·받은 답·친구 이름)")
         self.kind = QComboBox(); self.day = QComboBox(); self.cnt = QLabel("")
         b_ref = QPushButton("새로고침"); b_dir = QPushButton("폴더 열기")
         for w in (self.q, self.kind, self.day, self.cnt, b_ref, b_dir):
@@ -99,7 +100,7 @@ class HistoryDialog(QDialog):
         bot = QHBoxLayout()
         self.onoff = QCheckBox("이력 남기기"); self.onoff.setChecked(bool(app.cfg.get("claude_history", True)))
         b_ci = QPushButton("보낸 말 복사"); b_co = QPushButton("받은 답 복사")
-        b_md = QPushButton(".md로 내보내기"); b_del = QPushButton("고른 것 삭제"); b_all = QPushButton("보이는 것 전부 삭제")
+        b_md = QPushButton(".md로 내보내기"); b_del = QPushButton("고른 것 지우기"); b_all = QPushButton("보이는 것 모두 지우기")
         bot.addWidget(self.onoff); bot.addStretch(1)
         for w in (b_ci, b_co, b_md, b_del, b_all):
             bot.addWidget(w)

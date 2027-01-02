@@ -88,7 +88,7 @@ class PackEditorIntegrationTest(unittest.TestCase):
             self.assertEqual(manager.list.topLevelItemCount(), 1)
             self.assertIn("이미 있어요", manager.status.text())
 
-        char_tab = next(i for i in range(settings.tabs.count()) if settings.tabs.tabText(i) == "캐릭터")
+        char_tab = next(i for i in range(settings.tabs.count()) if settings.tabs.tabText(i) == "친구")
         settings.tabs.setCurrentIndex(char_tab)
         settings.pick_search.setText("여름")
         settings.toggle_view_kind()
@@ -116,7 +116,7 @@ class PackEditorIntegrationTest(unittest.TestCase):
             settings.open_pack_editor()
         types = {manager.list.topLevelItem(i).text(1) for i in range(manager.list.topLevelItemCount())}
         self.assertEqual(manager.list.topLevelItemCount(), 4)
-        self.assertEqual(types, {"캐릭터", "스킨 팩", "플러그인"})
+        self.assertEqual(types, {"친구", "스킨 팩", "플러그인"})
 
         def select(key):
             item = next(manager.list.topLevelItem(i) for i in range(manager.list.topLevelItemCount())

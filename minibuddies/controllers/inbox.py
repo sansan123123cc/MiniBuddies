@@ -14,14 +14,15 @@ from PyQt5.QtWidgets import (
     QApplication, QButtonGroup, QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
+from minibuddies.ui import theme as th
 
 from minibuddies.runtime import MCP_HOME
 
 KEEP = 200
 UNREAD_KINDS = ("brief", "remind", "claude")      # 안 봤으면 다시 말할 것 (업데이트 소식은 뺌)
 UNREAD_HOURS = 24
-KIND = {"all": "전체", "claude": "Claude 대답", "remind": "예약 알림", "brief": "브리핑", "diary": "일기", "update": "업데이트", "game": "게임 중 놓친 것"}
-DOT = {"claude": "#e86a9b", "remind": "#f0a040", "brief": "#9b8ad6", "update": "#5fb3a8", "diary": "#e0a050"}
+KIND = {"all": "전체", "claude": "Claude 대답", "remind": "예약 알림", "brief": "브리핑", "diary": "일기", "attend": "출석", "update": "업데이트", "game": "게임 중 놓친 것"}
+DOT = {"claude": "#e86a9b", "remind": "#f0a040", "brief": "#9b8ad6", "update": "#5fb3a8", "diary": "#e0a050", "attend": "#d65f9c"}
 
 
 def inbox_path():
@@ -174,11 +175,11 @@ class InboxWindow(QDialog):
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setStyleSheet(settings_qss() + """
             QPushButton[chip="1"]{border-radius:13px;padding:3px 12px;background:white;color:#9a4d6e;}
-            QPushButton[chip="1"]:checked{background:#e86a9b;color:white;border-color:#e86a9b;font-weight:bold;}
+            QPushButton[chip="1"]:checked{background:#cf3f76;color:white;border-color:#cf3f76;font-weight:bold;}
             QListWidget{background:white;border:1px solid #f3c6d8;border-radius:12px;}
             QListWidget::item{border-bottom:1px solid #f6e3ec;}
             QListWidget::item:selected{background:#fff4f8;}""")
-        self.resize(640, 600)
+        self.resize(*th.size(640, 600))
         v = QVBoxLayout(self)
         self.q = QLineEdit(); self.q.setPlaceholderText("알림 찾기 — 예: 회의, 브리핑")
         self.q.textChanged.connect(lambda _t: self.fill())
@@ -193,7 +194,7 @@ class InboxWindow(QDialog):
         self.list.setVerticalScrollMode(QListWidget.ScrollPerPixel)
         v.addWidget(self.list, 1)
         bot = QHBoxLayout()
-        note = QLabel(f"최근 {KEEP}개까지 이 PC 에만 남아요"); note.setStyleSheet("color:#8a7080;")
+        note = QLabel(f"최근 {KEEP}개까지 이 PC에만 남아요"); note.setStyleSheet("color:#7d6573;")
         bot.addWidget(note); bot.addStretch(1)
         clr = QPushButton("모두 지우기"); clr.clicked.connect(self.clear_all); bot.addWidget(clr)
         v.addLayout(bot)
@@ -229,7 +230,7 @@ class InboxWindow(QDialog):
         w = QWidget(); w.setStyleSheet("background:transparent;")
         h = QHBoxLayout(w); h.setContentsMargins(12, 10, 12, 10); h.setSpacing(12)
         av = QLabel(); av.setFixedSize(40, 40); av.setAlignment(Qt.AlignCenter)
-        av.setStyleSheet("background:#fbe3ee;border:1px solid #f3c6d8;border-radius:20px;color:#d0588a;font-weight:bold;")
+        av.setStyleSheet("background:#fbe3ee;border:1px solid #f3c6d8;border-radius:20px;color:#c23f72;font-weight:bold;")
         pm = None
         if n.get("char"):
             try:
@@ -240,14 +241,14 @@ class InboxWindow(QDialog):
         if pm is not None and not pm.isNull():
             av.setPixmap(pm.scaledToHeight(36, Qt.SmoothTransformation))
         else:
-            av.setText({"update": "↑", "remind": "⏰", "brief": "✦", "diary": "✎"}.get(n.get("kind"), "♥"))
+            av.setText({"update": "↑", "remind": "⏰", "brief": "✦", "diary": "✎", "attend": "📅"}.get(n.get("kind"), "♥"))
         h.addWidget(av, 0, Qt.AlignTop)
         col = QVBoxLayout(); col.setSpacing(4)
-        name = n.get("name") or {"update": "업데이트", "remind": "예약 알림", "brief": "브리핑"}.get(n.get("kind"), "꼬마 친구들")
-        tags = f"<span style='color:#b0476f;background:#fbe3ee;'>&nbsp;{KIND.get(n.get('kind'), '')}&nbsp;</span>"
+        name = n.get("name") or {"update": "업데이트", "remind": "예약 알림", "brief": "브리핑", "attend": "출석"}.get(n.get("kind"), "꼬마 친구들")
+        tags = f"<span style='color:#a83b65;background:#fbe3ee;'>&nbsp;{KIND.get(n.get('kind'), '')}&nbsp;</span>"
         if n.get("game"):
-            tags += " <span style='color:#b0476f;background:#fbe3ee;'>&nbsp;게임 중&nbsp;</span>"
-        top = QLabel(f"<b style='color:#5a3a4c'>{_esc(name)}</b> &nbsp;<span style='color:#a0708a'>{when_text(n.get('at'))}</span> &nbsp;{tags}")
+            tags += " <span style='color:#a83b65;background:#fbe3ee;'>&nbsp;게임 중&nbsp;</span>"
+        top = QLabel(f"<b style='color:#5a3a4c'>{_esc(name)}</b> &nbsp;<span style='color:#7d6573'>{when_text(n.get('at'))}</span> &nbsp;{tags}")
         col.addWidget(top)
         body = QLabel(n.get("text", "")); body.setWordWrap(True); body.setTextInteractionFlags(Qt.TextSelectableByMouse)
         body.setStyleSheet("color:#4a3a44;")
@@ -257,7 +258,7 @@ class InboxWindow(QDialog):
             b = QPushButton(lab); b.clicked.connect(fn); acts.addWidget(b)
         acts.addStretch(1); col.addLayout(acts)
         h.addLayout(col, 1)
-        w.setMinimumWidth(560)
+        w.setMinimumWidth(th.px(560))
         return w
 
     def again(self, n):

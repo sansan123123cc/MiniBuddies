@@ -31,7 +31,7 @@ class LightController:
         age = time.time() - m[2] if m else None
         inner = time.perf_counter() - self.boot_t0
         self.boot_secs = round(age if age is not None and inner - 1 <= age < inner + 120 else inner, 1)
-        self.ask_log(f"boot: 첫 친구까지 {self.boot_secs}초 (캐릭터 {len(self.chars)}명, 새로 읽은 폴더 {self.boot_fresh}개)")
+        self.ask_log(f"boot: 첫 친구까지 {self.boot_secs}초 (친구 {len(self.chars)}명, 새로 읽은 폴더 {self.boot_fresh}개)")
 
     def light_usage(self):
         """{'mb','cpu','parts':[(이름, MB, CPU%)],'grade'} — CPU 는 지난번 잰 뒤로의 평균(처음이면 None)"""

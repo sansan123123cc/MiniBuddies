@@ -41,7 +41,7 @@ class PassBar(QWidget):
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setFixedSize(176, 32)
         self.setCursor(Qt.PointingHandCursor)
-        self.setToolTip("왼쪽: 터치 ON/OFF (OFF면 펫이 클릭을 막지 않아요)\n오른쪽: 누르거나 휠을 굴려 투명도 조절\n끌어서 옮기기 · 우클릭: 숨기기")
+        self.setToolTip("왼쪽: 만지기와 클릭 통과 바꾸기\n오른쪽: 누르거나 휠을 굴려 투명도 조절\n끌어서 옮기기 · 우클릭: 숨기기")
         self._press = None
         self._moved = False
         pos = app.cfg.get("pass_btn_pos")
@@ -65,7 +65,7 @@ class PassBar(QWidget):
         p.drawRoundedRect(3, 3, lw - 3, h - 7, (h - 7) / 2, (h - 7) / 2)
         f = QFont(); f.setPixelSize(12); f.setBold(True); p.setFont(f)
         p.setPen(QColor(255, 255, 255))
-        p.drawText(3, 3, lw - 3, h - 7, Qt.AlignCenter, "터치 OFF" if off else "터치 ON")
+        p.drawText(3, 3, lw - 3, h - 7, Qt.AlignCenter, "클릭 통과" if off else "만지기")
         p.setPen(QColor(140, 70, 105))
         p.drawText(lw, 0, w - lw - 4, h, Qt.AlignCenter, f"◐ {int(round(PET_ALPHA['a'] * 100))}%")
         p.end()
@@ -109,7 +109,7 @@ class PassBar(QWidget):
 
     def menu(self, gp):
         m = QMenu()
-        m.addAction("터치 ON (펫 만지기)" if self.app.cfg.get("passthru") else "터치 OFF (클릭 통과)",
+        m.addAction("클릭 통과 끄기" if self.app.cfg.get("passthru") else "클릭 통과 켜기",
                     lambda: self.app.set_passthru(not self.app.cfg.get("passthru", False)))
         om = m.addMenu("투명도")
         for pc in (100, 85, 70, 55, 40, 25):
@@ -165,7 +165,7 @@ def _pt_set(self, on):
     self.passbar_update()
     try:
         if on and getattr(self, "tray", None) is not None:
-            self.tray.showMessage(APP_NAME, "터치 OFF — 펫이 클릭을 막지 않아요.\n다시 만지려면 '터치' 버튼이나 트레이 아이콘 메뉴를 누르세요.")
+            self.tray.showMessage(APP_NAME, "클릭 통과를 켰어요 — 펫 뒤의 것을 누를 수 있어요.\n다시 만지려면 떠 있는 단추나 트레이 아이콘의 ‘클릭 통과’를 누르세요.")
     except Exception:
         pass
 
@@ -198,7 +198,7 @@ def _pt_bar_update(self):
 
 def _pt_tray(self, tm):
     """트레이 메뉴에: 터치 OFF · 투명도 · 버튼 보이기"""
-    a = tm.addAction("터치 OFF (클릭 통과 — 펫 뒤의 창을 클릭할 수 있어요)")
+    a = tm.addAction("클릭 통과")
     a.setCheckable(True)
     a.triggered.connect(lambda on: self.set_passthru(on))
     om = tm.addMenu("펫 투명도")
@@ -221,7 +221,7 @@ def _pt_tray(self, tm):
 
 def _pt_menu(self, top):
     """펫 우클릭 메뉴 맨 위에: 터치 OFF · 투명도"""
-    top.addAction("터치 OFF로 바꾸기 (펫이 클릭을 막지 않게)", lambda: self.set_passthru(True))
+    top.addAction("클릭 통과 켜기", lambda: self.set_passthru(True))
     om = top.addMenu(f"펫 투명도 ({int(round(PET_ALPHA['a'] * 100))}%)")
     for pc in (100, 85, 70, 55, 40, 25):
         x = om.addAction(f"{pc}%", lambda pc=pc: self.set_pet_alpha(pc / 100))

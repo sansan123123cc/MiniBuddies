@@ -19,6 +19,7 @@ from PyQt5.QtWidgets import (
     QAbstractSpinBox, QBoxLayout, QCheckBox, QComboBox, QDateTimeEdit, QFormLayout, QGroupBox, QLabel, QLayout, QLineEdit,
     QPushButton, QRadioButton, QSlider, QStyle, QStyledItemDelegate, QWidget,
 )
+from minibuddies.ui import theme as th
 
 from minibuddies.ui.dialogs.settings.cards import Card, leaves
 
@@ -26,6 +27,17 @@ CTRL = (QComboBox, QAbstractSpinBox, QLineEdit, QSlider)
 PATH = Qt.UserRole + 2                       # 결과 줄 오른쪽에 회색으로 적을 '칸 › 카드'
 HELP_LEN = 42                                # 이보다 긴 글은 이름이 아니라 도움말
 NOISE = re.compile(r"^(\(|▾|▴|🔇|🔊|없음$|기능$|키$|~$|지금 쓰는 앱|배경을 고르면)")   # 설정이 아닌 글
+
+
+# 이름을 바꾼 설정: 예전 이름으로도 찾아지게 {새 이름의 시작: 예전 말}
+OLD = {"친구": "캐릭터", "장면이 나올 때 화면 흔들림": "합동 장면 흔들림", "펫 움직임의 부드러움": "화면 그리기 프레임", "전체화면이면 알아서 숨기": "자동 게임 모드 전체화면 게임 동영상",
+       "나갈 때 땅굴로만": "하늘로 안 올라가기 풍선", "한 번에 나오는 친구 수": "화면 최대 등장 인원", "말풍선으로 바로 대답": "숨겨서 바로 대답 받기", "클릭 통과": "터치 켜기 끄기",
+       "다른 친구도 같이 움직이게": "다른 친구들에게도 동작 말 장면", "가끔 두 친구가": "진짜 수다", "더 볼 소식": "이런 거 더 그만", "자리를 비웠다고": "자리 비움 판단",
+       "Claude가 내 컴퓨터에서": "작업 권한", "Claude가 펫을": "MCP 연결", "수다스러운 정도": "말 많기", "내가 바꾼 설정": "바꾼 것만", "고급 설정까지": "전부 보기"}
+
+
+def old_names(name):
+    return " ".join(v for k, v in OLD.items() if k in name)
 
 
 def clean(t):
@@ -97,7 +109,7 @@ def entries(tabs):
             if old is not None:                  # 한 줄에 칸이 여러 개면 하나로 (예: 밤에는 조용히 + 몇 시부터 몇 시까지)
                 old["more"] += " " + more
                 return old
-            e = {"i": i, "tab": tab, "card": card, "w": w, "name": name, "val": val, "top": top, "find": str(w.property("find") or ""),
+            e = {"i": i, "tab": tab, "card": card, "w": w, "name": name, "val": val, "top": top, "find": (str(w.property("find") or "") + " " + old_names(name)).strip(),
                  "more": " ".join((more, clean(w.toolTip())))}
             here[name] = e; out.append(e)
             return e
@@ -119,7 +131,7 @@ def entries(tabs):
                     by_card[key(c)] = add(w, t, "", more=clean(c.sub.text()), top=True)
                 elif key(w) in used or len(t) < 2 or NOISE.match(t):
                     continue
-                elif len(t) <= HELP_LEN and not w.wordWrap() and "#8a7080" not in w.styleSheet():
+                elif len(t) <= HELP_LEN and not w.wordWrap() and "#7d6573" not in w.styleSheet():
                     add(w, t, card)
                 else:
                     helps.append((w, c, t))
@@ -181,7 +193,7 @@ class FoundDelegate(QStyledItemDelegate):
         if not path:
             return
         p.save()
-        f = QFont(opt.font); f.setPointSizeF(9); p.setFont(f)
-        p.setPen(QColor("#b08a9c") if not opt.state & QStyle.State_Selected else QColor("#9a4d6e"))
+        f = QFont(opt.font); f.setPointSizeF(th.pt(9)); p.setFont(f)
+        p.setPen(th.fg(QColor("#856174") if not opt.state & QStyle.State_Selected else QColor("#9a4d6e")))
         p.drawText(QRect(opt.rect.x(), opt.rect.y(), opt.rect.width() - 12, opt.rect.height()), Qt.AlignRight | Qt.AlignVCenter, path)
         p.restore()

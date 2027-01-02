@@ -46,11 +46,11 @@ class HotkeysTab:
         w = QWidget(); v = QVBoxLayout(w)
         self.hk_grid = QGridLayout(); self.hk_grid.setHorizontalSpacing(10); self.hk_grid.setVerticalSpacing(6)
         v.addLayout(self.hk_grid)
-        self.hk_msg = QLabel(""); self.hk_msg.setStyleSheet("color:#d0588a;")
+        self.hk_msg = QLabel(""); self.hk_msg.setStyleSheet("color:#c23f72;")
         v.addWidget(self.hk_msg)
         tip = QLabel("어디서든 눌러도 돼요(다른 프로그램을 보고 있어도). Ctrl·Alt·Shift·Win 중 하나 이상 + 글자·숫자·F키·Space.\n"
                      "바꾼 단축키는 [확인]이나 [적용]을 누르면 바로 써요.")
-        tip.setStyleSheet("color:#8a7080;"); tip.setWordWrap(True); v.addWidget(tip)
+        tip.setStyleSheet("color:#7d6573;"); tip.setWordWrap(True); v.addWidget(tip)
         v.addStretch(1)
         self._hk_cap = _Capture(self)
         self.hk_fill()
@@ -67,7 +67,7 @@ class HotkeysTab:
         failed = getattr(self.app, "hotkey_failed", set())
         saved = self.app.hotkeys_cfg()
         for r, (k, name, dflt) in enumerate(HOTKEYS, start=1):
-            g.addWidget(QLabel(name + (" <span style='color:white;background:#d0588a;'>&nbsp;새로&nbsp;</span>" if k in NEW_KEYS else "")), r, 0)
+            g.addWidget(QLabel(name + (" <span style='color:white;background:#c23f72;'>&nbsp;새로&nbsp;</span>" if k in NEW_KEYS else "")), r, 0)
             cur = self.hk_draft.get(k, "")
             warn = ""
             if cur:

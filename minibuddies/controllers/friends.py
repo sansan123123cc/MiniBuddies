@@ -13,6 +13,7 @@ from PyQt5.QtGui import QColor, QPainter, QPen
 from PyQt5.QtWidgets import (
     QButtonGroup, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
+from minibuddies.ui import theme as th
 
 from minibuddies.catalog import AFF_LV, AFF_NAME
 
@@ -64,6 +65,8 @@ class FriendsController:
             d["game_min"] = d.get("game_min", 0) + 1
         if getattr(self, "games_minute", None):
             self.games_minute()
+        if getattr(self, "attend_minute", None):
+            self.attend_minute()
         if not getattr(self, "game_on", False):
             here = {b.char for b in self.buddies if b.state not in ("balloon", "dig")}
             if here:
@@ -100,21 +103,23 @@ class FriendsController:
 class LevelBar(QWidget):
     """0~1000 막대 + 단계 표시"""
     def __init__(self):
-        super().__init__(); self.pts = 0; self.setFixedHeight(40)
+        super().__init__(); self.pts = 0; self.setFixedHeight(th.px(40))
 
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
-        w = self.width() - 2; y = 24
-        p.setPen(Qt.NoPen); p.setBrush(QColor("#fbe3ee")); p.drawRoundedRect(QRectF(1, y, w, 9), 4.5, 4.5)
-        p.setBrush(QColor("#e86a9b")); p.drawRoundedRect(QRectF(1, y, max(9, w * min(1, self.pts / 1000)), 9), 4.5, 4.5)
-        p.setPen(QPen(QColor("#e3a3bf"), 1)); f = p.font(); f.setPixelSize(11); p.setFont(f)
+        w = self.width() - 2; y = th.px(24)
+        p.setPen(Qt.NoPen); p.setBrush(th.bg(QColor("#fbe3ee"))); p.drawRoundedRect(QRectF(1, y, w, 9), 4.5, 4.5)
+        p.setBrush(th.bg(QColor("#e86a9b"))); p.drawRoundedRect(QRectF(1, y, max(9, w * min(1, self.pts / 1000)), 9), 4.5, 4.5)
+        p.setPen(QPen(th.line(QColor("#e3a3bf")), 1)); f = p.font(); f.setPixelSize(th.px(11)); p.setFont(f)
+        end = -99
         for v, nm in zip(AFF_LV[1:], AFF_NAME[1:]):
             x = 1 + w * v / 1000
             p.drawLine(int(x), y - 6, int(x), y + 9)
-            p.setPen(QColor("#a0708a"))
+            p.setPen(th.fg(QColor("#7d6573")))
             tw = p.fontMetrics().horizontalAdvance(nm)
-            p.drawText(int(max(0, min(w - tw, x - tw / 2))), y - 9, nm)
-            p.setPen(QPen(QColor("#e3a3bf"), 1))
+            tx = int(max(end + 5, 0, min(w - tw, x - tw / 2))); end = tx + tw
+            p.drawText(tx, y - 9, nm)
+            p.setPen(QPen(th.line(QColor("#e3a3bf")), 1))
 
 
 class DexWindow(QDialog):
@@ -125,13 +130,13 @@ class DexWindow(QDialog):
         self.setWindowTitle("친구 도감"); self.setAttribute(Qt.WA_DeleteOnClose)
         self.setStyleSheet(settings_qss() + """
             QPushButton[chip="1"]{border-radius:13px;padding:3px 12px;background:white;color:#9a4d6e;}
-            QPushButton[chip="1"]:checked{background:#e86a9b;color:white;border-color:#e86a9b;font-weight:bold;}
+            QPushButton[chip="1"]:checked{background:#cf3f76;color:white;border-color:#cf3f76;font-weight:bold;}
             QFrame#fc{background:white;border:1px solid #f3c6d8;border-radius:12px;}
             QFrame#fc[sel="1"]{border:2px solid #e86a9b;}
             QFrame#box{background:#fff4f8;border:1px solid #f6d6e4;border-radius:10px;}
             QLabel#line{background:#fffafc;border:1px solid #f6e3ec;border-radius:9px;padding:5px 9px;}
             QLabel#lock{background:#fffafc;border:1px dashed #f3c6d8;border-radius:9px;padding:5px 9px;color:#c9a9b8;}""")
-        self.resize(1000, 640)
+        self.resize(*th.size(1000, 640))
         v = QVBoxLayout(self)
         top = QHBoxLayout(); self.grp = QButtonGroup(self)
         self.chips = {}
@@ -139,10 +144,10 @@ class DexWindow(QDialog):
             b = QPushButton(lab); b.setCheckable(True); b.setProperty("chip", "1"); b.setChecked(k == "all")
             b.clicked.connect(lambda _c, k=k: (setattr(self, "flt", k), self.fill_grid()))
             self.grp.addButton(b); top.addWidget(b); self.chips[k] = b
-        top.addStretch(1); hint = QLabel("호감도순 · 고른 친구만 보여요"); hint.setStyleSheet("color:#8a7080;"); top.addWidget(hint)
+        top.addStretch(1); hint = QLabel("호감도순 · 고른 친구만 보여요"); hint.setStyleSheet("color:#7d6573;"); top.addWidget(hint)
         v.addLayout(top)
         body = QHBoxLayout(); v.addLayout(body, 1)
-        self.gscroll = QScrollArea(); self.gscroll.setWidgetResizable(True); self.gscroll.setFixedWidth(452)
+        self.gscroll = QScrollArea(); self.gscroll.setWidgetResizable(True); self.gscroll.setFixedWidth(th.px(452))
         body.addWidget(self.gscroll)
         self.dscroll = QScrollArea(); self.dscroll.setWidgetResizable(True)
         body.addWidget(self.dscroll, 1)
@@ -167,19 +172,19 @@ class DexWindow(QDialog):
             self.sel = lst[0] if lst else None
         for i, c in enumerate(lst):
             f = QFrame(); f.setObjectName("fc"); f.setProperty("sel", "1" if c == self.sel else "0"); f.setCursor(Qt.PointingHandCursor)
-            f.setFixedSize(100, 128)
+            f.setFixedSize(th.px(100), th.px(128))
             fl = QVBoxLayout(f); fl.setContentsMargins(4, 6, 4, 6); fl.setSpacing(2)
-            pic = QLabel(); pic.setAlignment(Qt.AlignCenter); pic.setFixedHeight(70)
+            pic = QLabel(); pic.setAlignment(Qt.AlignCenter); pic.setFixedHeight(th.px(70))
             pm = thumb(a, c)
             if not pm.isNull():
-                pic.setPixmap(pm.scaled(88, 68, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                pic.setPixmap(pm.scaled(th.px(88), th.px(68), Qt.KeepAspectRatio, Qt.SmoothTransformation))
             fl.addWidget(pic)
             nm = QLabel(a.chars[c]["label"]); nm.setAlignment(Qt.AlignCenter); nm.setStyleSheet("font-weight:bold;"); fl.addWidget(nm)
             ht = QLabel(hearts(a.aff_level(self.pts(c)))); ht.setAlignment(Qt.AlignCenter); ht.setStyleSheet("color:#e86a9b;font-size:9pt;"); fl.addWidget(ht)
             f.mousePressEvent = lambda _e, c=c: self.pick(c)
             g.addWidget(f, i // 4, i % 4)
         if not lst:
-            e = QLabel("여기에 맞는 친구가 없어요"); e.setStyleSheet("color:#a0708a;padding:30px;"); g.addWidget(e, 0, 0, 1, 4)
+            e = QLabel("여기에 맞는 친구가 없어요"); e.setStyleSheet("color:#7d6573;padding:30px;"); g.addWidget(e, 0, 0, 1, 4)
         self.gscroll.setWidget(w)
         self.fill_detail()
 
@@ -200,7 +205,7 @@ class DexWindow(QDialog):
         top.addWidget(pic)
         info = QLabel(f"<span style='font-size:16pt;font-weight:bold'>{a.chars[c]['label']}</span><br>"
                       f"<span style='color:#e86a9b'>{hearts(lv)}</span> {AFF_NAME[lv]} · {p}점"
-                      + (f"<br><span style='color:#a0708a'>'{AFF_NAME[lv + 1]}'까지 ♥ {AFF_LV[lv + 1] - p}</span>" if lv + 1 < len(AFF_LV) else "<br><span style='color:#a0708a'>최고 단계예요</span>"))
+                      + (f"<br><span style='color:#7d6573'>'{AFF_NAME[lv + 1]}'까지 ♥ {AFF_LV[lv + 1] - p}</span>" if lv + 1 < len(AFF_LV) else "<br><span style='color:#7d6573'>최고 단계예요</span>"))
         top.addWidget(info, 1, Qt.AlignBottom); v.addLayout(top)
         bar = LevelBar(); bar.pts = p; v.addWidget(bar)
         s = (a.cfg.get("friend_stats") or {}).get(c) or {}
@@ -214,19 +219,19 @@ class DexWindow(QDialog):
         for val, lab in ((first, "처음 만난 날"), (f"{s.get('pats', 0)}번", "쓰다듬기"), (f"{s.get('asks', 0)}번", "물어보기"),
                          (f"{mins // 60}시간 {mins % 60}분" if mins >= 60 else f"{mins}분", "같이 있던 시간")):
             bx = QFrame(); bx.setObjectName("box"); bl = QVBoxLayout(bx); bl.setContentsMargins(6, 6, 6, 6)
-            t = QLabel(f"<b style='font-size:12pt'>{val}</b><br><span style='color:#a0708a;font-size:8.5pt'>{lab}</span>")
+            t = QLabel(f"<b style='font-size:12pt'>{val}</b><br><span style='color:#7d6573;font-size:8.5pt'>{lab}</span>")
             t.setAlignment(Qt.AlignCenter); bl.addWidget(t); st.addWidget(bx)
         v.addLayout(st)
         L = a.touch_lines(c)
         heard = sum(len(L["pat"][i]) for i in range(min(lv + 1, len(L["pat"]))))
         total = sum(len(x) for x in L["pat"])
-        hd = QLabel(f"<b>들은 말</b> <span style='color:#a0708a'>쓰다듬을 때 · {heard}/{total}</span>"); v.addWidget(hd)
+        hd = QLabel(f"<b>들은 말</b> <span style='color:#7d6573'>쓰다듬을 때 · {heard}/{total}</span>"); v.addWidget(hd)
         for i, nm in enumerate(AFF_NAME):
             if i >= len(L["pat"]):
                 break
             up = L.get("up") or []
-            t = QLabel(f"<span style='color:#d0588a;font-weight:bold'>{nm}</span>"
-                       + (f" <span style='color:#a0708a'>· 단계 오를 때 \"{up[i - 1]}\"</span>" if i > 0 and i - 1 < len(up) and i <= lv else ""))
+            t = QLabel(f"<span style='color:#c23f72;font-weight:bold'>{nm}</span>"
+                       + (f" <span style='color:#7d6573'>· 단계 오를 때 \"{up[i - 1]}\"</span>" if i > 0 and i - 1 < len(up) and i <= lv else ""))
             v.addWidget(t)
             for line in L["pat"][i]:
                 if i <= lv:

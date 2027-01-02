@@ -17,7 +17,7 @@ from minibuddies.ui.pack_group import GroupChooser
 
 PACK_FILTER = "MiniBuddies 팩 (*.mbpack *.zip)"
 PACK_ERRORS = (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, BadZipFile)
-PACK_KINDS = {"character": "캐릭터", "plugin": "플러그인", "skin": "스킨 팩"}
+PACK_KINDS = {"character": "친구", "plugin": "플러그인", "skin": "스킨 팩"}
 
 
 @dataclass(frozen=True)
@@ -36,7 +36,7 @@ def inspect_pack_files(paths, *, max_bytes=None):
                 raise ValueError(f"팩 파일은 {max_bytes // (1024 * 1024)}MB 이하여야 해요.")
             info, cover = inspect_archive(path)
             if info["id"] in ids:
-                raise ValueError(f"선택한 파일에 같은 팩 ID가 이미 있어요. {info['id']}")
+                raise ValueError(f"고른 파일에 같은 팩 ID가 이미 있어요. {info['id']}")
         except PACK_ERRORS as error:
             failures.append(f"{path.name} · {error}")
             continue

@@ -11,7 +11,6 @@ from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtWidgets import QApplication
 from minibuddies.authoring.installed import load_content, mount_skins
 from minibuddies.catalog import (
-    BUBBLE_PX,
     OUTFIT_NAME,
     SCENES,
     SCENES_ABYSS,
@@ -24,6 +23,7 @@ from minibuddies.catalog import (
     persona_of,
 )
 from minibuddies.controllers.activity import ActivityController
+from minibuddies.controllers.attend import AttendController
 from minibuddies.controllers.boots import BootsController
 from minibuddies.controllers.assistant import AssistantController
 from minibuddies.controllers.bridge import CommandBridge
@@ -62,6 +62,7 @@ from minibuddies.pets import Buddy
 from minibuddies.plugins import PluginLibrary
 from minibuddies.runtime import BASE, CHARS_DIR, ENTRY_SCRIPT, _crash_write
 from minibuddies.ui.menus import AppMenus
+from minibuddies.ui.theme import ThemeController
 from minibuddies.whatsnew import WhatsNewController
 from minibuddies.catalog.additional_outfits import apply_char_alias
 apply_char_alias()
@@ -103,6 +104,8 @@ class App(
     LightController,
     BootsController,
     QuickDoController,
+    AttendController,
+    ThemeController,
 ):
     def _cfg_auto_restore(self):
         """settings.json 이 깨졌을 때: 깨진 건 .bad 로 두고 가장 최근 백업을 읽음. 없으면 {}"""
@@ -250,7 +253,7 @@ class App(
         SCREEN["name"] = self.cfg.get("screen")
         CHAR_SCREEN.clear(); CHAR_SCREEN.update(self.cfg.get("char_screen", {}))
         SHAKE["k"] = float(self.cfg.get("shake", 0.4))
-        BUBBLE_PX["px"] = int(self.cfg.get("bubble_px", 14))
+        self.theme_boot()                                    # 글자 크기 · 밤 색 (창을 하나라도 만들기 전에)
         for base, ofs in self.outfits.items():
             cur = self.cfg.get("outfit", {}).get(base)
             self.apply_outfit(base, cur if cur in ofs else next(iter(ofs)))
@@ -446,7 +449,13 @@ class App(
                 QTimer.singleShot(random.randint(4000, 8000), lambda c=c: self.return_home(c))
 
     def run(self):
-        sys.exit(self.qapp.exec_())
+        code = self.qapp.exec_()                              # 끄면서 할 일(aboutToQuit: 저장·배경·노래·사용량 창)은 여기서 이미 끝남
+        for f in (sys.stdout, sys.stderr):
+            try:
+                f and f.flush()
+            except Exception:
+                pass
+        os._exit(code)                                        # 파이썬이 Qt 창 수백 개를 치우다 튕기던 것(access violation) → 치우지 않고 바로 끝냄
 
 
 install_builtin(App, Buddy)

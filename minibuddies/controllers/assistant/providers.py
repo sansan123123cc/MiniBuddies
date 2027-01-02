@@ -15,14 +15,14 @@ def claude_err_msg(err, what="대답"):
         t, w = lim
         return f"Claude {w + ' ' if w else ''}한도를 다 썼어요… " + (f"{bd.when_day(t, now)} {bd.hour_text(t)}에 풀려요!" if t else "조금 뒤에 다시 해 주세요!")
     if any(k in low for k in ("authenticat", "login", "log in", "401", "oauth", "token")) or "credit" in low:
-        return ("Claude 로그인이 끊겼어요! PowerShell 에서  claude auth login  을 한 번 실행해서 다시 로그인한 뒤, "
+        return ("Claude 로그인이 끊겼어요! PowerShell에서  claude auth login  을 한 번 실행해서 다시 로그인한 뒤, "
                 "펫을 다시 시작해 주세요.")
     if any(k in low for k in ("429", "rate limit", "usage limit", "quota", "overloaded", "529")):
         return "Claude 사용량이 잠깐 다 찼어요… 조금 뒤에 다시 해 주세요!"
     if "시간 초과" in (err or "") or "timeout" in low:
         return f"{what}이 너무 오래 걸려서 멈췄어요… 다시 해 주세요!"
     if "enoent" in low or "not found" in low or "찾을 수 없" in (err or ""):
-        return "Claude Code 를 못 찾았어요. 설치돼 있는지 확인해 주세요! (환경설정 › AI 대화)"
+        return "Claude Code를 못 찾았어요. 설치돼 있는지 확인해 주세요! (환경설정 › AI 대화)"
     return f"앗, {what}을 못 받았어요… ({(err or '')[:60]})"
 
 

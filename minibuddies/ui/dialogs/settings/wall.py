@@ -9,6 +9,7 @@ from PyQt5.QtWidgets import (
     QHBoxLayout, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QPushButton, QSizePolicy, QSlider, QSpinBox,
     QVBoxLayout, QWidget, QMenu, QWidgetAction,
 )
+from minibuddies.ui import theme as th
 
 from minibuddies.runtime import BASE
 from minibuddies.wallpaper import library as lib
@@ -26,7 +27,7 @@ QFrame#wdet{background:white;border:1px solid #f3c6d8;border-radius:12px;}
 QLabel#tag{background:#fbe3ee;color:#8a3a5e;border-radius:7px;padding:1px 7px;font-size:8.5pt;}
 QLabel#tagok{background:#e4f6ec;color:#2f7a52;border-radius:7px;padding:1px 7px;font-size:8.5pt;}
 QPushButton#chip{border:1px solid #f0c3d6;background:white;color:#9a4d6e;border-radius:12px;padding:3px 11px;min-height:0;}
-QPushButton#chip:checked{background:#e86a9b;color:white;border-color:#e86a9b;}
+QPushButton#chip:checked{background:#cf3f76;color:white;border-color:#cf3f76;}
 """
 
 
@@ -149,8 +150,8 @@ class WallpaperTab:
         self.w_det = QFrame(); self.w_det.setObjectName("wdet")
         self.w_det_l = QVBoxLayout(self.w_det)
         det_sa = QScrollArea(); det_sa.setWidgetResizable(True); det_sa.setWidget(self.w_det)
-        det_sa.setFixedWidth(300); det_sa.setMinimumHeight(420); det_sa.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.w_det.setMaximumWidth(284)                     # 내용이 길어도 칸 폭 안에서 줄어들게 (오른쪽이 잘리지 않게)
+        det_sa.setFixedWidth(th.px(300)); det_sa.setMinimumHeight(420); det_sa.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.w_det.setMaximumWidth(th.px(284))                     # 내용이 길어도 칸 폭 안에서 줄어들게 (오른쪽이 잘리지 않게)
         self.w_grid.setMinimumHeight(420)
         body.addWidget(det_sa)
         v.addLayout(body, 1)
@@ -177,7 +178,7 @@ class WallpaperTab:
         mins.valueChanged.connect(lambda x: self.wall_cfg("rotate_min", int(x))); rf.addWidget(mins)
         mt = QCheckBox("고른 친구와 어울리는 배경 먼저"); mt.setChecked(bool(wc.get("match", True))); mt.toggled.connect(lambda on: self.wall_cfg("match", on))
         rf.addWidget(mt); rf.addStretch(1)
-        nxt = QPushButton("무작위로 바꾸기"); nxt.clicked.connect(lambda: (app.wall_undoable(lambda: app.wall_random(self.wsel_mon if app.wcfg().get("mode") == "each" else None)), self.wall_disp()))
+        nxt = QPushButton("아무거나"); nxt.clicked.connect(lambda: (app.wall_undoable(lambda: app.wall_random(self.wsel_mon if app.wcfg().get("mode") == "each" else None)), self.wall_disp()))
         rf.addWidget(nxt)
         v.addWidget(rbox)
         QTimer.singleShot(0, lambda: self.wall_fill())
@@ -228,7 +229,7 @@ class WallpaperTab:
                 off = QLabel("꺼짐", f); off.setStyleSheet("background:rgba(0,0,0,150);color:white;padding:2px 8px;border-radius:6px;"); off.move(170, 6); off.adjustSize()
             tl = QLabel(f, objectName="dlab"); tl.setText(f"{lab} · {res}"); tl.move(2, 2); tl.adjustSize()
             if tl.width() > 214:                                 # 칸보다 길면 … 로 줄임
-                tl.setText(tl.fontMetrics().elidedText(f"{lab} · {res}", Qt.ElideRight, 200)); tl.setFixedWidth(214)
+                tl.setText(tl.fontMetrics().elidedText(f"{lab} · {res}", Qt.ElideRight, 200)); tl.setFixedWidth(th.px(214))
             tl.setToolTip(f"{lab} · {res}")
             skey = "*span*" if wc.get("mode") == "span" else name      # 한 장으로 걸치기면 소리는 하나
             mute = bool(wc["mute"].get(skey))
@@ -240,7 +241,7 @@ class WallpaperTab:
             if item:
                 nm = QLabel(f); nm.setStyleSheet("color:white;font-size:8pt;background:rgba(0,0,0,110);padding:0 4px;")
                 nm.setText(nm.fontMetrics().elidedText(item["title"], Qt.ElideRight, 140)); nm.setToolTip(item["title"])
-                nm.setMaximumWidth(150); nm.move(64, 104); nm.adjustSize()
+                nm.setMaximumWidth(th.px(150)); nm.move(64, 104); nm.adjustSize()
             f.mousePressEvent = lambda e, n=name: self._wall_pick_mon(n)   # 이벤트 함수는 None 을 돌려줘야 함 (튜플이면 PyQt 가 프로그램을 끔)
             self.w_disp_row.addWidget(f)
         self.w_disp_row.addStretch(1)
@@ -254,10 +255,10 @@ class WallpaperTab:
         app = self.app
         m = QMenu(self)
         box = QWidget(); hl = QHBoxLayout(box); hl.setContentsMargins(10, 6, 10, 6)
-        sl = QSlider(Qt.Horizontal); sl.setRange(0, 100); sl.setFixedWidth(160)
+        sl = QSlider(Qt.Horizontal); sl.setRange(0, 100); sl.setFixedWidth(th.px(160))
         sl.setValue(app.wall_vol(key))
-        lab = QLabel(f"{sl.value()}%"); lab.setFixedWidth(40)
-        mt = QPushButton("🔇" if app.wcfg()["mute"].get(key) else "🔈"); mt.setFixedWidth(34); mt.setToolTip("음소거")
+        lab = QLabel(f"{sl.value()}%"); lab.setFixedWidth(th.px(40))
+        mt = QPushButton("🔇" if app.wcfg()["mute"].get(key) else "🔈"); mt.setFixedWidth(th.px(34)); mt.setToolTip("음소거")
 
         def changed(v):
             lab.setText(f"{v}%"); app.wall_set_vol(key, v)
@@ -384,7 +385,7 @@ class WallpaperTab:
         # 이 배경 설정
         wc = app.wcfg()
         g = QGridLayout(); r = 0
-        g.addWidget(QLabel("<b style='color:#d0588a'>이 배경 설정</b>"), r, 0, 1, 2); r += 1
+        g.addWidget(QLabel("<b style='color:#c23f72'>이 배경 설정</b>"), r, 0, 1, 2); r += 1
         if it["type"] in ("video", "web"):
             g.addWidget(QLabel("소리"), r, 0)
             g.addWidget(QLabel("<span style='color:#888'>위 화면 칸의 🔊 에서 화면마다 따로</span>"), r, 1); r += 1
@@ -395,7 +396,7 @@ class WallpaperTab:
         props = {k: p for k, p in (it.get("props") or {}).items()
                  if isinstance(p, dict) and k != "schemecolor" and p.get("type") in ("bool", "slider", "combo", "color", "textinput")}
         if props and it["type"] == "web":
-            g.addWidget(QLabel("<b style='color:#d0588a'>배경이 주는 설정</b>"), r, 0, 1, 2); r += 1
+            g.addWidget(QLabel("<b style='color:#c23f72'>이 배경의 설정</b>"), r, 0, 1, 2); r += 1
             cur = dict(lib.default_props(it)); cur.update(wc["props"].get(iid) or {})
             for k, p in list(props.items())[:14]:
                 lab = QLabel(str(p.get("text") or k).replace("ui_browse_properties_", "")); lab.setWordWrap(True)

@@ -10,31 +10,32 @@ from PyQt5.QtGui import QColor, QPainter
 from PyQt5.QtWidgets import (
     QButtonGroup, QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QTimeEdit, QVBoxLayout, QWidget,
 )
+from minibuddies.ui import theme as th
 
 from minibuddies.controllers.assistant import briefdata as bd
 from minibuddies.controllers.games import RESET, parse_hm
 from minibuddies.controllers.gameside import fmt_mins
 
 SEG = ("QPushButton{border:1px solid #f3c6d8;background:white;color:#9a4d6e;border-radius:9px;padding:6px 10px;}"
-       "QPushButton:checked{background:#e86a9b;color:white;font-weight:bold;border-color:#e86a9b;}")
-NOTE = "color:#8a7080;"
+       "QPushButton:checked{background:#cf3f76;color:white;font-weight:bold;border-color:#cf3f76;}")
+NOTE = "color:#7d6573;"
 
 
 class SitHist(QWidget):
     """시각마다 앉은 횟수 (0~24시). 늘 앉는 시각 둘레는 진하게"""
     def __init__(self, hist, mid):
         super().__init__(); self.hist, self.mid = hist, mid
-        self.setFixedHeight(78); self.setMinimumWidth(300)
+        self.setFixedHeight(th.px(78)); self.setMinimumWidth(th.px(300))
 
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setPen(Qt.NoPen)
         w, h = self.width() / 24, self.height() - 18; top = max(self.hist + [1])
         for i, n in enumerate(self.hist):
             near = self.mid is not None and min(abs(i - self.mid), 24 - abs(i - self.mid)) <= 1
-            p.setBrush(QColor("#e86a9b" if near and n else "#f4bdd2"))
+            p.setBrush(th.bg(QColor("#e86a9b" if near and n else "#f4bdd2")))
             bh = max(3, (h - 4) * n / top)
             p.drawRoundedRect(QRectF(i * w + 1.5, h - bh, w - 3, bh), 2, 2)
-        p.setPen(QColor("#a0708a")); f = p.font(); f.setPointSizeF(7.5); p.setFont(f)
+        p.setPen(th.fg(QColor("#7d6573"))); f = p.font(); f.setPointSizeF(th.pt(7.5)); p.setFont(f)
         for i in (0, 6, 12, 18, 24):
             a = Qt.AlignLeft if i == 0 else Qt.AlignRight if i == 24 else Qt.AlignHCenter
             x = 0 if i == 0 else self.width() - 40 if i == 24 else i * w - 20
@@ -68,10 +69,10 @@ class SitTab:
         else:
             t = QLabel(f"앉는 시각을 배우는 중이에요 (지금 {days}일 치). 사흘 치가 모이면 앉기 1시간 전에 찾아 둬요. 그때까지는 {app.cfg.get('brief_time', '09:00')}에 찾아요.")
         t.setWordWrap(True); t.setStyleSheet(NOTE); av.addWidget(t)
-        n2 = QLabel("3시간 넘게 컴퓨터를 안 만지다가 처음 만진 시각만, 이 PC 에만 남겨요."); n2.setStyleSheet(NOTE); n2.setWordWrap(True); av.addWidget(n2)
+        n2 = QLabel("3시간 넘게 컴퓨터를 안 만지다가 처음 만진 시각만, 이 PC에만 남겨요."); n2.setStyleSheet(NOTE); n2.setWordWrap(True); av.addWidget(n2)
         v.addWidget(self.when_auto)
         self.when_fix = QWidget(); fh = QHBoxLayout(self.when_fix); fh.setContentsMargins(0, 0, 0, 0)
-        fh.addWidget(QLabel("시각")); self.brief_time.setFixedWidth(80); fh.addWidget(self.brief_time)
+        fh.addWidget(QLabel("시각")); self.brief_time.setFixedWidth(th.px(80)); fh.addWidget(self.brief_time)
         n3 = QLabel("이때 찾아 두고, 보여 주는 건 자리에 있을 때예요."); n3.setStyleSheet(NOTE); fh.addWidget(n3, 1)
         v.addWidget(self.when_fix)
 
@@ -90,7 +91,7 @@ class SitTab:
             b.setText(f"더 {len(c.get('brief_more') or [])}개 · 그만 {len(c.get('brief_less') or [])}개 — 보기·지우기…")
 
         def go():
-            d = QDialog(self); d.setWindowTitle("이런 거 더 · 그만"); d.resize(460, 380); v = QVBoxLayout(d)
+            d = QDialog(self); d.setWindowTitle("더 볼 소식 · 안 볼 소식"); d.resize(*th.size(460, 380)); v = QVBoxLayout(d)
             tip = QLabel("브리핑에서 누른 소식이에요. 다음에 찾을 때 비슷한 걸 더 찾거나 빼요. 골라서 지울 수 있어요."); tip.setWordWrap(True); v.addWidget(tip)
             lst = QListWidget(); lst.setSelectionMode(QListWidget.ExtendedSelection); v.addWidget(lst, 1)
             for k, lab in (("brief_more", "더"), ("brief_less", "그만")):
@@ -125,7 +126,7 @@ class SitTab:
                 e = QLabel("아직 없어요. 전체화면 게임을 하면 여기 생기고, 처음 10분 넘게 한 게임은 펫이 한 번 물어봐요."); e.setStyleSheet(NOTE); e.setWordWrap(True)
                 grid.addWidget(e, 0, 0, 1, 5); return
             for c, t in enumerate(("게임", "초기화", "오늘", "안 한 날 알려 주기")):
-                h = QLabel(t); h.setStyleSheet("color:#b0476f;font-weight:bold;"); grid.addWidget(h, 0, c)
+                h = QLabel(t); h.setStyleSheet("color:#a83b65;font-weight:bold;"); grid.addWidget(h, 0, c)
             for r, (k, g) in enumerate(sorted(games.items(), key=lambda x: (not x[1].get("daily"), -sum((x[1].get("log") or {}).values()))), 1):
                 nm = QLineEdit(g.get("name") or k); nm.setToolTip(k); grid.addWidget(nm, r, 0)
                 hh, mm = parse_hm(g.get("reset", RESET))
@@ -133,7 +134,7 @@ class SitTab:
                 n = self.app.game_today(k)
                 td = QLabel(f"{fmt_mins(n)} ✓" if n >= 3 else "아직"); td.setStyleSheet("color:#2e9d5b;" if n >= 3 else NOTE); grid.addWidget(td, r, 2)
                 on = QCheckBox(); on.setChecked(bool(g.get("daily"))); grid.addWidget(on, r, 3, Qt.AlignHCenter)
-                x = QPushButton("✕"); x.setAutoDefault(False); x.setToolTip("목록에서 지우기"); x.setFixedWidth(30); x.setStyleSheet("padding:3px 0;")
+                x = QPushButton("✕"); x.setAutoDefault(False); x.setToolTip("목록에서 지우기"); x.setFixedWidth(th.px(30)); x.setStyleSheet("padding:3px 0;")
                 x.clicked.connect(lambda _c, k=k: (games.pop(k, None), self.app.save_cfg(), fill())); grid.addWidget(x, r, 4)
                 self.games_rows[k] = (nm, te, on)
             grid.setColumnStretch(0, 1)

@@ -7,27 +7,28 @@ from PyQt5.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
+from minibuddies.ui import theme as th
 
 from minibuddies.controllers.assistant import briefdata as bd
 from minibuddies.controllers.gameside import tone
 
 QSS = """
 QWidget{font-family:'Malgun Gothic','맑은 고딕',sans-serif;font-size:9.5pt;color:#4a2f40;background:transparent;}
-QLabel#hd{font-size:12pt;font-weight:bold;color:#3f2735;} QLabel#sub{color:#a0708a;font-size:8.5pt;}
-QLabel#sec{color:#d0588a;font-weight:bold;font-size:9.5pt;}
+QLabel#hd{font-size:12pt;font-weight:bold;color:#3f2735;} QLabel#sub{color:#7d6573;font-size:8.5pt;}
+QLabel#sec{color:#c23f72;font-weight:bold;font-size:9.5pt;}
 QLabel#title{font-weight:bold;color:#3f2735;} QLabel#line{color:#8a6a7a;font-size:8.5pt;}
 QLabel#due,QLabel#tag,QLabel#soon{border-radius:6px;padding:1px 6px;font-size:8.5pt;font-weight:bold;}
 QLabel#due{background:#fff0c2;color:#9a6a00;} QLabel#soon{background:#ffd3de;color:#c2255c;} QLabel#tag{background:#fbe3ee;color:#c0487a;}
 QLabel#code{background:#fbe3ee;color:#8a2f5a;border-radius:5px;padding:1px 6px;font-family:Consolas,'D2Coding',monospace;font-size:9pt;}
 QFrame#row{background:white;border:1px solid #f3d3e0;border-radius:11px;}
 QFrame#ans{background:#fff5f9;border:none;border-radius:8px;} QFrame#ans QLabel{color:#5a3a4c;font-size:9pt;}
-QPushButton{background:#fbe3ee;color:#b0476f;border:1px solid #f3c6d8;border-radius:8px;padding:4px 10px;font-size:9pt;}
+QPushButton{background:#fbe3ee;color:#a83b65;border:1px solid #f3c6d8;border-radius:8px;padding:4px 10px;font-size:9pt;}
 QPushButton:hover{background:#f7cfe0;} QPushButton:disabled{color:#c9a3b5;background:#fdf3f7;}
-QPushButton[on="1"]{background:#e86a9b;color:white;border-color:#e86a9b;font-weight:bold;}
-QPushButton#pri{background:#e86a9b;color:white;border-color:#e86a9b;font-weight:bold;padding:7px 14px;font-size:9.5pt;} QPushButton#pri:hover{background:#dd5a8d;}
+QPushButton[on="1"]{background:#cf3f76;color:white;border-color:#cf3f76;font-weight:bold;}
+QPushButton#pri{background:#cf3f76;color:white;border-color:#cf3f76;font-weight:bold;padding:7px 14px;font-size:9.5pt;} QPushButton#pri:hover{background:#dd5a8d;}
 QPushButton#pad{padding:7px 14px;font-size:9.5pt;}
-QPushButton#x{background:transparent;border:none;color:#a0708a;font-size:11pt;padding:0 6px;} QPushButton#x:hover{color:#5a3a4c;}
-QPushButton#link{background:transparent;border:none;color:#b0476f;text-decoration:underline;padding:0;font-size:8.5pt;text-align:left;}
+QPushButton#x{background:transparent;border:none;color:#7d6573;font-size:11pt;padding:0 6px;} QPushButton#x:hover{color:#5a3a4c;}
+QPushButton#link{background:transparent;border:none;color:#a83b65;text-decoration:underline;padding:0;font-size:8.5pt;text-align:left;}
 QScrollArea{border:none;background:transparent;}
 QScrollBar:vertical{width:8px;background:transparent;margin:0;} QScrollBar::handle:vertical{background:#f0c3d6;border-radius:4px;min-height:24px;}
 QScrollBar::add-line,QScrollBar::sub-line{height:0;}
@@ -63,7 +64,7 @@ class NewsRow(QFrame):
         else:
             chip = QLabel(bd.topic_tag(x["topic"])); chip.setObjectName("tag")
         chip.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed); l1.addWidget(chip, 0, Qt.AlignVCenter)
-        ti = _Title(_esc(x["title"]) + (" <span style='color:#a0708a;font-weight:normal'>후속</span>" if x.get("follow") else "")
+        ti = _Title(_esc(x["title"]) + (" <span style='color:#7d6573;font-weight:normal'>후속</span>" if x.get("follow") else "")
                     + (" <span style='color:#e86a9b'>●</span>" if x.get("new") else ""), self.toggle)
         l1.addWidget(ti, 1, Qt.AlignVCenter)
         l2 = QHBoxLayout(); l2.setSpacing(7); v.addLayout(l2)
@@ -73,7 +74,7 @@ class NewsRow(QFrame):
         if not x["official"]:
             bits.append("팬 사이트·커뮤니티 정보")
         if x["url"]:
-            bits.append(f"<a href=\"{_esc(x['url'])}\" style='color:#b0476f'>{_esc(bd.host_of(x['url']))}</a>")
+            bits.append(f"<a href=\"{_esc(x['url'])}\" style='color:#a83b65'>{_esc(bd.host_of(x['url']))}</a>")
         ln = QLabel(" · ".join(bits)); ln.setObjectName("line"); ln.setWordWrap(True); ln.setOpenExternalLinks(True); l2.addWidget(ln, 1)
         bt = QHBoxLayout(); bt.setSpacing(5); top.addLayout(bt)
         self.btn = {}
@@ -135,7 +136,7 @@ class NewsRow(QFrame):
         t = QLabel(_esc(self.x["detail"] or self.x["line"] or "더 적힌 내용이 없어요")); t.setWordWrap(True); t.setTextInteractionFlags(Qt.TextSelectableByMouse)
         a.addWidget(t)
         self.dug = QLabel(); self.dug.setWordWrap(True); self.dug.setTextInteractionFlags(Qt.TextSelectableByMouse); self.dug.hide(); a.addWidget(self.dug)
-        self.dig_btn = QPushButton("더 찾아보기 (Claude 가 이 소식만 검색)"); self.dig_btn.setObjectName("link"); self.dig_btn.setCursor(Qt.PointingHandCursor)
+        self.dig_btn = QPushButton("더 찾아보기 (Claude가 이 소식만 검색)"); self.dig_btn.setObjectName("link"); self.dig_btn.setCursor(Qt.PointingHandCursor)
         self.dig_btn.clicked.connect(self.dig); a.addWidget(self.dig_btn)
         got = (self.rec.get("more") or {}).get(self.x["id"])
         if got:
@@ -146,7 +147,7 @@ class NewsRow(QFrame):
         self.resized()
 
     def show_dug(self, text, ok):
-        self.dug.setText(("<b style='color:#d0588a'>더 찾아본 것</b><br>" if ok else "") + _esc(text).replace("\n", "<br>")); self.dug.show()
+        self.dug.setText(("<b style='color:#c23f72'>더 찾아본 것</b><br>" if ok else "") + _esc(text).replace("\n", "<br>")); self.dug.show()
         self.dig_btn.setVisible(not ok); self.dig_btn.setEnabled(True); self.dig_btn.setText("다시 찾아보기")
         self.resized()
 
@@ -156,7 +157,7 @@ class NewsRow(QFrame):
         def done(text, ok):
             self._safe(lambda: self.ans is not None and self.show_dug(text, ok))
         if self.app.brief_dig(self.rec, self.x, done) is False:
-            self.show_dug("Claude Code 가 깔려 있어야 더 찾아볼 수 있어요.", False)
+            self.show_dug("Claude Code가 깔려 있어야 더 찾아볼 수 있어요.", False)
         self.resized()
 
 
@@ -227,7 +228,7 @@ class BriefCard(QWidget):
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         path = QPainterPath(); path.addRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 16, 16)
-        p.fillPath(path, QColor(255, 247, 251, 252)); p.setPen(QPen(QColor(232, 106, 155, 110), 1.4)); p.drawPath(path)
+        p.fillPath(path, th.bg(QColor(255, 247, 251, 252))); p.setPen(QPen(th.line(QColor(232, 106, 155, 110)), 1.4)); p.drawPath(path)
 
     # ── 크기·자리 ──
     def fit_later(self):
@@ -334,11 +335,11 @@ class Envelope(QWidget):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         r = QRectF(3, 12, 44, 31)
         path = QPainterPath(); path.addRoundedRect(r, 5, 5)
-        p.fillPath(path, QColor("#fffafc")); p.setPen(QPen(QColor("#d0588a"), 2)); p.drawPath(path)
+        p.fillPath(path, th.bg(QColor("#fffafc"))); p.setPen(QPen(th.line(QColor("#c23f72")), 2)); p.drawPath(path)
         p.drawPolyline(QPointF(r.left() + 2, r.top() + 3), QPointF(r.center().x(), r.top() + 18), QPointF(r.right() - 2, r.top() + 3))
         if self.n:
-            p.setPen(Qt.NoPen); p.setBrush(QColor("#e8336d")); p.drawEllipse(QRectF(35, 2, 21, 21))
-            f = QFont(self.font()); f.setPixelSize(12); f.setBold(True); p.setFont(f); p.setPen(QColor("white"))
+            p.setPen(Qt.NoPen); p.setBrush(th.bg(QColor("#e8336d"))); p.drawEllipse(QRectF(35, 2, 21, 21))
+            f = QFont(self.font()); f.setPixelSize(th.px(12)); f.setBold(True); p.setFont(f); p.setPen(th.fg(QColor("white")))
             p.drawText(QRectF(35, 2, 21, 20), Qt.AlignCenter, str(min(self.n, 99)))
 
     def mouseReleaseEvent(self, e):

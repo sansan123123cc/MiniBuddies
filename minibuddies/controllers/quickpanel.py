@@ -9,28 +9,29 @@ from PyQt5.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import (
     QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QMenu, QProgressBar, QPushButton, QVBoxLayout, QWidget,
 )
+from minibuddies.ui import theme as th
 
 QSS = """
 QWidget{font-family:'Malgun Gothic','맑은 고딕',sans-serif;font-size:10pt;color:#5a3a4c;background:transparent;}
 QLabel#name{font-size:11.5pt;font-weight:bold;}
-QLabel#status{color:#a0708a;font-size:9pt;}
-QLabel#sec{color:#d0588a;font-weight:bold;}
-QLabel#sub{color:#a0708a;font-size:8.5pt;}
-QPushButton{background:#fbe3ee;color:#b0476f;border:1px solid #f3c6d8;border-radius:9px;padding:6px 8px;}
+QLabel#status{color:#7d6573;font-size:9pt;}
+QLabel#sec{color:#c23f72;font-weight:bold;}
+QLabel#sub{color:#7d6573;font-size:8.5pt;}
+QPushButton{background:#fbe3ee;color:#a83b65;border:1px solid #f3c6d8;border-radius:9px;padding:6px 8px;}
 QPushButton:hover{background:#f7cfe0;}
 QPushButton#tg{background:white;color:#9a4d6e;border-radius:12px;padding:8px 2px;font-size:9pt;}
-QPushButton#tg:checked{background:#e86a9b;border-color:#e86a9b;color:white;font-weight:bold;}
+QPushButton#tg:checked{background:#cf3f76;border-color:#cf3f76;color:white;font-weight:bold;}
 QPushButton#tg:disabled{color:#d6bcc8;background:#fdf6f9;}
 QPushButton#seg{background:white;color:#9a4d6e;padding:5px 2px;font-size:9pt;}
 QPushButton#seg:hover{background:#fbe3ee;}
-QPushButton#seg:checked{background:#e86a9b;border-color:#e86a9b;color:white;font-weight:bold;}
-QPushButton#link{background:transparent;border:none;color:#a0708a;text-decoration:underline;padding:0;font-size:9pt;}
-QPushButton#x{background:transparent;border:none;color:#a0708a;font-size:11pt;padding:0 4px;}
+QPushButton#seg:checked{background:#cf3f76;border-color:#cf3f76;color:white;font-weight:bold;}
+QPushButton#link{background:transparent;border:none;color:#7d6573;text-decoration:underline;padding:0;font-size:9pt;}
+QPushButton#x{background:transparent;border:none;color:#7d6573;font-size:11pt;padding:0 4px;}
 QFrame#box{background:white;border:1px solid #f3c6d8;border-radius:12px;}
 QProgressBar{background:#fbe3ee;border:none;border-radius:3px;max-height:6px;}
 QProgressBar::chunk{background:#e86a9b;border-radius:3px;}
 """
-DOT = {"claude": "#e86a9b", "remind": "#f0a040", "brief": "#9b8ad6", "update": "#5fb3a8", "diary": "#e0a050"}
+DOT = {"claude": "#e86a9b", "remind": "#f0a040", "brief": "#9b8ad6", "update": "#5fb3a8", "diary": "#e0a050", "attend": "#d65f9c"}
 
 
 class QuickPanel(QWidget):
@@ -39,7 +40,7 @@ class QuickPanel(QWidget):
         self.app = app
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setStyleSheet(QSS)
-        self.setFixedWidth(360)
+        self.setFixedWidth(th.px(360))
         self.t = QTimer(self, timeout=self.refresh); self.t.setInterval(5000)
         v = QVBoxLayout(self); v.setContentsMargins(16, 14, 16, 14); v.setSpacing(10)
         # 머리
@@ -54,7 +55,7 @@ class QuickPanel(QWidget):
         hd.addLayout(nm, 1)
         x = QPushButton("✕"); x.setObjectName("x"); x.clicked.connect(self.close); hd.addWidget(x, 0, Qt.AlignTop)
         v.addLayout(hd)
-        fs = QPushButton("⌕  무엇이든 찾기"); fs.setStyleSheet("text-align:left;background:white;color:#a0708a;padding:7px 10px;border-radius:10px;")
+        fs = QPushButton("⌕  무엇이든 찾기"); fs.setStyleSheet("text-align:left;background:white;color:#7d6573;padding:7px 10px;border-radius:10px;")
         fs.setCursor(Qt.PointingHandCursor); fs.clicked.connect(lambda: (self.close(), self.app.open_palette()))
         v.addWidget(fs); self.find_btn = fs
         # 토글 4개
@@ -114,8 +115,8 @@ class QuickPanel(QWidget):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         path = QPainterPath(); path.addRoundedRect(r, 16, 16)
-        p.fillPath(path, QColor(255, 240, 247, 248))
-        p.setPen(QPen(QColor(232, 106, 155, 90), 1)); p.drawPath(path)
+        p.fillPath(path, th.bg(QColor(255, 240, 247, 248)))
+        p.setPen(QPen(th.line(QColor(232, 106, 155, 90)), 1)); p.drawPath(path)
 
     # ── 채우기 ──
     def refresh(self):
@@ -169,7 +170,7 @@ class QuickPanel(QWidget):
             h.addWidget(dot, 0, Qt.AlignTop)
             txt = n.get("text", ""); txt = txt if len(txt) <= 44 else txt[:44] + "…"
             name = n.get("name") or {"update": "업데이트", "remind": "예약 알림", "brief": "브리핑"}.get(n.get("kind"), "")
-            lb = QLabel(f"<b>{_esc(name)}</b> {_esc(txt)}<br><span style='color:#a0708a;font-size:8.5pt'>{when_text(n.get('at'))}"
+            lb = QLabel(f"<b>{_esc(name)}</b> {_esc(txt)}<br><span style='color:#7d6573;font-size:8.5pt'>{when_text(n.get('at'))}"
                         + (" · 게임 중에 온 알림" if n.get("game") else "") + "</span>")
             lb.setWordWrap(True); h.addWidget(lb, 1)
             row.setStyleSheet("QWidget{border-top:1px solid #f6d6e4;} QLabel{border:none;}")
@@ -188,6 +189,9 @@ class QuickPanel(QWidget):
         lim = a.limit_row() if hasattr(a, "limit_row") else None
         if lim:
             rows.append(lim)
+        at = a.attend_row() if hasattr(a, "attend_row") else None
+        if at:
+            rows.append((*at, lambda: (self.close(), a.attend_start())))
         if getattr(a, "upd_ready", None):
             rows.append(("⬆", "업데이트 받아 둠", "자리 비우면 켤게요 · 그때까진 그대로", "지금 켜기", lambda: (self.close(), a.upd_install("빠른 패널"))))
         key = [r[:4] for r in rows]
@@ -201,7 +205,7 @@ class QuickPanel(QWidget):
         for ic, title, sub, btn, fn in rows:
             bx = QFrame(); bx.setObjectName("box"); h = QHBoxLayout(bx); h.setContentsMargins(12, 7, 10, 7); h.setSpacing(8)
             i = QLabel(ic); i.setStyleSheet("font-size:12pt;"); h.addWidget(i)
-            t = QLabel(f"<b>{_esc(title)}</b><br><span style='color:#a0708a;font-size:8.5pt'>{_esc(sub)}</span>"); t.setWordWrap(True); h.addWidget(t, 1)
+            t = QLabel(f"<b>{_esc(title)}</b><br><span style='color:#7d6573;font-size:8.5pt'>{_esc(sub)}</span>"); t.setWordWrap(True); h.addWidget(t, 1)
             if btn:
                 b = QPushButton(btn); b.setStyleSheet("padding:4px 10px;font-size:9pt;"); b.clicked.connect(lambda _c, fn=fn: fn()); h.addWidget(b)
             self.notes.addWidget(bx)

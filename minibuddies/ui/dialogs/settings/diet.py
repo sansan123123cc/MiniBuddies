@@ -16,9 +16,10 @@ NOT_SETTING = {"game_mode", "focus", "sleep_mode", "rest_mode"}
 # 저장하는 값이 영어인 것 → 보이는 말
 CHOICE_TEXT = {"game_scope": {"one": "게임하는 모니터만", "all": "전부"}, "brief_when": {"auto": "앉는 시간에 맞춰", "fix": "정한 시각"},
                "upd_when": {"away": "자리 비웠을 때", "now": "받자마자"},
+               "text_size": {0: "작게", 1: "보통", 2: "크게", 3: "아주 크게"}, "theme": {"night": "밤에만 어둡게", "light": "늘 밝게", "dark": "늘 어둡게"},
                "name_card": {"click": "한 번 누르면", "hover": "올려 두면", "off": "안 띄우기"}}
 # '▾ 자세히'에 접을 줄 (줄 이름이나 체크 글자의 시작)
-FOLD = {"화면": ("합동 장면 흔들림", "화면 그리기", "항상 위에 두기", "다른 창·전체화면 위에도")}
+FOLD = {"화면": ("장면이 나올 때 화면 흔들림", "펫 움직임의 부드러움", "항상 위에 두기", "다른 창·전체화면 위에도")}
 
 
 def _same(a, b):
@@ -136,7 +137,7 @@ class DietMixin:
                 continue
             ws = [w for row in rows for w in row]
             tog = QLabel(); tog.setCursor(Qt.PointingHandCursor)
-            tog.setStyleSheet("color:#b0476f;font-weight:bold;padding:6px 0 2px;")
+            tog.setStyleSheet("color:#a83b65;font-weight:bold;padding:6px 0 2px;")
             fold = {"ws": ws, "tog": tog, "open": False, "n": len(rows)}
 
             def setopen(on, fold=fold):

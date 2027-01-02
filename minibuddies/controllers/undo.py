@@ -7,13 +7,14 @@
 from PyQt5.QtCore import QRectF, Qt, QTimer
 from PyQt5.QtGui import QColor, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from minibuddies.ui import theme as th
 
 LIFE_MS = 6000
 QSS = """
 QWidget{font-family:'Malgun Gothic','맑은 고딕',sans-serif;font-size:10pt;color:#5a3a4c;background:transparent;}
-QPushButton#undo{background:#e86a9b;color:white;border:1px solid #e86a9b;border-radius:8px;padding:3px 10px;font-weight:bold;}
-QPushButton#undo:hover{background:#d0588a;}
-QPushButton#x{background:transparent;border:none;color:#a0708a;padding:0 2px;}
+QPushButton#undo{background:#cf3f76;color:white;border:1px solid #cf3f76;border-radius:8px;padding:3px 10px;font-weight:bold;}
+QPushButton#undo:hover{background:#c23f72;}
+QPushButton#x{background:transparent;border:none;color:#7d6573;padding:0 2px;}
 """
 
 
@@ -21,7 +22,7 @@ class Toast(QWidget):
     def __init__(self, stack, msg, undo):
         super().__init__()
         self.stack, self.undo_fn = stack, undo
-        self.setFixedWidth(340)
+        self.setFixedWidth(th.px(340))
         h = QHBoxLayout(self); h.setContentsMargins(12, 10, 10, 12); h.setSpacing(8)
         lb = QLabel(msg); lb.setWordWrap(True); h.addWidget(lb, 1)
         if undo:
@@ -42,7 +43,7 @@ class Toast(QWidget):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         path = QPainterPath(); path.addRoundedRect(r, 12, 12)
-        p.fillPath(path, QColor(255, 240, 247, 250)); p.setPen(QPen(QColor(232, 106, 155, 115), 1)); p.drawPath(path)
+        p.fillPath(path, th.bg(QColor(255, 240, 247, 250))); p.setPen(QPen(th.line(QColor(232, 106, 155, 115)), 1)); p.drawPath(path)
         p.setClipPath(path)
         p.fillRect(QRectF(0, self.height() - 3, self.width() * max(0, self.left) / LIFE_MS, 3), QColor("#e86a9b"))
 

@@ -16,6 +16,7 @@ from PyQt5.QtWidgets import (
     QApplication, QCheckBox, QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QTextBrowser,
     QVBoxLayout,
 )
+from minibuddies.ui import theme as th
 
 from minibuddies.runtime import MCP_HOME
 
@@ -179,12 +180,12 @@ class DiaryWindow(QDialog):
         self.setStyleSheet(settings_qss() + """
             QListWidget{background:#fffafc;border:1px solid #f3c6d8;border-radius:12px;}
             QListWidget::item{padding:6px;border-radius:9px;color:#9a4d6e;}
-            QListWidget::item:selected{background:#e86a9b;color:white;font-weight:bold;}
+            QListWidget::item:selected{background:#cf3f76;color:white;font-weight:bold;}
             QTextBrowser{background:white;border:1px solid #f3c6d8;border-radius:12px;padding:10px 14px;}""")
-        self.resize(900, 600)
+        self.resize(*th.size(900, 600))
         v = QVBoxLayout(self)
         body = QHBoxLayout(); v.addLayout(body, 1)
-        self.days = QListWidget(); self.days.setFixedWidth(200); self.days.currentRowChanged.connect(self.show_day)
+        self.days = QListWidget(); self.days.setFixedWidth(th.px(200)); self.days.currentRowChanged.connect(self.show_day)
         body.addWidget(self.days)
         right = QVBoxLayout(); body.addLayout(right, 1)
         self.page = QTextBrowser(); right.addWidget(self.page, 1)
@@ -195,7 +196,7 @@ class DiaryWindow(QDialog):
         self.now = QPushButton("오늘 일기 지금 쓰기"); self.now.clicked.connect(self.write_now); acts.addWidget(self.now)
         right.addLayout(acts)
         opt = QHBoxLayout()
-        on = QCheckBox(f"매일 {HOUR}:00 에 쓰기 (그때 꺼져 있으면 다음에 켤 때)"); on.setChecked(bool(app.cfg.get("diary_on", True)))
+        on = QCheckBox(f"매일 {HOUR}:00에 쓰기 (그때 꺼져 있으면 다음에 켤 때)"); on.setChecked(bool(app.cfg.get("diary_on", True)))
         on.toggled.connect(lambda x: (app.cfg.__setitem__("diary_on", x), app.save_cfg())); opt.addWidget(on)
         opt.addWidget(QLabel("· 쓰는 친구: 호감도 제일 높은 친구"))
         cl = QCheckBox("Claude로 더 자연스럽게 쓰기 (끄면 정해진 문장)"); cl.setChecked(bool(app.cfg.get("diary_claude", False)))
@@ -224,7 +225,7 @@ class DiaryWindow(QDialog):
         if self.items:
             self.days.setCurrentRow(0); self.show_day(0)
         else:
-            self.page.setHtml("<p style='color:#a0708a'>아직 일기가 없어요. 오늘 밤 23시에 친구가 첫 일기를 써요.<br>"
+            self.page.setHtml("<p style='color:#7d6573'>아직 일기가 없어요. 오늘 밤 23시에 친구가 첫 일기를 써요.<br>"
                               "기다리기 싫으면 [오늘 일기 지금 쓰기]를 눌러 보세요.</p>")
         self.read.setEnabled(bool(self.items))
 
@@ -243,15 +244,15 @@ class DiaryWindow(QDialog):
             chips.append(f"물어보기 {st['asks']}번")
         if st.get("game_min"):
             chips.append(f"게임 모드 {fmt_min(st['game_min'])}")
-        chip_html = " ".join(f"<span style='background:#fbe3ee;color:#b0476f'>&nbsp;{c}&nbsp;</span>" for c in chips)
+        chip_html = " ".join(f"<span style='background:#fbe3ee;color:#a83b65'>&nbsp;{c}&nbsp;</span>" for c in chips)
         body = "<br>".join(_esc(x) for x in d.get("text", "").split("\n"))
         try:
             dt = datetime.date.fromisoformat(d.get("date", "")); title = f"{dt.month}월 {dt.day}일"
         except ValueError:
             title = d.get("date", "")
-        self.page.setHtml(f"<h3 style='color:#d0588a'>{title} · {_esc(d.get('name', ''))}의 일기</h3><p>{chip_html}</p>"
+        self.page.setHtml(f"<h3 style='color:#c23f72'>{title} · {_esc(d.get('name', ''))}의 일기</h3><p>{chip_html}</p>"
                           f"<p style='font-size:11.5pt;line-height:180%'>{body}</p>"
-                          + ("<p style='color:#c9a9b8;font-size:8.5pt'>Claude 로 썼어요</p>" if d.get("by") == "claude" else ""))
+                          + ("<p style='color:#c9a9b8;font-size:8.5pt'>Claude로 썼어요</p>" if d.get("by") == "claude" else ""))
 
     def cur(self):
         i = self.days.currentRow()

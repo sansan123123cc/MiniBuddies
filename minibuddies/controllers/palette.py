@@ -7,6 +7,7 @@
 from PyQt5.QtCore import QRectF, Qt, QTimer
 from PyQt5.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import QApplication, QLabel, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
+from minibuddies.ui import theme as th
 
 CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
 SKIP = ("종료",)
@@ -15,8 +16,9 @@ QWidget{font-family:'Malgun Gothic','맑은 고딕',sans-serif;color:#4a3a44;bac
 QLineEdit{background:white;border:none;border-bottom:1px solid #f3d3e1;padding:12px 14px;font-size:13pt;border-top-left-radius:16px;border-top-right-radius:16px;}
 QListWidget{background:transparent;border:none;outline:none;font-size:10.5pt;padding:4px;}
 QListWidget::item{padding:7px 10px;border-radius:9px;}
-QListWidget::item:selected{background:#e86a9b;color:white;}
-QLabel#ft{color:#a0708a;font-size:8.5pt;padding:6px 14px;border-top:1px solid #f3d3e1;}
+QListWidget::item:selected{background:#cf3f76;color:white;}
+QScrollBar:vertical{width:10px;background:transparent;margin:2px;} QScrollBar::handle:vertical{background:#f0c3d6;border-radius:3px;min-height:30px;} QScrollBar::add-line,QScrollBar::sub-line{height:0;}
+QLabel#ft{color:#7d6573;font-size:8.5pt;padding:6px 14px;border-top:1px solid #f3d3e1;}
 """
 
 
@@ -39,12 +41,12 @@ class Palette(QWidget):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         self.app = app
         self.setAttribute(Qt.WA_TranslucentBackground); self.setAttribute(Qt.WA_DeleteOnClose)
-        self.setStyleSheet(QSS); self.setFixedWidth(600)
+        self.setStyleSheet(QSS); self.setFixedWidth(th.px(600))
         v = QVBoxLayout(self); v.setContentsMargins(1, 1, 1, 1); v.setSpacing(0)
         self.q = QLineEdit(); self.q.setPlaceholderText("무엇이든 찾기 — 리제 부르기, 집중, ㅂㄱ(초성), 배경…")
         self.q.textChanged.connect(self.fill); self.q.installEventFilter(self)
         v.addWidget(self.q)
-        self.lst = QListWidget(); self.lst.setFixedHeight(380); self.lst.itemActivated.connect(lambda it: self.run(it))
+        self.lst = QListWidget(); self.lst.setFixedHeight(th.px(380)); self.lst.itemActivated.connect(lambda it: self.run(it))
         self.lst.itemClicked.connect(lambda it: self.run(it))
         v.addWidget(self.lst)
         hk = app.hotkey_label("palette")
@@ -55,7 +57,7 @@ class Palette(QWidget):
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         path = QPainterPath(); path.addRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 16, 16)
-        p.fillPath(path, QColor(255, 244, 248, 252)); p.setPen(QPen(QColor(232, 106, 155, 120), 1)); p.drawPath(path)
+        p.fillPath(path, th.bg(QColor(255, 244, 248, 252))); p.setPen(QPen(th.line(QColor(232, 106, 155, 120)), 1)); p.drawPath(path)
 
     # ── 목록 모으기 ──
     def collect(self):
@@ -99,7 +101,7 @@ class Palette(QWidget):
                 out.append({"group": "친구", "label": f"{lab} 부르기", "path": "우클릭 › 다 같이 · 부르기", "run": lambda c=c: a.add(None, "drop", c), "char": c})
         now = a.team_now() if hasattr(a, "team_now") else None
         for t in (a.teams_list() if hasattr(a, "teams_list") else []):     # 팀 바꾸기 (4탄)
-            out.append({"group": "친구", "label": f"팀: {t['name']}" + (" (지금)" if t["name"] == now else ""), "path": "환경설정 › 캐릭터 › 팀",
+            out.append({"group": "친구", "label": f"팀: {t['name']}" + (" (지금)" if t["name"] == now else ""), "path": "환경설정 › 친구 › 팀",
                         "words": "팀 바꾸기 " + " ".join(a.chars[c]["label"] for c in t["chars"] if c in a.chars),
                         "run": lambda n=t["name"]: a.team_apply(n)})
         try:
@@ -150,8 +152,8 @@ class Palette(QWidget):
         for grp, i in rows:
             if grp != g:
                 g = grp
-                h = QListWidgetItem(grp); h.setFlags(Qt.NoItemFlags); h.setForeground(QColor("#b0476f"))
-                f = h.font(); f.setBold(True); f.setPointSizeF(8.5); h.setFont(f)
+                h = QListWidgetItem(grp); h.setFlags(Qt.NoItemFlags); h.setForeground(th.fg(QColor("#a83b65")))
+                f = h.font(); f.setBold(True); f.setPointSizeF(th.pt(8.5)); h.setFont(f)
                 self.lst.addItem(h)
             it = QListWidgetItem(f"{i['label']}    ·  {i['path']}")
             it.setData(Qt.UserRole, len(self.rows)); self.rows.append(i)

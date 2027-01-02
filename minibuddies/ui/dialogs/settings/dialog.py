@@ -17,7 +17,8 @@ from PyQt5.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from minibuddies.catalog import ALARMS, APP_NAME, BUBBLE_PX, TICK
+from minibuddies.ui import theme as th
+from minibuddies.catalog import ALARMS, APP_NAME, TICK
 from minibuddies.desktop import CHAR_SCREEN, target_screen
 from minibuddies.runtime import BASE
 from minibuddies.ui.dialogs.settings.activities import ActivityTabs
@@ -30,6 +31,8 @@ from minibuddies.ui.dialogs.settings.packs import InstalledPacks
 from minibuddies.ui.dialogs.settings.quick import QuickTab
 from minibuddies.ui.dialogs.settings.hotkeys_tab import HotkeysTab
 from minibuddies.ui.dialogs.settings.quiet_tab import QuietTab
+from minibuddies.ui.theme import level_of
+from minibuddies.ui.dialogs.settings.attend_tab import AttendTab
 from minibuddies.ui.dialogs.settings.cards import CardsMixin
 from minibuddies.ui.dialogs.settings.diet import DietMixin
 from minibuddies.ui.dialogs.settings.find import PATH as FOUND_PATH, FoundDelegate, search as settings_search
@@ -50,7 +53,7 @@ def settings_qss():
                 from PyQt5.QtGui import QColor, QPolygon
                 pm = QPixmap(16, 13); pm.fill(Qt.transparent)
                 pa = QPainter(pm); pa.setRenderHint(QPainter.Antialiasing)
-                pa.setPen(Qt.NoPen); pa.setBrush(QColor("#d0588a"))
+                pa.setPen(Qt.NoPen); pa.setBrush(QColor("#c23f72"))
                 pa.drawPolygon(QPolygon([QPoint(x, y) for x, y in pts])); pa.end()
                 pm.save(path)
             except Exception:
@@ -72,15 +75,15 @@ QDialog QWidget{font-family:'Malgun Gothic','맑은 고딕',sans-serif;font-size
 QTabWidget::pane{border:1px solid #f3c6d8;border-radius:12px;background:#fffafc;top:-1px;}
 QTabBar::tab{background:#fbe3ee;color:#9a4d6e;border:1px solid #f3c6d8;border-bottom:none;padding:7px 18px;margin-right:3px;
   border-top-left-radius:10px;border-top-right-radius:10px;}
-QTabBar::tab:selected{background:#fffafc;color:#d0588a;font-weight:bold;}
+QTabBar::tab:selected{background:#fffafc;color:#c23f72;font-weight:bold;}
 QTabBar::tab:hover:!selected{background:#f7d3e3;}
 QGroupBox{border:1px solid #f3c6d8;border-radius:12px;margin-top:16px;padding:12px 8px 8px;background:#ffffff;}
 QGroupBox QGroupBox{background:#fff8fb;}
-QGroupBox::title{subcontrol-origin:margin;left:14px;padding:0 6px;color:#d0588a;font-weight:bold;}
-QPushButton{background:#fbe3ee;color:#b0476f;border:1px solid #f3c6d8;border-radius:9px;padding:5px 14px;min-height:20px;}
+QGroupBox::title{subcontrol-origin:margin;left:14px;padding:0 6px;color:#c23f72;font-weight:bold;}
+QPushButton{background:#fbe3ee;color:#a83b65;border:1px solid #f3c6d8;border-radius:9px;padding:5px 14px;min-height:20px;}
 QPushButton:hover{background:#f7cfe0;}
 QPushButton:pressed{background:#f0b7cf;}
-QPushButton:default{background:#e86a9b;color:white;border-color:#e86a9b;font-weight:bold;}
+QPushButton:default{background:#cf3f76;color:white;border-color:#cf3f76;font-weight:bold;}
 QPushButton:disabled{color:#c9a9b8;background:#f8eef3;}
 QCheckBox{spacing:8px;}
 QCheckBox::indicator,QListWidget::indicator{width:17px;height:17px;border:1px solid #e3a3bf;border-radius:5px;background:white;}
@@ -93,7 +96,7 @@ QComboBox::down-arrow{image:url(%(dn)s);width:12px;height:9px;margin-right:8px;}
 QAbstractSpinBox::up-button,QAbstractSpinBox::down-button{width:16px;border:none;background:transparent;}
 QAbstractSpinBox::up-arrow{image:url(%(up)s);width:10px;height:7px;}
 QAbstractSpinBox::down-arrow{image:url(%(dn)s);width:10px;height:7px;}
-QComboBox QAbstractItemView{background:white;border:1px solid #f0c3d6;selection-background-color:#fbe3ee;selection-color:#b0476f;}
+QComboBox QAbstractItemView{background:white;border:1px solid #f0c3d6;selection-background-color:#fbe3ee;selection-color:#a83b65;}
 QSlider::groove:horizontal{height:6px;background:#f3d9e5;border-radius:3px;}
 QSlider::sub-page:horizontal{background:#e86a9b;border-radius:3px;}
 QSlider::handle:horizontal{background:white;border:2px solid #e86a9b;width:14px;margin:-6px 0;border-radius:9px;}
@@ -133,7 +136,7 @@ class SideTabs(QTabWidget):
         self.nav.takeItem(index)
 
 
-class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitTab, CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
+class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitTab, AttendTab, CharacterTabs, WallpaperTab, WidgetsTab, AppearanceTabs, ActivityTabs, IntegrationTabs, QDialog):
     """환경설정 창 — 고른 값은 [확인]/[적용]을 눌러야 반영되고 settings.json 에 저장됨"""
 
     def __init__(self, app):
@@ -141,7 +144,7 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         self.app = app
         self.setWindowTitle(f"환경설정 — {APP_NAME}")
         self.setWindowFlags(Qt.Dialog | Qt.WindowCloseButtonHint | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint)   # 항상 위 X (보고 있을 때만 펫보다 위)
-        self.setMinimumWidth(900)
+        self.setMinimumWidth(th.px(900))
         self.setStyleSheet(settings_qss())
         tabs = SideTabs()
         self.picks = {}
@@ -150,7 +153,7 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         self.outfit_box = {}
         # 왼쪽 목록의 묶음은 nav.PLACE: 펫 · 바탕화면 · 비서 · 컴퓨터 · 창작 (같은 묶음끼리 붙여서 더할 것)
         etc_w = self.tab_etc()                 # AI 대화 (여기서 만든 사용량 창·MCP·자동 실행은 '연결·도구'로)
-        tabs.addTab(self.tab_chars(), "캐릭터")
+        tabs.addTab(self.tab_chars(), "친구")
         if app.outfits:
             tabs.addTab(self._stack([("의상", self.tab_outfit())]), "의상")
         tabs.addTab(self._stack([("모니터 · 창 · 말풍선", self.tab_screen())]), "화면")
@@ -167,13 +170,13 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         except Exception as error:
             from minibuddies.runtime import _crash_write
             _crash_write(f"[환경설정 위젯] {error}\n")
-        tabs.addTab(self._stack([("알림 시각", self.tab_alarm()), ("매일 하는 게임", self.tab_games()), ("노래 목록", self.tab_music())]), "알림·노래")
+        tabs.addTab(self._stack([("알림 시각", self.tab_alarm()), ("매일 하는 게임", self.tab_games()), ("출석 한 바퀴", self.tab_attend()), ("노래 목록", self.tab_music())]), "알림·노래")
         self.tabs = tabs
         tabs.addTab(etc_w, "AI 대화")
         tabs.addTab(self._stack([("단축키", self.tab_hotkeys())]), "단축키")
         tabs.addTab(self._stack([("시작", self.au), ("", self.usage_box), ("", self.mcp_box)]), "연결·도구")
         tabs.addTab(self._stack([("", self.tab_update()),
-                                 ("", QLabel("설정은 프로그램 폴더의 settings.json 에 저장돼요."))]), "업데이트")
+                                 ("", QLabel("설정은 프로그램 폴더의 settings.json에 저장돼요."))]), "업데이트")
         editor_button = QPushButton("제작 에디터 열기…")
         editor_button.clicked.connect(self.open_pack_editor)
         editor_page = QWidget(); editor_layout = QVBoxLayout(editor_page)
@@ -239,10 +242,23 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         self.resize(_w, _h)
         self.move(max(cur.left() + 10, cur.center().x() - _w // 2), max(cur.top() + 30, cur.center().y() - _h // 2))
 
+    def reopen(self):
+        try:
+            if self.isVisible():
+                tab = self.tabs.tabText(self.tabs.currentIndex()); g = self.pos()
+                self.close(); self.app.open_settings(tab)
+                if self.app.settings_dlg is not None:
+                    self.app.settings_dlg.move(g)
+        except RuntimeError:
+            pass
+
     def open_pack_editor(self):
         from minibuddies.ui.editor.dialog import PackEditor
 
-        PackEditor(self.app, self).exec_()
+        from minibuddies.ui import theme
+        with theme.plain():                                  # 제작 에디터는 밤에도 그대로
+            ed = PackEditor(self.app, self)
+        ed.setProperty("mbplain", True); ed.exec_()
         self.installed_packs.refresh()
         self.refresh_character_list()
 
@@ -259,12 +275,12 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         box = QVBoxLayout()
         self.set_q = QLineEdit(); self.set_q.setClearButtonEnabled(True)
         self.set_q.setPlaceholderText("설정 찾기 — 예: 크기, 알림, 검색, Gemini, 자동 실행 (초성 ㅋㄱ 도 돼요)")
-        self.set_res = QListWidget(); self.set_res.setObjectName("found"); self.set_res.setMaximumHeight(226); self.set_res.hide()
+        self.set_res = QListWidget(); self.set_res.setObjectName("found"); self.set_res.setMaximumHeight(th.px(226)); self.set_res.hide()
         qrow = QHBoxLayout(); qrow.addWidget(self.set_q, 1)
         self.diet_btn = QPushButton("내가 바꾼 설정"); self.diet_btn.setToolTip("기본값에서 바꾼 설정만 모아 보기")
         self.diet_btn.clicked.connect(lambda: self.diet_show())
         qrow.addWidget(self.diet_btn)
-        self.set_hint = QLabel("바꾼 건 아래 [확인]이나 [적용]을 누르면 저장돼요."); self.set_hint.setStyleSheet("color:#b0476f;"); self.set_hint.hide()
+        self.set_hint = QLabel("바꾼 건 아래 [확인]이나 [적용]을 누르면 저장돼요."); self.set_hint.setStyleSheet("color:#a83b65;"); self.set_hint.hide()
         box.addLayout(qrow); box.addWidget(self.set_res); box.addWidget(self.set_hint)
         self.set_res.setItemDelegate(FoundDelegate(self.set_res))
 
@@ -425,7 +441,7 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
         if self.picks:
             sel = [c for c in app.roster if c in self.picks and self.picks[c].isChecked()]
             if not sel:
-                self.pick_note.setText("한 명 이상 골라 주세요 (캐릭터는 그대로 뒀어요)")
+                self.pick_note.setText("한 명 이상 골라 주세요 (친구는 그대로 뒀어요)")
                 self.pick_set(app.team)
             elif set(sel) != set(app.team):
                 self.pick_note.setText("")
@@ -453,22 +469,19 @@ class SettingsDialog(CardsMixin, DietMixin, QuickTab, HotkeysTab, QuietTab, SitT
             cfg["cursor_avoid"] = self.cav.isChecked()
         if hasattr(self, "wx_cb"):
             cfg["weather"] = self.wx_cb.isChecked()
-        if self.bpx.currentData() != BUBBLE_PX["px"]:
-            BUBBLE_PX["px"] = cfg["bubble_px"] = int(self.bpx.currentData())
-            for b in app.buddies:                        # 지금 떠 있는 말풍선도 새 크기로
-                if b.bubble:
-                    old = b.bubble
-                    b.bubble = Bubble(old.text, old.sticky, old.on_close)
-                    b.bubble.note_ids = getattr(old, "note_ids", None)
-                    old.on_close = None; old.close()
-                    b.place_bubble(); b.bubble.show()
+        if self.theme_cb.currentData() != cfg.get("theme", "night"):
+            cfg["theme"] = self.theme_cb.currentData(); cfg["night_told"] = True
+        if self.txt_size.currentData() != level_of(cfg):
+            app.set_text_size(self.txt_size.currentData())
+            QTimer.singleShot(0, self.reopen)                # 칸 너비까지 새 크기에 맞추려고 창을 다시 엶 ([확인]이면 이미 닫혀서 안 엶)
+        QTimer.singleShot(0, app.theme_tick)
         app.climb_windows = cfg["climb"] = self.climb.isChecked()
         if getattr(self, "game_auto", None) is not None:
             cfg["game_auto"] = self.game_auto.isChecked()
             cfg["remember_pos"] = self.remember_pos.isChecked()
             app.name_card_set(self.name_card.currentData())
         self.quiet_apply()
-        self.sit_apply()                                     # 브리핑 찾는 때·게임할 때·매일 하는 게임·업데이트 (6탄)
+        self.sit_apply(); self.attend_apply()                                     # 브리핑 찾는 때·게임할 때·매일 하는 게임·업데이트 (6탄)
         if getattr(self, "hk_draft", None) is not None:
             self.hk_apply()                                  # 단축키 저장 + 다시 등록
         if self.ontop.isChecked() != app.on_top:

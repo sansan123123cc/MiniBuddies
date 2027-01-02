@@ -10,10 +10,11 @@
 from PyQt5.QtCore import QRect, QRectF, QSize, Qt
 from PyQt5.QtGui import QColor, QFont, QPainter, QPen
 from PyQt5.QtWidgets import QListWidget, QStyle, QStyledItemDelegate
+from minibuddies.ui import theme as th
 
 PLACE = {
     "자주 쓰는 것": ("", "⭐"),
-    "캐릭터": ("펫", "🧸"), "의상": ("펫", "👗"), "화면": ("펫", "🖥️"), "움직임·놀이": ("펫", "🎈"),
+    "친구": ("펫", "🧸"), "의상": ("펫", "👗"), "화면": ("펫", "🖥️"), "움직임·놀이": ("펫", "🎈"),
     "배경화면": ("바탕화면", "🌄"), "위젯": ("바탕화면", "🧩"),
     "알림·노래": ("비서", "🔔"), "AI 대화": ("비서", "💬"),
     "단축키": ("컴퓨터", "⌨️"), "연결·도구": ("컴퓨터", "🔌"), "업데이트": ("컴퓨터", "🔄"),
@@ -30,8 +31,8 @@ class NavDelegate(QStyledItemDelegate):
 
     def sizeHint(self, opt, index):
         first, last, head = self.nav.edge(index.row())
-        h = ROW + (HEAD if first and head else PAD if first else 0) + (PAD if last else 0) + (GAP if first and index.row() else 0)
-        return QSize(WIDTH - 20, h)
+        h = th.px(ROW) + (th.px(HEAD) if first and head else PAD if first else 0) + (PAD if last else 0) + (GAP if first and index.row() else 0)
+        return QSize(th.px(WIDTH) - 20, h)
 
     def paint(self, p, opt, index):
         row = index.row()
@@ -40,24 +41,24 @@ class NavDelegate(QStyledItemDelegate):
         r = self.nav.cell(row, opt.rect)
         p.save(); p.setRenderHint(QPainter.Antialiasing)
         if first and head:
-            f = QFont(opt.font); f.setPointSizeF(9); f.setBold(True); p.setFont(f)
-            p.setPen(QColor("#d0588a"))
-            hr = QRect(r.x() + 7, r.y() - HEAD, r.width() - 14, HEAD)
+            f = QFont(opt.font); f.setPointSizeF(th.pt(9)); f.setBold(True); p.setFont(f)
+            p.setPen(th.fg(QColor("#c23f72")))
+            hr = QRect(r.x() + 7, r.y() - th.px(HEAD), r.width() - 14, th.px(HEAD))
             p.drawText(hr, Qt.AlignLeft | Qt.AlignVCenter, head)
             x = hr.x() + p.fontMetrics().horizontalAdvance(head) + 8
-            p.setPen(QPen(QColor("#f6d6e4"), 1)); p.drawLine(x, hr.center().y() + 1, hr.right(), hr.center().y() + 1)
+            p.setPen(QPen(th.line(QColor("#f6d6e4")), 1)); p.drawLine(x, hr.center().y() + 1, hr.right(), hr.center().y() + 1)
         on = bool(opt.state & QStyle.State_Selected)
         if on or opt.state & QStyle.State_MouseOver:
-            p.setPen(Qt.NoPen); p.setBrush(QColor("#e86a9b") if on else QColor("#fdeaf2")); p.drawRoundedRect(QRectF(r), 8, 8)
-        f = QFont(opt.font); f.setPointSizeF(10.5); p.setFont(f)
-        p.setPen(QColor("white") if on else QColor("#4a3a44"))
+            p.setPen(Qt.NoPen); p.setBrush(th.bg(QColor("#cf3f76") if on else QColor("#fdeaf2"))); p.drawRoundedRect(QRectF(r), 8, 8)
+        f = QFont(opt.font); f.setPointSizeF(th.pt(10.5)); p.setFont(f)
+        p.setPen(th.fg(QColor("white") if on else QColor("#4a3a44")))
         p.drawText(QRect(r.x() + 7, r.y(), 24, r.height()), Qt.AlignCenter, PLACE.get(name, ("", "•"))[1])
         f.setBold(on); p.setFont(f)
         p.drawText(QRect(r.x() + 37, r.y(), r.width() - 40, r.height()), Qt.AlignLeft | Qt.AlignVCenter, name)
         n = self.nav.counts.get(name, 0)
         if n:
-            f.setBold(False); f.setPointSizeF(8.5); p.setFont(f)
-            p.setPen(QColor(255, 255, 255, 220) if on else QColor("#b08a9c"))
+            f.setBold(False); f.setPointSizeF(th.pt(8.5)); p.setFont(f)
+            p.setPen(th.fg(QColor(255, 255, 255, 220) if on else QColor("#856174")))
             p.drawText(QRect(r.x(), r.y(), r.width() - 9, r.height()), Qt.AlignRight | Qt.AlignVCenter, f"{n}개 바꿈")
         p.restore()
 
@@ -68,7 +69,7 @@ class Nav(QListWidget):
     def __init__(self):
         super().__init__()
         self.counts = {}
-        self.setObjectName("nav"); self.setFixedWidth(WIDTH)
+        self.setObjectName("nav"); self.setFixedWidth(th.px(WIDTH))
         self.setVerticalScrollMode(QListWidget.ScrollPerPixel)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setMouseTracking(True)
@@ -87,8 +88,8 @@ class Nav(QListWidget):
     def cell(self, row, rect):
         """눌리는 칸 자리 (위의 묶음 이름·간격, 아래 여백을 뺀 것)"""
         first, last, head = self.edge(row)
-        top = rect.bottom() + 1 - (PAD if last else 0) - ROW
-        return QRect(rect.x() + 5, top, rect.width() - 10, ROW)
+        top = rect.bottom() + 1 - (PAD if last else 0) - th.px(ROW)
+        return QRect(rect.x() + 5, top, rect.width() - 10, th.px(ROW))
 
     def set_counts(self, counts):
         self.counts = dict(counts)
@@ -108,7 +109,7 @@ class Nav(QListWidget):
 
     def paintEvent(self, e):
         p = QPainter(self.viewport()); p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(QPen(QColor("#f3c6d8"), 1)); p.setBrush(QColor("white"))
+        p.setPen(QPen(th.line(QColor("#f3c6d8")), 1)); p.setBrush(th.bg(QColor("white")))
         top = None
         for i in range(self.count()):
             first, last, head = self.edge(i)

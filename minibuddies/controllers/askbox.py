@@ -10,21 +10,22 @@ from PyQt5.QtCore import QPoint, QRectF, Qt, QTimer
 from PyQt5.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PyQt5.QtCore import QPointF
 from PyQt5.QtWidgets import QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
+from minibuddies.ui import theme as th
 
 CHIPS = ("10분 뒤에 알려 줘", "브리핑 보여 줘", "배경 바꿔 줘", "램 뭐가 먹어?", "집중 25분 시작")
 QSS = """
 QWidget{font-family:'Malgun Gothic','맑은 고딕',sans-serif;font-size:10pt;color:#333;background:transparent;}
-QLabel#hd{font-weight:bold;color:#5a3a4c;} QLabel#mode{color:#a0708a;font-size:8.5pt;} QLabel#tip{color:#a0708a;font-size:8pt;}
+QLabel#hd{font-weight:bold;color:#5a3a4c;} QLabel#mode{color:#7d6573;font-size:8.5pt;} QLabel#tip{color:#7d6573;font-size:8pt;}
 QPlainTextEdit{background:#fffafc;border:1px solid #f3c6d8;border-radius:10px;padding:4px 6px;font-size:10.5pt;}
 QPlainTextEdit:focus{border-color:#e86a9b;}
-QPushButton{background:#fbe3ee;color:#b0476f;border:1px solid #f3c6d8;border-radius:9px;padding:4px 10px;}
+QPushButton{background:#fbe3ee;color:#a83b65;border:1px solid #f3c6d8;border-radius:9px;padding:4px 10px;}
 QPushButton:hover{background:#f7cfe0;}
-QPushButton#pri{background:#e86a9b;color:white;border-color:#e86a9b;font-weight:bold;}
+QPushButton#pri{background:#cf3f76;color:white;border-color:#cf3f76;font-weight:bold;}
 QPushButton#chip{background:#fff4f8;color:#9a4d6e;border-radius:12px;padding:2px 9px;font-size:9pt;}
-QPushButton#link{background:transparent;border:none;color:#a0708a;text-decoration:underline;padding:0;font-size:8.5pt;}
+QPushButton#link{background:transparent;border:none;color:#7d6573;text-decoration:underline;padding:0;font-size:8.5pt;}
 QFrame#do{background:#fff6fa;border:1px solid #f3d3e0;border-radius:10px;} QFrame#do[on="1"]{background:#fde4ee;border:1px solid #e86a9b;}
 QFrame#do QLabel{color:#8a6a7a;font-size:8.5pt;} QFrame#do QLabel#nm{color:#3f2735;font-size:10pt;font-weight:bold;} QFrame#do QLabel#ic{font-size:13pt;}
-QFrame#do QLabel#key{background:white;border:1px solid #e8a7c2;border-radius:5px;padding:1px 7px;color:#b0476f;font-weight:bold;}
+QFrame#do QLabel#key{background:white;border:1px solid #e8a7c2;border-radius:5px;padding:1px 7px;color:#a83b65;font-weight:bold;}
 """
 
 
@@ -76,7 +77,7 @@ class AskBox(QWidget):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         self.app, self.b = app, b
         self.setAttribute(Qt.WA_TranslucentBackground); self.setAttribute(Qt.WA_DeleteOnClose)
-        self.setStyleSheet(QSS); self.setFixedWidth(440)
+        self.setStyleSheet(QSS); self.setFixedWidth(th.px(440))
         lab = app.chars[b.char]["label"]
         self.window_only = False
         v = QVBoxLayout(self); v.setContentsMargins(16, 12, 16, 22); v.setSpacing(7)
@@ -91,7 +92,7 @@ class AskBox(QWidget):
             lk.clicked.connect(lambda: (setattr(self, "window_only", True), self.send()))
             hd.addWidget(lk)
         v.addLayout(hd)
-        self.ed = _Edit(self); self.ed.setFixedHeight(62)
+        self.ed = _Edit(self); self.ed.setFixedHeight(th.px(62))
         self.ed.setPlaceholderText(f"{lab}한테 궁금한 거 있어?")
         self.ed.setPlainText((app.cfg.get("ask_drafts") or {}).get(b.char, ""))
         self.ed.textChanged.connect(self.keep)
@@ -181,7 +182,7 @@ class AskBox(QWidget):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
         path = bubble_path(w, h)
-        p.fillPath(path, QColor(255, 255, 255, 250)); p.setPen(QPen(QColor(40, 30, 45), 2)); p.drawPath(path)
+        p.fillPath(path, th.bg(QColor(255, 255, 255, 250))); p.setPen(QPen(th.edge(), 2)); p.drawPath(path)
 
     def place(self):
         b = self.b
