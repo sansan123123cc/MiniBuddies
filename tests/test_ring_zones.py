@@ -101,7 +101,7 @@ class AppTest(unittest.TestCase):
         a = self.app; a.menu_open(QPoint(300, 300), self.b); a.ring.t0 -= 4; wait(60); self.assertIsNone(a.ring)
 
     def test_more_has_everything(self):
-        a = self.app; a.menu_open(QPoint(300, 300), self.b); a.ring.go(5); wait(50)
+        a = self.app; a.menu_open(QPoint(300, 300), self.b); a.ring.go(5); wait(5)
         m = a._more; names = [c[0] for _t, g in m.groups(self.b) for c in g if c[1] is not None]
         for w in ("🏷️ 이름표", "🧸 둘이 놀기", "🎉 모여 놀기", "👋 친구 부르기", "🌄 배경", "🧩 위젯", "◐ 투명도", "⏰ 예약 알림", "⚙️ 설정", "⏻ 종료"):
             self.assertIn(w, names)

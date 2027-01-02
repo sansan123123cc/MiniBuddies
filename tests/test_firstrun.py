@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from PyQt5.QtCore import QPoint, Qt
 from PyQt5.QtTest import QTest
+from PyQt5.QtWidgets import QApplication
 
 from appkit import Kit, wait
 
@@ -61,7 +62,7 @@ class FirstRunTest(unittest.TestCase):
         w = self.first(self.remote); wait(400); self.assertEqual(len(w.tb), 4); self.assertFalse(w.nx.isEnabled()); self.assertFalse(w.tb["arisa"].icon().isNull())
         w.tb["arisa"].click(); w.tb["lize"].click(); wait(600); self.assertEqual(set(w.walkers), {"arisa", "lize"}); w.tb["lize"].click(); self.assertEqual(set(w.walkers), {"arisa"}); self.assertEqual(json.loads((self.base / "update.json").read_text())["chars"], ["arisa"])
         w.next(); w.pick_chat(3, "안녕"); w.next(); w.choice["auto"] = False; w.next(); a = w.walkers["arisa"]; a.grab(); c = QPoint(150, 150)
-        QTest.mouseClick(a, Qt.LeftButton, pos=c); wait(320); self.assertEqual(w.learn, {"tap"}); QTest.mouseDClick(a, Qt.LeftButton, pos=c); wait(300); self.assertEqual(w.learn, {"tap", "dbl"}); w.did("drag"); self.assertIn("다 배웠어요", w.sb.text())
+        QTest.mouseClick(a, Qt.LeftButton, pos=c); wait(320); self.assertEqual(w.learn, {"tap"}); QTest.mouseDClick(a, Qt.LeftButton, pos=c); wait(300); self.assertEqual(w.learn, {"tap", "dbl"}); QTest.mouseRelease(a, Qt.LeftButton, pos=c); self.assertFalse(int(QApplication.mouseButtons())); w.did("drag"); self.assertIn("다 배웠어요", w.sb.text())
         w.next()
         for _i in range(100):
             if w.result == "ok":
