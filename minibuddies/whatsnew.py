@@ -81,6 +81,8 @@ class WhatsNewController:
 
     def big_go(self, b):
         _lab, tab, card = (list(b["go"]) + [None])[:3]
+        if tab.startswith("!"):                                     # 설정이 아니라 바로 하는 것 (App 의 함수 이름)
+            getattr(self, tab[1:])(); return
         self.open_settings(tab)
         d = getattr(self, "settings_dlg", None)
         if card and d is not None:
@@ -89,7 +91,11 @@ class WhatsNewController:
     def whatsnew_open(self, bigs=None, lines=(), parent=None, everything=False):
         from minibuddies.ui.dialogs.newcard import NewCard
         w = NewCard(self, bigs_of(load_notes(), 30) if bigs is None else bigs, list(lines), parent, everything)
-        self.new_card = w; w.place() if parent is None else None; w.show(); w.raise_()
+        self.new_card = w
+        if bigs is None:                                            # 직접 열면 꼬마 집의 '바뀐 것' 쪽, 업데이트 뒤엔 작은 카드
+            self.home_show("new", w)
+        else:
+            w.place(); w.show(); w.raise_()
         return w
 
     # '새로' 표시: 일주일 동안, 그 칸에 들어가 보면 사라짐

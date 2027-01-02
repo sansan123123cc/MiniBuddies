@@ -19,7 +19,7 @@ qa = QApplication.instance() or QApplication([])
 from minibuddies import app as application
 from minibuddies.catalog import SQUADS
 from minibuddies.controllers import diary, inbox
-from minibuddies.controllers.palette import Palette
+from minibuddies.controllers.onebox import OneBox
 from minibuddies.ui.dialogs.settings.nav import PLACE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,16 +94,16 @@ class SquadMenuTest(unittest.TestCase):
             self.assertEqual(star[1:], [f"★ {lab}랑 놀기 › 잠깐 외출 보내기"])
 
     def test_palette_finds_what_is_inside_submenus(self):
-        p = Palette(self.app)
+        p = OneBox(self.app, self.app.buddies[0], center=True); p.items = p.items or p.collect()
         try:
             lab = [x["label"] for x in p.items]
             self.assertIn("숨바꼭질 (바닥에 숨은 애들 찾기)", lab)
             self.assertIn("환경설정…", lab)
             self.assertTrue(any("랑 놀기" in x["path"] for x in p.items), "○○이랑 놀기 안의 것도 찾아야 함")
-            first = [x["label"] for _g, x in [(0, r) for r in p.rows]]
+            first = [r["name"] for r in p.rows]
             self.assertNotIn("숨바꼭질 (바닥에 숨은 애들 찾기)", first, "빈 칸일 땐 놀이가 자리를 차지하지 않게")
-            p.fill("숨바")
-            self.assertEqual([r["label"] for r in p.rows][:1], ["숨바꼭질 (바닥에 숨은 애들 찾기)"])
+            p.ed.setPlainText("숨바")
+            self.assertEqual([r["name"] for r in p.rows][:1], ["숨바꼭질 (바닥에 숨은 애들 찾기)"])
             for c in SQUADS[SQ]:                       # 나와 있는 친구에게 '부르기' 를 보여 주면 눌렀을 때 오히려 떠남
                 self.assertNotIn(f"{self.app.chars[c]['label']} 부르기", lab)
             self.assertEqual(len(lab), len({(x["group"], x["label"], x["path"]) for x in p.items}))

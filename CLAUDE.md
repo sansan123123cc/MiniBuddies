@@ -9,6 +9,14 @@ PC 와 안드로이드 앱 둘 다 반영하는 게 원칙입니다.
 - 캐릭터 리깅용 파츠(머리·몸통·팔·다리·뒷머리 등을 떼어 낸 그림)를 비롯한 앞으로의 이미지 작업은 Claude 가 직접 그리지 말고 ChatGPT(웨일에서)로 만들 것.
 - 리깅 대상: SD 캐릭터 위주. LD·제미니판(드레스가 몸 전체를 덮는 캐릭터)은 영상 프레임 방식 유지.
 
+## 2027-01-02 · 8·9·15탄: 한 칸 · 꼬마 집 · 위젯 꾸미기 (5묶음)
+
+- **한 칸(8)** `controllers/onebox.py`(`OneBox`) — 물어보기 칸과 명령 팔레트를 합침. 따닥 = 펫 위, Win+Alt+Space = 가운데, 내용은 같음. 찾을 것 모으기는 `palette.Items.collect`, `askbox.py` 에는 말풍선 단추 줄(ActionBar)만 남음. 맨 윗줄 규칙은 `OneBox.make`, 빈 칸 추천은 `suggest()`. 켜고 끄는 설정은 Enter 로 바로(`flip`), 지우기·종료처럼 `DANGER` 에 걸리는 이름은 두 번 눌러야 함. 최근 것 `cfg.one_recent`.
+- **꼬마 집(9)** `ui/dialogs/home.py` — `open_inbox`·`open_diary`·`open_dex`·`open_briefing`·`open_claude_history`·`whatsnew_open` 이 창을 만들어 `home_show(쪽, 창)` 에 넘기면 한 창의 쪽이 됨. **새 읽는 창은 따로 띄우지 말고 `PAGES` 에 더해 이렇게.** 떠난 쪽은 치우고 돌아오면 새로 만듦. 창에 `home_mode()` 가 있으면 끼울 때 부름(닫기 단추 숨기기). 챙길 것 `musts()`. 폭 460 아래면 좁은 모양. 세워 두는 창이라 업데이트를 막지 않음(다시 켠 뒤 `home_again`). Ctrl+Alt+H.
+- **위젯 꾸미기(15)** `widgets/deco.py`(판·상자), `controllers/widgetsets.py`(묶음·상황에 맞춰), `widgets/extra.py`(출석·오늘 한 줄·AI 사용량). 꾸미는 동안 진짜 위젯 창은 닫고 그림(`grab`)만 그림. 묶음은 가장자리까지 거리로 저장. 묶음에서 빠진 위젯은 `cfg.widget_keep` 에 남아 메모 글이 안 사라짐. Ctrl+Alt+W 는 '잠그기' → '꾸미기'(끝내면 잠김).
+- 칩·단추 줄이 좁은 창에서 잘리면 `ui/flow.FlowLayout`. PyQt 이벤트 함수를 바꿔 끼울 땐 None 을 돌려줄 것(`w.reject = self.close` 가 bool 을 돌려줘서 프로그램이 꺼졌음).
+- 테스트 `test_onebox`·`test_home`·`test_widget_deco`. PC 만 해당.
+
 ## 2027-01-02 · 14·19·23탄: 옷장 · 친해지면 생기는 것 · 바뀐 것 눌러 보기 (4묶음)
 
 - **옷장(14)** `controllers/wardrobe.py`, 환경설정 › 의상 = `settings/wardrobe.py`. 친구마다 횟수 `cfg.outfit_freq`(자주 5~10분 · 가끔 12~25분 · 안 함 = 예전 `outfit_lock`), ★만 `outfit_star`/`outfit_staronly`. 상황별 옷 `cfg.outfit_rules`{친구: {rain|night|focus|week: 옷}}, 기본 끔(`outfit_rule_on`), 상황이 끝나면 입던 옷으로 · 그동안 직접 고른 옷은 안 건드림 · 합동 장면 중엔 기다림. 이름표 카드에 옷 그림 세 장.

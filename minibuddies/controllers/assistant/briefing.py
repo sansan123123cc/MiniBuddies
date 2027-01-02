@@ -475,21 +475,14 @@ class BriefingController:
 
     def open_briefing(self, day=None):
         ds = bd.days(self.brief_dir())
-        if not ds:
-            sp = self.brief_pet()
-            if sp:
-                sp.say("아직 받은 브리핑이 없어~ '지금 브리핑 받기'를 눌러 봐!", 120)
-            return
         if getattr(self, "inbox_seen", None):
             self.inbox_seen(kind="brief")
         if self.brief_card_open():
             self.brief_card_win.finish("done")
         c = self.cfg.get("brief_card") or {}
-        if c.get("st") in ("ready", "later") and (day or ds[0]) == c.get("day"):       # 창으로 봤으니 카드·편지는 치움
+        if c.get("st") in ("ready", "later") and (day or (ds or [None])[0]) == c.get("day"):       # 창으로 봤으니 카드·편지는 치움
             c["st"] = "done"; self.save_cfg(); self.brief_envelope()
-        w = getattr(self, "brief_win", None)
-        if w is None:
-            w = self.brief_win = BriefingWindow(self)
-        w.reload(select=day or ds[0])
-        w.show(); w.raise_(); w.activateWindow()
+        w = self.brief_win = self.home_has("brief") or BriefingWindow(self)
+        w.reload(select=day or (ds or [None])[0])
+        self.home_show("brief", w)
         self.ask_log("briefing: open")

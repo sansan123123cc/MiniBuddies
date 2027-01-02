@@ -248,13 +248,15 @@ class AppMenus:
         add_m = wgm.addMenu("위젯 더하기")
         for _k, (_n, _d, _s) in _WT.items():
             add_m.addAction(_n, lambda k=_k: self.widget_add(k, (QApplication.screenAt(pos) or QApplication.primaryScreen()).name()))
+        wgm.addAction("바탕화면에서 꾸미기" + (f"  ({self.hotkey_label('lock')})" if self.hotkey_label("lock") else ""), self.widgets_deco)
         _wg = self.wgcfg()
         if _wg.get("items"):
-            wgm.addAction("모두 잠그기/풀기" + (f"  ({self.hotkey_label('lock')})" if self.hotkey_label("lock") else ""), self.widgets_lock_all)
+            wgm.addAction("모두 잠그기/풀기", self.widgets_lock_all)
             wgm.addAction("위젯 숨기기" if _wg.get("on") else "위젯 보이기", lambda: self.widgets_show(not _wg.get("on")))
         wgm.addAction("위젯 관리…", lambda: self.open_settings("위젯"))
         tl = top.addMenu("도구")                                              # 사용량·브리핑·예약 알림
-        tl.addAction("무엇이든 찾기 (명령 팔레트)" + (f"  {self.hotkey_label('palette')}" if self.hotkey_label("palette") else ""), self.open_palette)
+        tl.addAction("꼬마 집 열기 (오늘 · 브리핑 · 알림 · 일기)" + (f"  {self.hotkey_label('home')}" if self.hotkey_label("home") else ""), self.open_home)
+        tl.addAction("무엇이든 쓰기 (시키기 · 찾기 · 묻기)" + (f"  {self.hotkey_label('palette')}" if self.hotkey_label("palette") else ""), self.open_palette)
         tl.addAction("빠른 패널 열기 (트레이 아이콘 클릭)", lambda: self.open_quick_panel(QCursor.pos()))
         tl.addAction(f"알림함 ({len(self.inbox_load())})", self.open_inbox)
         tl.addAction("친구 도감", lambda: self.open_dex(who.char))
@@ -431,6 +433,7 @@ class AppMenus:
             tm.addSeparator()
             tm.addAction("코덱무관플레이어", lambda: self.open_app("player"))
             tm.addAction("이름표 (이미지 파일명 편집기)", lambda: self.open_app("nametag"))
+            tm.addAction("꼬마 집 열기…", self.open_home)
             tm.addAction("알림함…", self.open_inbox)
             tm.addAction("친구 도감…", self.open_dex)
             tm.addAction("펫 일기…", self.open_diary)

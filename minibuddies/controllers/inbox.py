@@ -15,6 +15,7 @@ from PyQt5.QtWidgets import (
     QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 from minibuddies.ui import theme as th
+from minibuddies.ui.flow import FlowLayout
 
 from minibuddies.runtime import MCP_HOME
 
@@ -154,14 +155,8 @@ class InboxController:
 
     def open_inbox(self):
         self.inbox_seen()
-        w = getattr(self, "inbox_win", None)
-        try:
-            if w is not None and w.isVisible():
-                w.raise_(); w.activateWindow(); return
-        except RuntimeError:
-            pass
-        self.inbox_win = InboxWindow(self)
-        self.inbox_win.show(); self.inbox_win.raise_(); self.inbox_win.activateWindow()
+        self.inbox_win = self.home_has("inbox") or InboxWindow(self)
+        self.home_show("inbox", self.inbox_win)                    # 꼬마 집의 '알림' 쪽 (9탄)
         self.ask_log("inbox: open")
 
 
@@ -184,12 +179,12 @@ class InboxWindow(QDialog):
         self.q = QLineEdit(); self.q.setPlaceholderText("알림 찾기 — 예: 회의, 브리핑")
         self.q.textChanged.connect(lambda _t: self.fill())
         v.addWidget(self.q)
-        chips = QHBoxLayout(); self.grp = QButtonGroup(self); self.grp.setExclusive(True)
+        chips = FlowLayout(); self.grp = QButtonGroup(self); self.grp.setExclusive(True)
         for k, lab in KIND.items():
             b = QPushButton(lab); b.setCheckable(True); b.setProperty("chip", "1"); b.setChecked(k == "all")
             b.clicked.connect(lambda _c, k=k: (setattr(self, "kind", k), self.fill()))
             self.grp.addButton(b); chips.addWidget(b)
-        chips.addStretch(1); v.addLayout(chips)
+        v.addLayout(chips)
         self.list = QListWidget(); self.list.setSelectionMode(QListWidget.NoSelection)
         self.list.setVerticalScrollMode(QListWidget.ScrollPerPixel)
         v.addWidget(self.list, 1)

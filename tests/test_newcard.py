@@ -34,7 +34,7 @@ class NewCardTest(unittest.TestCase):
             for k in b.get("old") or {}:
                 self.assertIn(k, [s[0] for s in SETTINGS] + ["name_card_how", "theme"])
             for t in (b.get("tab"), (b.get("go") or [0, None])[1]):
-                self.assertTrue(t is None or t in PLACE, t)
+                self.assertTrue(t is None or t in PLACE or (t.startswith("!") and hasattr(self.app, t[1:])), t)
         self.assertEqual(len(ids), len(set(ids)))
 
     def test_marks_point_at_real_rows(self):
@@ -50,7 +50,7 @@ class NewCardTest(unittest.TestCase):
         n = bs["namecard"]; a.big_set(n, True); self.assertEqual(a.name_card_how(), "hover"); a.big_set(n, False); self.assertEqual(a.name_card_how(), "click")
 
     def test_card_flow(self):
-        a = self.app; bs = wn.bigs_of(NOTES); w = a.whatsnew_open(bs, ["고친 것"]); self.assertEqual(len(w.bt), min(4, len(bs))); w.stage.act() if bs[0]["stage"]["t"] in ("press", "monitors") else None; self.assertIn(bs[0]["id"], w.seen)
+        a = self.app; bs = wn.bigs_of(NOTES); w = a.whatsnew_open(bs, ["고친 것"]); self.assertEqual(len(w.bt), min(4, len(bs))); w.stage.act() if bs[0]["stage"]["t"] in ("press", "monitors") else w.stage.step(1); self.assertIn(bs[0]["id"], w.seen)
         for i in range(len(w.bt)):
             w.pick(i); w.grab()
         w.pick(0); w.choose(bs[0], False); self.assertNotEqual(w.cur, 0); w.view("old"); w.view("text"); w.close(); wait(20)

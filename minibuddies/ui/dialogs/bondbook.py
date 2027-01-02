@@ -18,10 +18,10 @@ class Path(QWidget):
     """단계 다섯 정거장을 잇는 길. 아직 못 간 정거장에는 거기서 생기는 것의 그림"""
 
     def __init__(self, pts):
-        super().__init__(); self.pts = pts; self.setFixedHeight(th.px(92)); self.setMinimumWidth(th.px(420))
+        super().__init__(); self.pts = pts; self.setFixedHeight(th.px(92)); self.setMinimumWidth(th.px(290))
 
     def paintEvent(self, e):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); n = len(AFF_LV); r = th.px(17); y = th.px(30); x0 = th.px(44); w = self.width() - 2 * x0
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); n = len(AFF_LV); r = th.px(17); y = th.px(30); x0 = th.px(38); w = self.width() - 2 * x0
         xs = [x0 + w * i / (n - 1) for i in range(n)]; lv = max(i for i, v in enumerate(AFF_LV) if self.pts >= v)
         part = (self.pts - AFF_LV[lv]) / (AFF_LV[lv + 1] - AFF_LV[lv]) if lv + 1 < n else 0; at = xs[lv] + part * (w / (n - 1))
         p.setPen(QPen(th.bg(QColor("#f3c6d8")), 6, Qt.SolidLine, Qt.RoundCap)); p.drawLine(int(xs[0]), y, int(xs[-1]), y)
@@ -29,7 +29,7 @@ class Path(QWidget):
         for i, x in enumerate(xs):
             on = i <= lv; p.setPen(QPen(QColor("#e86a9b") if on else th.line(QColor("#e3a3bf")), 2)); p.setBrush(QColor("#e86a9b") if on else th.bg(QColor("#ffffff"))); box = QRectF(x - r, y - r, 2 * r, 2 * r); p.drawEllipse(box)
             f.setPixelSize(th.px(15)); f.setBold(False); p.setFont(f); p.setPen(QColor("white") if on else th.fg(QColor("#7d6573"))); p.drawText(box, Qt.AlignCenter, "♥" if on else UNLOCK[i][0][1])
-            f.setPixelSize(th.px(12)); f.setBold(i == lv); p.setFont(f); p.setPen(th.fg(QColor("#a83b65" if i == lv else "#7d6573"))); p.drawText(QRectF(x - th.px(55), y + r + 4, th.px(110), th.px(34)), Qt.AlignHCenter | Qt.AlignTop, f"{AFF_NAME[i]}\n♥ {AFF_LV[i]}")
+            f.setPixelSize(th.px(12)); f.setBold(i == lv); p.setFont(f); p.setPen(th.fg(QColor("#a83b65" if i == lv else "#7d6573"))); p.drawText(QRectF(x - th.px(42), y + r + 4, th.px(84), th.px(34)), Qt.AlignHCenter | Qt.AlignTop, f"{AFF_NAME[i]}\n♥ {AFF_LV[i]}")
 
 
 def _btn(t, fn, strong=False):
@@ -85,7 +85,7 @@ class Book:
         if k == "nick" and r.get("nick"):
             desc = f"지금 별명: {r['nick']}"
         elif k == "greet":
-            me = a.my_call(c); desc = f"'{me}'{josa(me, '으로', '로')} 불러요" if me else "나를 부르는 이름을 알려 주세요"
+            me = a.my_call(c); desc = f"{josa(me, '으로', '로')} 불러요" if me else "나를 부르는 이름을 알려 주세요"
         t = QLabel(f"{icon}  <b>{name}</b><br><span style='color:#7d6573;font-size:8.5pt'>{desc}</span>"); t.setWordWrap(True); h.addWidget(t, 1)
         if k == "nick":
             h.addWidget(_btn("바꾸기" if r.get("nick") else "지어 주기", lambda: self.ask_nick(c)))

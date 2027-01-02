@@ -9,15 +9,16 @@ from PyQt5.QtGui import QCursor
 from PyQt5.QtWidgets import QApplication
 
 HOTKEYS = (   # 기능, 이름, 기본 키
-    ("palette", "명령 팔레트 (무엇이든 찾기)", "Win+Alt+Space"),
+    ("palette", "무엇이든 쓰기 (시키기 · 찾기 · 묻기)", "Win+Alt+Space"),
     ("game", "게임 모드", "Ctrl+Alt+G"),
-    ("lock", "위젯 모두 잠그기/풀기", "Ctrl+Alt+W"),
+    ("lock", "바탕화면에서 위젯 꾸미기", "Ctrl+Alt+W"),
     ("panel", "빠른 패널 열기", "Ctrl+Alt+P"),
+    ("home", "꼬마 집 열기 (오늘 · 브리핑 · 알림 · 일기)", "Ctrl+Alt+H"),
     ("ask", "앞에 있는 친구에게 물어보기", "Ctrl+Alt+A"),
     ("focus", "집중 모드 시작 · 잠깐 멈춤", "Ctrl+Alt+F"),
     ("bubble", "말풍선 켜고 끄기", ""),
 )
-NEW_KEYS = {"palette", "panel", "ask", "focus", "bubble"}
+NEW_KEYS = {"home", "palette", "panel", "ask", "focus", "bubble"}
 MODS = {"Ctrl": 0x2, "Alt": 0x1, "Shift": 0x4, "Win": 0x8}
 NAMED = {"Space": 0x20, "Enter": 0x0D, "Tab": 0x09, "Esc": 0x1B, "Backspace": 0x08, "Delete": 0x2E, "Insert": 0x2D,
          "Home": 0x24, "End": 0x23, "PageUp": 0x21, "PageDown": 0x22, "Left": 0x25, "Up": 0x26, "Right": 0x27, "Down": 0x28,
@@ -85,9 +86,9 @@ class HotkeyController:
 
     def hotkey_action(self, k):
         return {
-            "palette": lambda: self.open_palette(),
+            "palette": lambda: self.open_palette(), "home": lambda: self.open_home(),
             "game": lambda: self.game_toggle(),
-            "lock": lambda: self.widgets_lock_all(),
+            "lock": lambda: self.widgets_deco(),
             "panel": lambda: self.open_quick_panel(QCursor.pos()),
             "ask": self._hotkey_ask,
             "focus": lambda: self.focus_pause() if self.focus_phase else self.focus_start(),

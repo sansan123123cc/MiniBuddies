@@ -69,12 +69,14 @@ class UpdateWaitController:
         if any(getattr(self, "_ask_busy", {}).values()) or getattr(self, "_brief_busy", False) or getattr(self, "market_busy", False) \
                 or getattr(self, "usage_installing", False):
             return "하던 일"
-        if getattr(self, "jobs", None) or getattr(self, "night", None) or getattr(self, "attend_run", None):      # 다시 켜면 잊어버리는 것들
+        if getattr(self, "jobs", None) or getattr(self, "night", None) or getattr(self, "attend_run", None) or getattr(self, "deco", None):      # 다시 켜면 잊어버리는 것들
             return "지켜보던 일"
         if getattr(self, "music_on", None):
             return "노래"
         for w in QApplication.topLevelWidgets():
             try:
+                if w is getattr(self, "home_win", None):                                  # 꼬마 집은 세워 두고 쓰는 창 → 다시 켠 뒤 그 쪽으로 다시 엶
+                    continue
                 if w.isVisible() and w.windowType() in (Qt.Window, Qt.Dialog):      # 환경설정·에디터·알림함 같은 창 (펫·말풍선·위젯은 Tool)
                     return "열어 둔 창"
             except RuntimeError:

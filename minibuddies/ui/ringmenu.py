@@ -231,7 +231,7 @@ class More(QWidget):
         team = [("🎉 모여 놀기", both and self.sub("같이 놀기", menu=both)), ("🎬 합동 장면", both and self.sub("합동 장면", "4인 합동", menu=both)),
                 ("👋 친구 부르기", both and (self.sub("멤버 부르기", menu=both) or self.sub("부르기", menu=both))), ("🏠 외출한 친구", both and self.sub("외출한", menu=both))]
         desk = [("🌄 배경", self.sub("배경화면")), ("🧩 위젯", self.sub("위젯")), ("◐ 투명도", self.sub("펫 투명도")), ("👆 클릭 통과", lambda: a.set_passthru(True))]
-        app = [(f"🔔 알림함 ({n})", a.open_inbox), ("📰 브리핑", tool and self.sub("관심사 브리핑", menu=tool)), ("⏰ 예약 알림", tool and self.sub("예약 알림", menu=tool)),
+        app = [("🏠 꼬마 집", a.open_home), (f"🔔 알림함 ({n})", a.open_inbox), ("📰 브리핑", tool and self.sub("관심사 브리핑", menu=tool)), ("⏰ 예약 알림", tool and self.sub("예약 알림", menu=tool)),
                ("📅 출석", a.attend_start if a.attend_sites() else None), ("👀 창 지켜봐", lambda: a.watch_front(b)), ("🌙 잘 자", lambda: a.night_open(b)), ("📊 사용량", a.open_usage), ("🎵 노래", self.sub("노래 틀기")), ("⏱️ 집중", self.sub("집중 모드")),
                ("⚙️ 설정", a.open_settings), ("🔁 다시 시작", a.restart_with_update), ("⏻ 종료", a.qapp.quit)]
         return (("이 친구", pet), ("다 같이", team), ("바탕화면", desk), ("비서와 앱", app))

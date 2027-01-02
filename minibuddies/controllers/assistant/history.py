@@ -34,16 +34,9 @@ class AssistantHistory:
 
     def open_claude_history(self):
         """Claude 이력 관리 창 (검색·날짜/종류 필터·복사·삭제·내보내기)"""
-        d = getattr(self, "hist_dlg", None)
         try:
-            if d is not None and d.isVisible():
-                d.reload(); d.raise_(); d.activateWindow()
-                return
-        except RuntimeError:
-            pass
-        try:
-            self.hist_dlg = HistoryDialog(self)
-            self.hist_dlg.show(); self.hist_dlg.raise_(); self.hist_dlg.activateWindow()
+            self.hist_dlg = self.home_has("talk") or HistoryDialog(self)
+            self.hist_dlg.reload(); self.home_show("talk", self.hist_dlg)
         except Exception:
             import traceback
             _crash_write(f"\n[{datetime.datetime.now():%Y-%m-%d %H:%M:%S}] 이력 창 오류\n{traceback.format_exc()}")

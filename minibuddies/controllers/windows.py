@@ -26,6 +26,9 @@ class WindowController:
         """새 파일로 펫 다시 켜기 (자리 잡고 있던 '한 번만 켜기' 잠금을 먼저 풀어 줌). why: '왜 꺼졌어?' 에 대답할 까닭"""
         import subprocess
         self.boot_why(why if isinstance(why, str) else "")
+        h = getattr(self, "home_win", None)
+        if h is not None and h.isVisible() and h.cur:                   # 세워 둔 꼬마 집은 다시 켜도 그대로
+            self.cfg["home_open"] = h.cur; h.remember(); self.save_cfg()
         try:
             self.lock.close()
         except Exception:

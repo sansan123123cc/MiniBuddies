@@ -39,6 +39,9 @@ TYPES = {   # 종류 → (이름, 설명, 기본 크기)
     "friend":   ("친구 액자", "고른 친구 그림이 바뀌어 가며 · 누르면 불러옴", (180, 200)),
     "alarm":    ("다음 알림", "펫 알림·예약 중 가장 가까운 것", (240, 100)),
     "launcher": ("바로가기", "자주 여는 프로그램·폴더·사이트", (240, 180)),
+    "attend":   ("출석", "오늘 출석한 곳과 남은 곳 · 누르면 시작", (240, 150)),
+    "today":    ("오늘 한 줄", "오늘 챙길 것을 한 줄로 · 누르면 꼬마 집", (360, 92)),
+    "usage":    ("AI 사용량", "Claude와 그림 사용량 막대 · 누르면 자세히", (250, 180)),
     "focus":    ("집중 타이머", "집중 모드 남은 시간 · 시작·멈춤·쉬기 · 오늘 기록", (300, 230)),
 }
 
@@ -716,5 +719,8 @@ CLASSES = {"clock": ClockW, "calendar": CalendarW, "weather": WeatherW, "sys": S
 
 
 def make(app, item):
+    if item.get("type") in ("attend", "today", "usage") and item["type"] not in CLASSES:
+        from minibuddies.widgets import extra
+        CLASSES.update(attend=extra.AttendW, today=extra.TodayW, usage=extra.UsageW)
     cls = CLASSES.get(item.get("type"))
     return cls(app, item) if cls else None

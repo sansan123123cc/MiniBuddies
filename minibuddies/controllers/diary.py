@@ -165,14 +165,8 @@ class DiaryController:
         return out
 
     def open_diary(self):
-        w = getattr(self, "diary_win", None)
-        try:
-            if w is not None and w.isVisible():
-                w.raise_(); w.activateWindow(); return
-        except RuntimeError:
-            pass
-        self.diary_win = DiaryWindow(self)
-        self.diary_win.show(); self.diary_win.raise_(); self.diary_win.activateWindow()
+        self.diary_win = self.home_has("diary") or DiaryWindow(self)
+        self.home_show("diary", self.diary_win)
         self.ask_log("diary: open")
 
 
@@ -200,13 +194,12 @@ class DiaryWindow(QDialog):
         acts.addStretch(1)
         self.now = QPushButton("오늘 일기 지금 쓰기"); self.now.clicked.connect(self.write_now); acts.addWidget(self.now)
         right.addLayout(acts)
-        opt = QHBoxLayout()
-        on = QCheckBox(f"매일 {HOUR}:00에 쓰기 (그때 꺼져 있으면 다음에 켤 때)"); on.setChecked(bool(app.cfg.get("diary_on", True)))
+        opt = QVBoxLayout(); opt.setSpacing(5)
+        on = QCheckBox(f"매일 {HOUR}:00에 쓰기 (그때 꺼져 있으면 다음에 켤 때) · 호감도가 가장 높은 친구가 써요"); on.setChecked(bool(app.cfg.get("diary_on", True)))
         on.toggled.connect(lambda x: (app.cfg.__setitem__("diary_on", x), app.save_cfg())); opt.addWidget(on)
-        opt.addWidget(QLabel("· 쓰는 친구: 호감도 제일 높은 친구"))
         cl = QCheckBox("Claude로 더 자연스럽게 쓰기 (끄면 정해진 문장)"); cl.setChecked(bool(app.cfg.get("diary_claude", False)))
         cl.toggled.connect(lambda x: (app.cfg.__setitem__("diary_claude", x), app.save_cfg())); opt.addWidget(cl)
-        opt.addStretch(1); v.addLayout(opt)
+        v.addLayout(opt)
         self.items = []
         self.fill()
 

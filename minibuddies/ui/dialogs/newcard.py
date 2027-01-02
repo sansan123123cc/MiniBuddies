@@ -145,7 +145,7 @@ class NewCard(QDialog):
         s = QScrollArea(); s.setWidgetResizable(True); self.oldbox = QWidget(); self.ol = QVBoxLayout(self.oldbox); self.ol.setAlignment(Qt.AlignTop); s.setWidget(self.oldbox); self.pages["old"] = self.st.addWidget(s)
         from minibuddies.whatsnew import full_text, load_notes
         s = QScrollArea(); s.setWidgetResizable(True); t = QLabel(("\n".join("  · " + x for x in lines) + "\n\n" if lines else "") + full_text(load_notes())); t.setWordWrap(True); t.setAlignment(Qt.AlignTop); t.setMargin(12); t.setTextFormat(Qt.PlainText); s.setWidget(t); self.pages["text"] = self.st.addWidget(s)
-        h = QHBoxLayout(); h.addWidget(small("닫아도 환경설정 › 업데이트 › 바뀐 것 보기에 그대로 있어요."), 1); c = QPushButton("닫기"); c.setAutoDefault(False); c.clicked.connect(self.close); h.addWidget(c); v.addLayout(h)
+        self.foot = QWidget(); h = QHBoxLayout(self.foot); h.setContentsMargins(0, 0, 0, 0); h.addWidget(small("닫아도 환경설정 › 업데이트 › 바뀐 것 보기에 그대로 있어요."), 1); c = QPushButton("닫기"); c.setAutoDefault(False); c.clicked.connect(self.close); h.addWidget(c); v.addWidget(self.foot)
         self.tabs["big"].setVisible(bool(bigs)); self.cur = 0
         if bigs:
             self.pick(0)
@@ -197,6 +197,10 @@ class NewCard(QDialog):
             if b.get("old"):
                 k = QPushButton("새것으로" if old else "예전처럼"); k.setAutoDefault(False); k.clicked.connect(lambda _c=False, b=b, old=old: (self.app.big_set(b, not old), self.fill_old(), self.mark())); h.addWidget(k)
             self.ol.addWidget(f)
+
+    def home_mode(self):
+        """꼬마 집 안에서는 닫기와 안내가 필요 없음"""
+        self.foot.hide()
 
     def place(self):
         """펫이 있는 모니터 오른쪽 아래"""

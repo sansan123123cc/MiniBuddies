@@ -33,6 +33,10 @@ class WidgetController:
         self.hotkeys_register()                                    # 전역 단축키 전부 (환경설정 › 단축키)
 
     def widgets_tick(self):
+        try:
+            self.widget_auto_tick()
+        except Exception as e:
+            self.ask_log(f"widget auto: {e!r}")
         for win in list(getattr(self, "widget_wins", {}).values()):
             try:
                 win.tick()
@@ -74,7 +78,7 @@ class WidgetController:
     def widget_remove(self, iid):
         w = self.wgcfg()
         w["items"] = [it for it in w["items"] if it["id"] != iid]
-        win = self.widget_wins.pop(iid, None)
+        win = getattr(self, "widget_wins", {}).pop(iid, None)
         if win is not None:
             win.close(); win.deleteLater()
         self.save_cfg()
@@ -113,7 +117,7 @@ class WidgetController:
             if win is not None:
                 win.update()
         if items:
-            self.usage_note((f"위젯을 모두 잠갔어 ({self.hotkey_label('lock')} 로 다시 풀어)" if self.hotkey_label("lock") else "위젯을 모두 잠갔어") if lock else "위젯 잠금을 풀었어 — 끌어서 옮기고 모서리로 크기 조절!", 4)
+            self.usage_note("위젯을 모두 잠갔어" if lock else "위젯 잠금을 풀었어 — 끌어서 옮기고 모서리로 크기 조절!", 4)
         return lock
 
     # ── 위젯 정렬 도우미 (기획안 3탄 ④) ──
@@ -183,9 +187,13 @@ class WidgetController:
         m = QMenu()
         name = desk.TYPES.get(it["type"], (it["type"],))[0]
         a = m.addAction(f"{name} 위젯"); a.setEnabled(False)
+        m.addAction("바탕화면에서 꾸미기" + (f"  ({self.hotkey_label('lock')})" if self.hotkey_label("lock") else ""), self.widgets_deco)
         m.addAction("설정…", lambda: self.widget_settings(iid))
         m.addAction("잠금 풀기 (옮기기·크기)" if it.get("lock") else "잠그기 (안 움직이게)",
                     lambda: self.widget_set(iid, lock=not it.get("lock")))
+        bm = m.addMenu("묶음으로 바꾸기")
+        for n in self.widget_sets():
+            bm.addAction(n, lambda n=n: self.widget_set_use(n, mon=it.get("mon")))
         lm = m.addMenu("어디에 둘까")
         for k, lab in (("desk", "바탕화면 (다른 창 뒤)"), ("normal", "보통 창처럼"), ("top", "항상 맨 위")):
             act = lm.addAction(lab, lambda k=k: self.widget_set(iid, layer=k)); act.setCheckable(True); act.setChecked(it.get("layer", "desk") == k)
@@ -209,7 +217,7 @@ class WidgetController:
         tidy = m.addMenu("위젯 정리하기")
         tidy.addAction("오른쪽 위로 줄 세우기", lambda: self.widgets_tidy(win, "right"))
         tidy.addAction("같은 간격으로 맞추기", lambda: self.widgets_tidy(win, "even"))
-        m.addAction("모든 위젯 잠그기/풀기" + (f"  ({self.hotkey_label('lock')})" if self.hotkey_label("lock") else ""), self.widgets_lock_all)
+        m.addAction("모든 위젯 잠그기/풀기", self.widgets_lock_all)
         m.addAction("위젯 관리… (환경설정)", lambda: self.open_settings("위젯"))
         m.addAction("이 위젯 지우기", lambda: self.undo_widget_remove(iid))   # 바로 지우고 6초 동안 되돌리기
         m.exec_(pos)

@@ -36,7 +36,16 @@ def _choice(*opts):
             if s == str(val) or s in names:
                 return val
         raise ValueError("고를 수 있는 값: " + ", ".join(f"{v}({'/'.join(n)})" for v, n in opts))
+    f.opts = opts
     return f
+
+
+def value_of(app, s):
+    """지금 값을 사람 말로 (켬 · 끔 · 밤에만 · 09:00)"""
+    v = s[3](app)
+    if isinstance(v, bool):
+        return "켬" if v else "끔"
+    return next((n[0] for o, n in getattr(s[4], "opts", ()) if o == v), str(v))
 
 
 def _hhmm(v):
@@ -89,11 +98,11 @@ SETTINGS = [
      lambda a: a.substeps, _choice((1, ("60", "부드럽게")), (2, ("30", "보통")), (3, ("20", "가볍게"))), _set_substeps, "화면",
      "1=초당 60번, 2=30번, 3=20번"),
     ("shake", "장면이 나올 때 화면 흔들림", "흔들림 흔들 진동", lambda a: a.cfg.get("shake"), lambda v: float(v), lambda a, v: a.set_shake(v), "화면", "0(없음)~1(보통)"),
-    ("auto_group", "알아서 같이 놀기", "단체 놀이 같이 놀기 그룹", lambda a: a.cfg.get("auto_group", True), _b, _cfg_set("auto_group"), "움직임", "켜기/끄기"),
-    ("cursor_avoid", "마우스 피하기", "커서 마우스 피하기 도망", lambda a: a.cfg.get("cursor_avoid", False), _b, _cfg_set("cursor_avoid"), "움직임", "켜기/끄기"),
-    ("weather", "날씨 따라 놀기", "날씨 비 눈", lambda a: a.cfg.get("weather", True), _b, _cfg_set("weather"), "움직임", "켜기/끄기"),
-    ("sleep_mode", "수면 모드", "수면 자기 잠 구석", lambda a: a.cfg.get("sleep_mode", False), _b, lambda a, v: a.set_sleep(v), "움직임", "켜기/끄기"),
-    ("rest_mode", "제자리 모드", "제자리 가만히 한자리 책 게임", lambda a: a.cfg.get("rest_mode", False), _b, lambda a, v: a.set_rest(v), "움직임", "켜기/끄기"),
+    ("auto_group", "알아서 같이 놀기", "단체 놀이 같이 놀기 그룹", lambda a: a.cfg.get("auto_group", True), _b, _cfg_set("auto_group"), "움직임·놀이", "켜기/끄기"),
+    ("cursor_avoid", "마우스 피하기", "커서 마우스 피하기 도망", lambda a: a.cfg.get("cursor_avoid", False), _b, _cfg_set("cursor_avoid"), "움직임·놀이", "켜기/끄기"),
+    ("weather", "날씨 따라 놀기", "날씨 비 눈", lambda a: a.cfg.get("weather", True), _b, _cfg_set("weather"), "움직임·놀이", "켜기/끄기"),
+    ("sleep_mode", "수면 모드", "수면 자기 잠 구석", lambda a: a.cfg.get("sleep_mode", False), _b, lambda a, v: a.set_sleep(v), "움직임·놀이", "켜기/끄기"),
+    ("rest_mode", "제자리 모드", "제자리 가만히 한자리 책 게임", lambda a: a.cfg.get("rest_mode", False), _b, lambda a, v: a.set_rest(v), "움직임·놀이", "켜기/끄기"),
     ("game_mode", "게임 모드", "게임 숨기기 숨어 방해", lambda a: bool(getattr(a, "game_on", False)), _b,
      lambda a, v: QTimer.singleShot(1500, lambda: a.game_mode(v)), "", "켜면 펫·위젯 숨고 배경 멈춤 (Ctrl+Alt+G로 돌아옴)"),
     ("game_auto", "전체화면이면 알아서 게임 모드", "게임 자동 전체화면 동영상", lambda a: a.cfg.get("game_auto", True), _b, _cfg_set("game_auto"), "화면", "켜기/끄기"),

@@ -103,6 +103,8 @@ class GameSideController:
 
     def game_clear(self, mons=None):
         """떠 있는 작은 창 치우기: 물어보기 칸(쓰던 글은 남음)·팔레트·빠른 패널·이름표·메모리 표·되돌리기 알림. mons 가 있으면 그 모니터의 것만"""
+        if getattr(self, "deco", None) is not None:                  # 위젯 꾸미던 중이면 저장하고 끝냄
+            self.deco.finish()
         for name in ("ask_box", "palette", "quick_panel", "mem_card", "name_card"):
             w = getattr(self, name, None)
             try:

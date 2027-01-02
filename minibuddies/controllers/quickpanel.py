@@ -55,9 +55,9 @@ class QuickPanel(QWidget):
         hd.addLayout(nm, 1)
         x = QPushButton("✕"); x.setObjectName("x"); x.clicked.connect(self.close); hd.addWidget(x, 0, Qt.AlignTop)
         v.addLayout(hd)
-        fs = QPushButton("⌕  무엇이든 찾기"); fs.setStyleSheet("text-align:left;background:white;color:#7d6573;padding:7px 10px;border-radius:10px;")
+        fs = QPushButton("⌕  무엇이든 쓰기"); fs.setStyleSheet("text-align:left;background:white;color:#7d6573;padding:7px 10px;border-radius:10px;")
         fs.setCursor(Qt.PointingHandCursor); fs.clicked.connect(lambda: (self.close(), self.app.open_palette()))
-        v.addWidget(fs); self.find_btn = fs
+        self.find_btn = fs; fr = QHBoxLayout(); fr.setSpacing(6); fr.addWidget(fs, 1); hb = QPushButton("🏠 꼬마 집"); hb.setToolTip("오늘 챙길 것 · 브리핑 · 알림 · 일기 · 친구를 한 창에서"); hb.setStyleSheet("padding:7px 10px;border-radius:10px;font-weight:bold;"); hb.clicked.connect(lambda: (self.close(), self.app.open_home())); fr.addWidget(hb); v.addLayout(fr)
         # 토글 4개
         g = QGridLayout(); g.setSpacing(8)
         self.tg = {}
@@ -122,7 +122,7 @@ class QuickPanel(QWidget):
     def refresh(self):
         a = self.app
         hk = a.hotkey_label("palette") if hasattr(a, "hotkey_label") else ""
-        self.find_btn.setText("⌕  무엇이든 찾기" + (f"   ({hk})" if hk else ""))
+        self.find_btn.setText("⌕  무엇이든 쓰기" + (f"   ({hk})" if hk else ""))
         live = [b for b in a.buddies if b.state not in ("balloon", "dig")]
         if live:
             try:

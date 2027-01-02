@@ -89,7 +89,7 @@ class BriefingWindow(QWidget):
         h = QHBoxLayout()
         b1 = QPushButton("지금 다시 받기"); b1.clicked.connect(lambda: self.app.start_briefing(force=True))
         b2 = QPushButton("폴더 열기"); b2.clicked.connect(self.open_dir)
-        b3 = QPushButton("닫기"); b3.clicked.connect(self.close)
+        self.b3 = b3 = QPushButton("닫기"); b3.clicked.connect(self.close)
         self.top = QCheckBox("항상 위"); self.top.toggled.connect(self.set_top)
         h.addWidget(b1); h.addWidget(b2); h.addWidget(self.top); h.addStretch(1); h.addWidget(b3)
         v.addLayout(h)
@@ -99,6 +99,10 @@ class BriefingWindow(QWidget):
             self.setGeometry(*g)
         else:
             self.resize(*th.size(900, 640))
+
+    def home_mode(self):
+        """꼬마 집 안에서는 창 단추가 필요 없음"""
+        self.b3.hide(); self.top.hide()
 
     def set_top(self, on):
         self.setWindowFlag(Qt.WindowStaysOnTopHint, bool(on)); self.show()
@@ -113,6 +117,8 @@ class BriefingWindow(QWidget):
             it.setData(Qt.UserRole, d); it.setData(Qt.UserRole + 1, bool(rec and not rec.get("seen"))); it.setToolTip(d)
             self.lst.addItem(it)
         self.lst.blockSignals(False)
+        if not ds:
+            self.view.setHtml("<p style='font-size:12pt'><b>아직 찾아 둔 브리핑이 없어요</b></p><p>좋아하는 것을 환경설정 › AI 대화 › 관심사 브리핑에 적어 두면, 컴퓨터 앞에 앉을 때쯤 소식을 찾아 둬요.<br>아래 [지금 다시 받기]를 누르면 바로 찾아요.</p>"); self.stack.setCurrentWidget(self.view)
         if ds:
             day = (select or ds[0])[:10]
             self.lst.setCurrentRow(ds.index(day) if day in ds else 0)

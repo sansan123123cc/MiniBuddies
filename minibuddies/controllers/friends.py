@@ -13,6 +13,7 @@ from PyQt5.QtWidgets import (
     QButtonGroup, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 from minibuddies.ui import theme as th
+from minibuddies.ui.flow import FlowLayout
 
 from minibuddies.catalog import AFF_LV, AFF_NAME
 from minibuddies.ui.dialogs.bondbook import Book
@@ -93,16 +94,12 @@ class FriendsController:
         return [c for c in self.chars if c in seen]
 
     def open_dex(self, char=None):
-        w = getattr(self, "dex_win", None)
-        try:
-            if w is not None and w.isVisible():
-                if char:
-                    w.pick(char)
-                w.raise_(); w.activateWindow(); return
-        except RuntimeError:
-            pass
-        self.dex_win = DexWindow(self, char)
-        self.dex_win.show(); self.dex_win.raise_(); self.dex_win.activateWindow()
+        char = char if char in self.chars else None                # 단추에서 바로 이으면 눌림 여부(bool)가 들어옴
+        w = self.home_has("friends")
+        if w is not None and char:
+            w.pick(char)
+        self.dex_win = w or DexWindow(self, char)
+        self.home_show("friends", self.dex_win)
         self.ask_log("dex: open")
 
 
@@ -122,21 +119,32 @@ class DexWindow(Book, QDialog):
             QLabel#lock{background:#fffafc;border:1px dashed #f3c6d8;border-radius:9px;padding:5px 9px;color:#c9a9b8;}""")
         self.resize(*th.size(1000, 640))
         v = QVBoxLayout(self)
-        top = QHBoxLayout(); self.grp = QButtonGroup(self)
+        top = FlowLayout(); self.grp = QButtonGroup(self)
         self.chips = {}
         for k, lab in (("all", "전체"), ("on", "화면에 있는 친구"), ("best", "단짝 이상")):
             b = QPushButton(lab); b.setCheckable(True); b.setProperty("chip", "1"); b.setChecked(k == "all")
             b.clicked.connect(lambda _c, k=k: (setattr(self, "flt", k), self.gscroll.show(), self.fill_grid()))
             self.grp.addButton(b); top.addWidget(b); self.chips[k] = b
         b = QPushButton("추억 카드"); b.setCheckable(True); b.setProperty("chip", "1"); b.clicked.connect(lambda _c: self.show_memories()); self.grp.addButton(b); top.addWidget(b); self.chips["memo"] = b
-        top.addStretch(1); self.hint = QLabel("호감도순 · 고른 친구만 보여요"); self.hint.setStyleSheet("color:#7d6573;"); top.addWidget(self.hint)
+        add = QPushButton("친구 더하기 · 팀"); add.clicked.connect(lambda _c=False: app.open_settings("친구")); self.add_bt = add
+        self.hint = QLabel("호감도순 · 고른 친구만 보여요"); self.hint.setStyleSheet("color:#7d6573;"); top.addWidget(self.hint); top.addWidget(self.add_bt)
         v.addLayout(top)
-        body = QHBoxLayout(); v.addLayout(body, 1)
+        body = self.body = QHBoxLayout(); v.addLayout(body, 1); self.cols = 4
         self.gscroll = QScrollArea(); self.gscroll.setWidgetResizable(True); self.gscroll.setFixedWidth(th.px(452))
         body.addWidget(self.gscroll)
         self.dscroll = QScrollArea(); self.dscroll.setWidgetResizable(True)
         body.addWidget(self.dscroll, 1)
         self.fill_grid()
+
+    def resizeEvent(self, e):
+        """폭에 맞춰: 넓으면 네 칸, 좁으면 친구를 위에 한 줄로"""
+        super().resizeEvent(e); w = self.width(); n = 99 if w < th.px(600) else max(2, min(4, int((w * 0.46 - 20) // th.px(108))))
+        if n != self.cols:
+            self.cols = n; one = n == 99; self.body.setDirection(QHBoxLayout.TopToBottom if one else QHBoxLayout.LeftToRight); self.hint.setVisible(not one and w > th.px(820)); self.gscroll.setMinimumSize(0, 0); self.gscroll.setMaximumSize(16777215, 16777215)
+            self.gscroll.setFixedHeight(th.px(158)) if one else self.gscroll.setFixedWidth(n * th.px(108) + 20)
+            i = self.chips["memo"].isChecked(); self.fill_grid()
+            if i:
+                self.show_memories()
 
     def pts(self, c):
         return int(self.app.aff(c))
@@ -167,9 +175,9 @@ class DexWindow(Book, QDialog):
             nm = QLabel(a.nick(c)); nm.setAlignment(Qt.AlignCenter); nm.setStyleSheet("font-weight:bold;"); fl.addWidget(nm)
             ht = QLabel(hearts(a.aff_level(self.pts(c)))); ht.setAlignment(Qt.AlignCenter); ht.setStyleSheet("color:#e86a9b;font-size:9pt;"); fl.addWidget(ht)
             f.mousePressEvent = lambda _e, c=c: self.pick(c)
-            g.addWidget(f, i // 4, i % 4)
+            g.addWidget(f, *((0, i) if self.cols == 99 else divmod(i, self.cols)))
         if not lst:
-            e = QLabel("여기에 맞는 친구가 없어요"); e.setStyleSheet("color:#7d6573;padding:30px;"); g.addWidget(e, 0, 0, 1, 4)
+            e = QLabel("여기에 맞는 친구가 없어요"); e.setStyleSheet("color:#7d6573;padding:30px;"); g.addWidget(e, 0, 0)
         self.gscroll.setWidget(w)
         self.fill_detail()
 

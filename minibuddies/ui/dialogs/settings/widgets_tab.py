@@ -8,7 +8,7 @@ from PyQt5.QtWidgets import (
 from minibuddies.widgets import desk
 
 ICON = {"clock": "🕒", "calendar": "📅", "weather": "⛅", "sys": "🖥", "memo": "📝", "todo": "✅", "dday": "🎯",
-        "music": "🎵", "friend": "🖼", "alarm": "⏰", "launcher": "🚀"}
+        "music": "🎵", "friend": "🖼", "alarm": "⏰", "launcher": "🚀", "focus": "⏱️", "attend": "🗓️", "today": "☀️", "usage": "📊"}
 LAYER = {"desk": "바탕화면", "normal": "보통", "top": "맨 위"}
 
 QSS = """
@@ -30,11 +30,16 @@ class WidgetsTab:
         self.wg_on.toggled.connect(lambda on: (app.widgets_show(on), self.wg_fill()))
         top.addWidget(self.wg_on)
         hk = app.hotkey_label("lock")
-        tip = QLabel("<span style='color:#7d6573'>위젯을 우클릭하면 설정·색·투명도·정리하기가 나와요." + (f" <b>{hk}</b> = 모두 잠그기/풀기." if hk else "")
-                     + " 풀려 있으면 끌어서 옮기고, 오른쪽 아래 모서리로 크기를 바꿔요.</span>")
+        deco = QPushButton("바탕화면에서 꾸미기"); deco.setStyleSheet("background:#cf3f76;color:white;font-weight:bold;border-color:#cf3f76;padding:8px 16px;"); deco.setProperty("find", "위젯 놓기 옮기기 크기 묶음 배치"); deco.clicked.connect(lambda: (self.apply(), self.close(), app.widgets_deco()))
+        tip = QLabel("<span style='color:#7d6573'>바탕화면에서 바로 끌어다 놓고, 크기를 바꾸고, 묶음으로 갈아 끼워요." + (f" 어디서든 <b>{hk}</b>." if hk else "")
+                     + " 위젯마다 다른 설정은 위젯을 우클릭하세요.</span>")
         tip.setWordWrap(True); top.addWidget(tip, 1)      # 줄을 안 바꾸면 창보다 넓어져서 오른쪽 [+ 더하기]가 잘림
         lk = QPushButton("모두 잠그기/풀기"); lk.clicked.connect(lambda: (app.widgets_lock_all(), self.wg_fill())); top.addWidget(lk)
-        v.addLayout(top)
+        v.addLayout(top); r = QHBoxLayout(); r.addWidget(deco); r.addStretch(1); v.addLayout(r)
+        au = app.cfg.get("widget_auto") or {}; r = QHBoxLayout(); self.wg_auto = QCheckBox("게임하거나 집중할 때 위젯 묶음 바꾸기"); self.wg_auto.setChecked(bool(au.get("on"))); r.addWidget(self.wg_auto); self.wg_situ = {}
+        for k, n in (("game", "게임할 때"), ("focus", "집중할 때")):
+            cb = QComboBox(); cb.addItem("그대로", ""); [cb.addItem(x, x) for x in app.widget_sets()]; cb.setCurrentIndex(max(0, cb.findData(au.get(k, "게임하는 날" if k == "game" and not au.get("on") else "")))); r.addSpacing(10); r.addWidget(QLabel(n)); r.addWidget(cb); self.wg_situ[k] = cb; cb.setEnabled(self.wg_auto.isChecked()); self.wg_auto.toggled.connect(cb.setEnabled); cb.activated.connect(lambda *_: self.wg_auto_save())
+        self.wg_auto.toggled.connect(lambda *_: self.wg_auto_save()); r.addStretch(1); v.addLayout(r)
         sn = QCheckBox("끌 때 화면 가장자리·다른 위젯에 자석처럼 붙기 (Alt를 누르고 끌면 안 붙음)")
         sn.setChecked(bool(app.cfg.get("widget_snap", True)))
         sn.toggled.connect(lambda on: (app.cfg.__setitem__("widget_snap", on), app.save_cfg()))
@@ -58,7 +63,7 @@ class WidgetsTab:
             grid.addWidget(card, i // 3, i % 3)
         card = QFrame(); card.setObjectName("wcard"); ch = QHBoxLayout(card); ch.setContentsMargins(10, 8, 10, 8)
         ic = QLabel("📊"); ic.setObjectName("wic"); ch.addWidget(ic)
-        tv = QVBoxLayout(); nm = QLabel("AI 사용량"); nm.setObjectName("wnm")
+        tv = QVBoxLayout(); nm = QLabel("AI 사용량 창"); nm.setObjectName("wnm")
         ds = QLabel("Claude·NovelAI 사용량 창 (따로 뜨는 창, 작업 표시줄에 안 나옴)"); ds.setObjectName("wds"); ds.setWordWrap(True)
         tv.addWidget(nm); tv.addWidget(ds); ch.addLayout(tv, 1)
         b = QPushButton("열기"); b.clicked.connect(lambda: app.open_usage()); ch.addWidget(b)
@@ -74,6 +79,9 @@ class WidgetsTab:
         v.addStretch(1)
         self.wg_fill()
         return w
+
+    def wg_auto_save(self):
+        self.app.cfg["widget_auto"] = {"on": self.wg_auto.isChecked(), "asked": True, **{k: cb.currentData() for k, cb in self.wg_situ.items()}}; self.app.save_cfg()
 
     def wg_fill(self):
         app = self.app
